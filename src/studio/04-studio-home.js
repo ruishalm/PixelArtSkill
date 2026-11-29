@@ -140,7 +140,7 @@
         busy = 'Abrindo projeto…'; render();
         await new Promise(r => setTimeout(r, 30));
         try {
-          if (cloud.open(slot) === false) return; // recarregando com outro grid
+          if ((await cloud.open(slot)) === false) return; // recarregando com outro grid
           setProject(cloud.slots[slot].name, slot);
           busy = '';
           hide();

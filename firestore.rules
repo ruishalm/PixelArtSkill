@@ -23,13 +23,16 @@ service cloud.firestore {
     function validateProjectData(userId) {
       let data = request.resource.data;
       return data.keys().hasAll(['name', 'gridW', 'seed', 'updatedAt', 'payloadJson']) &&
-             data.keys().hasOnly(['name', 'gridW', 'seed', 'updatedAt', 'payloadJson', 'uid', 'thumb']) &&
+             data.keys().hasOnly(['name', 'gridW', 'seed', 'updatedAt', 'payloadJson', 'uid', 'thumb', 'format', 'chunks', 'worldBytes']) &&
              data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
              data.gridW is int && data.gridW >= 64 && data.gridW <= 2048 &&
              data.seed is int &&
              data.updatedAt is int &&
              data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 600000 &&
              (!('uid' in data) || data.uid == userId) &&
+             (!('format' in data) || (data.format is int && data.format >= 1 && data.format <= 9)) &&
+             (!('chunks' in data) || (data.chunks is int && data.chunks >= 0 && data.chunks <= 40)) &&
+             (!('worldBytes' in data) || (data.worldBytes is int && data.worldBytes >= 0 && data.worldBytes <= 40000000)) &&
              (!('thumb' in data) || (data.thumb is string && data.thumb.size() <= 60000 && data.thumb.matches('^data:image/jpeg;base64,.*')));
     }
 
@@ -60,6 +63,19 @@ service cloud.firestore {
                               validateProjectData(userId);
                               
       allow delete: if isOwner(userId) && isValidSlotId(slotId);
+
+      // Binary world (gzip) split in <= 40 chunks of <= 1 MB
+      match /chunks/{chunkId} {
+        allow get: if isOwner(userId) && isValidSlotId(slotId);
+        allow create, update: if isOwner(userId) && isValidSlotId(slotId) &&
+                                 chunkId.matches('^c([0-9]|[1-3][0-9])$') &&
+                                 request.resource.data.keys().hasOnly(['i', 'data']) &&
+                                 request.resource.data.i is int &&
+                                 chunkId == 'c' + string(request.resource.data.i) &&
+                                 request.resource.data.data is bytes &&
+                                 request.resource.data.data.size() <= 1000000;
+        allow delete: if isOwner(userId) && isValidSlotId(slotId);
+      }
     }
   }
 }
