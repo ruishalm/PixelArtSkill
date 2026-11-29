@@ -527,10 +527,17 @@
           return;
         }
 
-        const modelKey = activeTool.replace('prop_', '');
+        let modelKey = activeTool.replace('prop_', '');
+        const placeOpts = { allowOnPath: true, allowInWater: false };
+        // grupo: cada colocação sorteia uma variante, rotação e escala
+        if (S.groups && S.groups.isGroupKey(modelKey)) {
+          const pk = S.groups.pick(modelKey);
+          if (!pk) return;
+          modelKey = pk.key; placeOpts.angle = pk.angle; placeOpts.scale = pk.scale;
+        }
         S.pushUndoSnapshot();
         const beforeLen = props.length;
-        addProp(modelKey, wx, wy, { allowOnPath: true, allowInWater: false });
+        addProp(modelKey, wx, wy, placeOpts);
         if (props.length > beforeLen) {
           props[props.length - 1].pinned = true;
         } else {

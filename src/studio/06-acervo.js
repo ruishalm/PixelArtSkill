@@ -48,7 +48,7 @@
       const thumbCache = new Map();
       function modelFor(entry) {
         if (entry.source === 'builtin' || entry.source === 'project') {
-          const m = propModels[entry.key];
+          const m = propModels[entry.modelKey || entry.key];
           if (m) return m;
         }
         if (entry.data && entry.data.slices && typeof buildSliceSheet === 'function') {
@@ -59,9 +59,13 @@
       function thumb(entry, size = 112) {
         const ck = `${entry.source}|${entry.key}|${entry.stamp || ''}|${size}`;
         if (thumbCache.has(ck)) return thumbCache.get(ck);
+        const cv = thumbModel(modelFor(entry), size);
+        thumbCache.set(ck, cv);
+        return cv;
+      }
+      function thumbModel(model, size = 112) {
         const cv = document.createElement('canvas');
         cv.width = size; cv.height = size;
-        const model = modelFor(entry);
         if (model && model.sheet) {
           const g = cv.getContext('2d');
           g.imageSmoothingEnabled = false;
@@ -78,7 +82,6 @@
             g.drawImage(model.sheet, k * model.w, 0, model.w, model.h, -ox, -oy, model.w, model.h);
           }
         }
-        thumbCache.set(ck, cv);
         return cv;
       }
 
@@ -95,6 +98,12 @@
         const inProject = new Set(project.map((a) => a.key));
         const out = [];
         for (const a of project) out.push({ source: 'project', key: a.key, name: a.name, cat: categoryOf(a), size: a.size, data: a, stamp: a.slices && a.slices.length });
+        if (S.groups) {
+          for (const g of S.groups.list) {
+            const keys = S.groups.variantKeys(g);
+            out.push({ source: 'project', key: S.groups.toolKey(g), modelKey: keys[0], name: g.name, cat: g.type === 'static' ? categoryOf({ kind: g.kind }) : categoryOf({ gen: { type: g.type, opts: g.base.opts } }), size: g.size, group: g, stamp: JSON.stringify([g.seed, g.count, g.ranges, g.color]).length + g.seed });
+          }
+        }
         for (const a of libItems || []) out.push({ source: 'library', key: a.key, name: a.name, cat: categoryOf(a), size: a.size, data: a, inProject: inProject.has(a.key) });
         for (const b of BUILTINS) if (propModels[b.key]) out.push({ source: 'builtin', key: b.key, name: b.name, cat: b.cat, size: propModels[b.key].w });
         return out;
@@ -174,7 +183,7 @@
           t.textContent = e.name;
           card.appendChild(t);
           const m = document.createElement('small');
-          m.textContent = `${CAT_NAME[e.cat] || ''}${e.size ? ` · ${e.size}³` : ''}${e.inProject ? ' · no projeto' : ''}`;
+          m.textContent = e.group ? `Grupo · ${e.group.count} variantes` : `${CAT_NAME[e.cat] || ''}${e.size ? ` · ${e.size}³` : ''}${e.inProject ? ' · no projeto' : ''}`;
           card.appendChild(m);
           card.addEventListener('click', () => { state.sel = e; render(); });
           card.addEventListener('dblclick', () => useInWorld(e));
@@ -196,7 +205,9 @@
         h.textContent = e.name;
         box.appendChild(h);
         const meta = document.createElement('small');
-        meta.textContent = `${CAT_NAME[e.cat] || ''}${e.size ? ` · grade ${e.size}³` : ''}${e.data && e.data.gen ? ' · com receita' : ''}`;
+        meta.textContent = e.group
+          ? `Grupo · ${e.group.count} variantes · ${CAT_NAME[e.cat] || ''}`
+          : `${CAT_NAME[e.cat] || ''}${e.size ? ` · grade ${e.size}³` : ''}${e.data && e.data.gen ? ' · com receita' : ''}`;
         box.appendChild(meta);
         const act = (label, fn, opts = {}) => {
           const b = document.createElement('button');
@@ -208,6 +219,14 @@
           box.appendChild(b);
         };
         act('Usar no mundo', () => useInWorld(e), { accent: true });
+        if (e.group) {
+          act('Editar grupo', () => { close(); S.groups.edit(e.group.id); });
+          act('Excluir grupo', () => {
+            if (!confirm(`Excluir o grupo "${e.name}"? As cópias dele no mundo também somem.`)) return;
+            S.groups.remove(e.group.id); state.sel = null; render();
+          });
+          return;
+        }
         if (e.source === 'library' && !e.inProject) act('Adicionar ao projeto', () => { addToProject(e); render(); });
         if (e.source !== 'builtin') act('Editar no modelador', () => editInModeler(e));
         if (e.source === 'project' && lib()) act('Guardar na minha biblioteca', async () => { await lib().put(e.data); await loadLibrary(true); render(); }, { title: `Fica disponível em todos os projetos (${lib().where()})` });
@@ -215,7 +234,7 @@
           if (!confirm(`Remover "${e.name}" da sua biblioteca? Os projetos que já usam continuam com ele.`)) return;
           await lib().remove(e.key); state.sel = null; await loadLibrary(true); render();
         });
-        act('Criar família', () => {}, { disabled: true, title: 'Em breve: variações com faixas (formato, cores) a partir da receita' });
+        if (e.data && S.groups) act('Criar grupo', () => { close(); S.groups.create(e.data); }, { title: e.data.gen ? 'Variações com faixas (formato, cores) a partir da receita' : 'Sem receita: as variações mudam a cor' });
       }
 
       // ---------- ações ----------
@@ -289,5 +308,5 @@
       window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !bg.hidden) { close(); e.stopPropagation(); } }, true);
       document.querySelectorAll('[data-open-acervo]').forEach((b) => b.addEventListener('click', () => open()));
 
-      S.acervo = { open, close, categoryOf, importJsonText, get state() { return state; } };
+      S.acervo = { open, close, categoryOf, importJsonText, thumbModel, refresh: () => { thumbCache.clear(); if (!bg.hidden) render(); else open('project'); }, get state() { return state; } };
     })();

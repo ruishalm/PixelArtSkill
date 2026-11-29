@@ -984,17 +984,12 @@
         };
       }
 
-      function registerAsset(a) {
+      // Só o modelo e os metadados do mundo (colisor, sombra, vento, destruição): usado por assets e por variantes de grupo
+      function registerModelMeta(a) {
         const kind = a.kind || a.category || (a.solid ? 'solid' : 'decor');
         const model = buildSliceSheet(a.slices, a.pal);
         const shape = analyzeSlices(a.slices, a.size);
         propModels[a.key] = model;
-        if (typeof window !== 'undefined') {
-          window.customAvatarModels = window.customAvatarModels || {};
-          if (kind === 'avatar') window.customAvatarModels[a.key] = model;
-          else delete window.customAvatarModels[a.key];
-        }
-        syncAvatarOption(a, kind === 'avatar');
         const colors = shape.colorsByUse.map((i) => (a.pal || [])[i]).filter((c) => c && !c.startsWith('rgba')).slice(0, 4);
         const leafColors = colors.length ? colors : ['#6BBF59', '#3F8F3A'];
         const isSolid = kind === 'solid' || kind === 'destructible' || kind === 'fire';
@@ -1032,6 +1027,17 @@
         } else if (typeof FOLIAGE_META !== 'undefined') {
           delete FOLIAGE_META[a.key];
         }
+        return { model, kind, isSolid };
+      }
+
+      function registerAsset(a) {
+        const { model, kind, isSolid } = registerModelMeta(a);
+        if (typeof window !== 'undefined') {
+          window.customAvatarModels = window.customAvatarModels || {};
+          if (kind === 'avatar') window.customAvatarModels[a.key] = model;
+          else delete window.customAvatarModels[a.key];
+        }
+        syncAvatarOption(a, kind === 'avatar');
         const saved = { ...a, kind, category: kind, solid: isSolid };
         const i = customAssets.findIndex((x) => x.key === a.key);
         if (i >= 0) customAssets[i] = saved; else customAssets.push(saved);
@@ -2773,7 +2779,8 @@
         say(`Árvore modular (${branchCount} galhos, copa "${crownType}") gerada (seed ${seed})!`);
       }
 
-      // Gera árvores "fora do editor" (flora do mundo): o modelo aberto, o desfazer e a UI voltam como estavam.
+      // Gera modelos "fora do editor" (flora, grupos): o modelo aberto, o desfazer e a UI voltam como estavam.
+      // job = { type: 'tree' | 'prop' | 'char' (padrão 'tree'), opts, seed, size }
       function bakeTrees(jobs) {
         const nameEl = document.getElementById('mName');
         const colEl = document.getElementById('mColor');
@@ -2787,7 +2794,9 @@
         try {
           for (const j of jobs) {
             if (N !== clampGrid(j.size)) newVolume(j.size);
-            generateModularTree(j.opts, j.seed);
+            if (j.type === 'prop') generateModularProp(j.opts, j.seed);
+            else if (j.type === 'char') generateCharacter(j.opts, j.seed);
+            else generateModularTree(j.opts, j.seed);
             out.push({ size: N, pal: pal.slice(), slices: currentSlices() || [] });
           }
         } finally {
@@ -3412,6 +3421,8 @@
         generateProcProp,
         generateModularTree,
         bakeTrees,
+        bakeGen: bakeTrees,
+        registerModelMeta,
         PROP_SUBTYPES,
         convert2dTo3d,
         load2dPreset,

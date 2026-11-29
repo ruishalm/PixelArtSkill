@@ -446,6 +446,7 @@
           tuning: { ...ENGINE_TUNING, gravity: GRAVITY },
           customScript: currentCustomScript,
           flora: S.flora ? S.flora.save() : undefined,
+          groups: S.groups ? S.groups.save() : undefined,
           void: S.voidTools ? S.voidTools.save() : undefined,
           customAssets: window.StudioModeler ? window.StudioModeler.exportAssets() : [],
           pinnedCells,
@@ -488,6 +489,7 @@
           if (Array.isArray(data.customAssets)) window.StudioModeler.importAssets(data.customAssets);
         }
         if (S.flora) S.flora.load(data.flora);
+        if (S.groups) S.groups.load(data.groups); // variantes precisam existir antes dos props fixos
         if (S.voidTools) S.voidTools.loadCfg(data.void);
         if (data.baseKind && baseKindSel) baseKindSel.value = data.baseKind;
         if (data.generationMode && genModeSel) genModeSel.value = data.generationMode;

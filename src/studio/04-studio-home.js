@@ -103,6 +103,7 @@
         busy = 'Criando projeto…'; render();
         await new Promise(r => setTimeout(r, 30)); // deixa a UI pintar antes do trabalho pesado
         if (window.StudioModeler && window.StudioModeler.clearAssets) window.StudioModeler.clearAssets(); // projeto novo = biblioteca vazia
+        if (S.groups) S.groups.reset();
         if (S.flora) S.flora.reset(); // e flora padrão (não herda as árvores clássicas de um projeto antigo)
         regenInPlace(base, seed);
         await saveNewProject(name, slot);
