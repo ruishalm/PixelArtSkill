@@ -609,3 +609,21 @@ body.right-collapsed .sidebar-right { display: none; }
 .grp-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; align-content: start; }
 .grp-grid canvas { width: 104px; height: 104px; background: #1C1917; border: 1px solid #44403C; border-radius: 10px; image-rendering: pixelated; justify-self: center; }
 .grp-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ---------- Espalhar (painel da mistura) ---------- */
+.td-custom { display: flex; flex-direction: column; gap: 6px; }
+.td-custom[hidden] { display: none; }
+.sc-head { display: flex; gap: 4px; }
+.sc-head .seed-input { flex: 1; min-width: 0; width: auto; padding: 4px 6px; }
+.sc-head .icon-btn { padding: 3px 7px; }
+.sc-items { display: flex; flex-direction: column; gap: 3px; }
+.sc-item { display: grid; grid-template-columns: 1fr 46px auto; gap: 4px; align-items: center; font-size: 11px; color: #E7E5E4; }
+.sc-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-item .seed-input { width: 46px; padding: 2px 4px; }
+.sc-item .icon-btn { padding: 2px 6px; }
+.sc-empty { font-size: 10px; color: #78716C; }
+.sc-add { display: flex; gap: 4px; }
+.sc-add .seed-input { flex: 1; min-width: 0; width: auto; padding: 4px 6px; }
+.sc-val { color: #FDE68A; font-size: 10px; text-align: right; }
+.sc-mats { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; font-size: 11px; color: #D6D3D1; }
+.sc-mats label, .sc-flat { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #D6D3D1; }

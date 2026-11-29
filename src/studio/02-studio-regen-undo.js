@@ -24,7 +24,7 @@
           springs: waterSprings.map(sp => ({ wx: sp.wx, wy: sp.wy, z: sp.z })),
           props: props.filter(p => !p.destroyed).map(p => ({
             modelKey: p.modelKey, wx: p.wx, wy: p.wy, liftZ: p.wz,
-            angle: p.selfAngle, scale: p.scale, pinned: !!p.pinned
+            angle: p.selfAngle, scale: p.scale, pinned: !!p.pinned, mix: p.mix, scatterR: p.scatterR
           }))
         };
       }
@@ -56,7 +56,11 @@
               allowOnPath: true, allowInWater: true,
               liftZ: sp.liftZ, angle: sp.angle, scale: sp.scale
             });
-            if (props.length > before) props[props.length - 1].pinned = !!sp.pinned;
+            if (props.length > before) {
+              const np = props[props.length - 1];
+              np.pinned = !!sp.pinned;
+              if (sp.mix) { np.mix = sp.mix; np.scatterR = sp.scatterR; }
+            }
           }
         }
         if (typeof buildStandableMap === 'function') buildStandableMap();

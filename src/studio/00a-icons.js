@@ -26,6 +26,7 @@
         void: '<circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="3.5"/>',
         wind: '<path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>',
         lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+        scatter: '<circle cx="6" cy="7" r="2"/><circle cx="16" cy="5" r="2"/><circle cx="11" cy="13" r="2.5"/><circle cx="5" cy="18" r="1.6"/><circle cx="18" cy="16" r="2"/>',
         eraser: '<path d="m7 20-4-4 10-10 7 7-7 7z"/><path d="M20 20H7M9 10l7 7"/>'
       };
       const svg = (name) => P[name]

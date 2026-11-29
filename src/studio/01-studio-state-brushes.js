@@ -584,6 +584,13 @@
           }
           return;
         }
+        if (activeTool === 'scatter' || activeTool === 'scatter_erase') {
+          if (S.scatter) {
+            if (isInitialClick) S.pushUndoSnapshot();
+            S.scatter.apply(hit.wx, hit.wy, isInitialClick, activeTool === 'scatter_erase');
+          }
+          return;
+        }
         if (activeTool.startsWith('prop_')) {
           if (isInitialClick) applyPropTool(hit.wx, hit.wy);
         } else if (activeTool === 'wind' || activeTool === 'flow' || activeTool === 'vec_erase') {
@@ -656,6 +663,7 @@
           bakeTerrainSlices();
           bakeMinimapBase();
         }
+        if (S.scatter && (S.activeTool === 'scatter' || S.activeTool === 'scatter_erase')) S.scatter.finish();
         lastWaterCellKey = -1;
         isPainting = false;
         isOrbiting = false;
