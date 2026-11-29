@@ -60,6 +60,8 @@
       let panLastX = 0;
       let panLastY = 0;
       let lastPaintCell = null;
+      // true quando o modelo foi editado à mão depois da última geração: sliders deixam de regerar sozinhos
+      let handEdited = false;
       const customAssets = []; // { key, name, size, pal, slices, kind, solid, hp, dropKey }
       let editingKey = null;   // asset da biblioteca aberto no editor (salvar nele não pede confirmação)
 
@@ -72,6 +74,7 @@
         editPanX = 0;
         editPanY = 0;
         voxCache = null;
+        handEdited = false;
         const zEl = document.getElementById('mZ');
         zEl.max = String(N - 1);
         zEl.value = '0';
@@ -88,11 +91,15 @@
       const UNDO_MAX = 60;
       let lastUndoTag = '';
       let lastUndoAt = 0;
-      const snapState = () => ({ N, vol: vol.map((l) => l.slice()), pal: pal.slice() });
+      const snapState = () => ({ N, vol: vol.map((l) => l.slice()), pal: pal.slice(), front2D: front2D.slice(), side2D: side2D.slice(), handEdited });
       function restoreState(st) {
         if (st.N !== N) newVolume(st.N);
         for (let z = 0; z < N; z++) vol[z].set(st.vol[z]);
         pal = st.pal.slice();
+        if (st.front2D) front2D.set(st.front2D);
+        if (st.side2D) side2D.set(st.side2D);
+        handEdited = !!st.handEdited;
+        if (typeof drawAll2d === 'function') drawAll2d();
         const sizeEl = document.getElementById('mSize');
         if (sizeEl) sizeEl.value = String(N);
         curColor = Math.min(Math.max(1, curColor), pal.length - 1);
@@ -183,21 +190,73 @@
         const n = parseInt(hex.slice(1, 7), 16);
         return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
       }
+      // ---- OKLab (Björn Ottosson): espaço perceptual para rampas e distância de cor ----
+      const srgbToLin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+      const linToSrgb = (c) => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+      function rgbToOklab([r8, g8, b8]) {
+        const r = srgbToLin(r8), g = srgbToLin(g8), b = srgbToLin(b8);
+        const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+        const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+        const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+        return [
+          0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+          1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+          0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+        ];
+      }
+      function oklabToRgb([L, A, B]) {
+        const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+        const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+        const s = (L - 0.0894841775 * A - 1.2914855480 * B) ** 3;
+        return [
+          linToSrgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+          linToSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+          linToSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+        ];
+      }
+      const inGamut = (rgb) => rgb.every((v) => v >= -0.5 && v <= 255.5);
+      // Rampa estilo pixel art: sombra = mais escura, mais saturada e puxada para o azul/violeta;
+      // luz = mais clara, menos saturada e puxada para o amarelo quente. Fora do gamut, reduz o croma.
+      const shadeCache = new Map();
       function shadeHex(hex, factor) {
-        const [r0, g0, b0] = parseHexRGB(hex);
-        let r, g, b;
-        if (factor >= 1) {
-          const t = Math.min(0.45, (factor - 1) * 1.1);
-          r = Math.round(r0 + (255 - r0) * t);
-          g = Math.round(g0 + (250 - g0) * t);
-          b = Math.round(b0 + (240 - b0) * t);
-        } else {
-          r = Math.round(r0 * factor);
-          g = Math.round(g0 * factor);
-          b = Math.round(b0 * factor);
+        if (factor === 1) return hex;
+        const key = hex + '|' + factor;
+        let out = shadeCache.get(key);
+        if (out === undefined) {
+          out = shadeHexOklab(hex, factor);
+          if (shadeCache.size > 4096) shadeCache.clear();
+          shadeCache.set(key, out);
         }
-        const h2 = (v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0');
-        return `#${h2(r)}${h2(g)}${h2(b)}`;
+        return out;
+      }
+      function shadeHexOklab(hex, factor) {
+        const [L, A, B] = rgbToOklab(parseHexRGB(hex));
+        let C = Math.hypot(A, B);
+        let h = Math.atan2(B, A);
+        const t = Math.min(0.5, Math.abs(factor - 1));
+        let L2;
+        const target = factor < 1 ? (265 * Math.PI) / 180 : (95 * Math.PI) / 180;
+        if (factor < 1) {
+          L2 = L * (1 - t * 0.95);
+          C *= 1 + t * 0.35;
+        } else {
+          L2 = L + (1 - L) * Math.min(0.9, t * 1.7);
+          C *= 1 - t * 0.55;
+        }
+        if (C > 0.02) {
+          // gira o matiz em direção ao alvo pelo caminho mais curto, até ~40° no máximo
+          let dh = target - h;
+          dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+          h += dh * Math.min(1, t * 1.6) * 0.45;
+        }
+        let rgb;
+        for (let i = 0; i < 12; i++) {
+          rgb = oklabToRgb([L2, C * Math.cos(h), C * Math.sin(h)]);
+          if (inGamut(rgb)) break;
+          C *= 0.85;
+        }
+        const h2 = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+        return `#${h2(rgb[0])}${h2(rgb[1])}${h2(rgb[2])}`;
       }
       function findOrAddPalColor(hex) {
         const norm = hex.toLowerCase();
@@ -208,11 +267,13 @@
           pal.push(hex);
           return pal.length - 1;
         }
-        const [tr, tg, tb] = parseHexRGB(hex);
+        // paleta cheia (36 = limite base-36): cor mais próxima em OKLab (distância perceptual)
+        const [tL, tA, tB] = rgbToOklab(parseHexRGB(hex));
         let bestIdx = 1, bestDist = Infinity;
         for (let i = 1; i < pal.length; i++) {
-          const [r, g, b] = parseHexRGB(pal[i]);
-          const d = (r - tr) * (r - tr) + (g - tg) * (g - tg) + (b - tb) * (b - tb);
+          if (!String(pal[i]).startsWith('#')) continue;
+          const [L, A, B] = rgbToOklab(parseHexRGB(pal[i]));
+          const d = (L - tL) ** 2 + (A - tA) ** 2 + (B - tB) ** 2;
           if (d < bestDist) { bestDist = d; bestIdx = i; }
         }
         return bestIdx;
@@ -248,6 +309,7 @@
             }
           }
           voxCache = null;
+          handEdited = true;
           renderPalette();
           drawEdit();
           say(`Auto-Shading (Z ${zMin}..${zMax}) aplicado! Paleta com ${pal.length - 1} cores.`);
@@ -330,6 +392,15 @@
           filled.push(idx);
           stack.push([cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]);
         }
+        if (document.getElementById('mMirror')?.checked) {
+          // espelho X: a região preenchida também é refletida (mesma regra do lápis)
+          const n0 = filled.length;
+          for (let i = 0; i < n0; i++) {
+            const idx = filled[i];
+            const mi = (idx - (idx % N)) + (N - 1 - (idx % N));
+            if (layer[mi] !== v) { layer[mi] = v; filled.push(mi); }
+          }
+        }
         for (let z = curZ + 1; z <= zEnd; z++) {
           const zLayer = vol[z];
           for (let i = 0; i < filled.length; i++) zLayer[filled[i]] = v;
@@ -347,6 +418,7 @@
           return;
         }
         voxCache = null;
+        handEdited = true;
         drawEdit();
       }
 
@@ -417,6 +489,7 @@
           }
           lastPaintCell = hover;
           voxCache = null;
+          handEdited = true;
           drawEdit();
         } else drawEdit();
       });
@@ -487,13 +560,13 @@
       document.getElementById('mZUp').addEventListener('click', () => setZ(curZ + 1));
       document.getElementById('mZDown').addEventListener('click', () => setZ(curZ - 1));
       document.getElementById('mCopyDown').addEventListener('click', () => {
-        if (curZ > 0) { pushUndo(); vol[curZ].set(vol[curZ - 1]); voxCache = null; drawEdit(); }
+        if (curZ > 0) { pushUndo(); vol[curZ].set(vol[curZ - 1]); voxCache = null; handEdited = true; drawEdit(); }
       });
       document.getElementById('mCopyUp').addEventListener('click', () => {
-        if (curZ < N - 1) { pushUndo(); vol[curZ + 1].set(vol[curZ]); voxCache = null; setZ(curZ + 1); }
+        if (curZ < N - 1) { pushUndo(); vol[curZ + 1].set(vol[curZ]); voxCache = null; handEdited = true; setZ(curZ + 1); }
       });
       document.getElementById('mBtnClearLayer').addEventListener('click', () => {
-        pushUndo(); vol[curZ].fill(0); voxCache = null; drawEdit();
+        pushUndo(); vol[curZ].fill(0); voxCache = null; handEdited = true; drawEdit();
       });
       document.getElementById('mBtnNew').addEventListener('click', () => {
         if (!confirm('Descartar o modelo atual e começar um novo? (Ctrl+Z desfaz)')) return;
@@ -1067,6 +1140,17 @@
         curColor = Math.min(Math.max(1, curColor), pal.length - 1);
         const colEl = document.getElementById('mColor');
         if (colEl && pal[curColor]) colEl.value = pal[curColor];
+      }
+
+      // Sliders/cores dos geradores regeram ao vivo, mas nunca por cima de edição manual.
+      function liveRegen(fn) {
+        return () => {
+          if (handEdited) {
+            say('✋ Modelo editado à mão: o ajuste não regera sozinho. Clique em ⚡ Gerar / Atualizar para aplicar (Ctrl+Z desfaz).', false);
+            return;
+          }
+          fn();
+        };
       }
 
       // ---------- Construtor Modular de Personagens, Bichos (2 e 4 patas, Dino, Lagarto) & Equips Soltos ----------
@@ -1689,6 +1773,7 @@
         setUiKindAndName(outKind, outName);
 
         voxCache = null;
+        handEdited = false;
         renderPalette();
         drawEdit();
         say(`Modelo "${outName}" (${charType} / ${partMode}) gerado! Edite ou salve na biblioteca.`);
@@ -1724,9 +1809,10 @@
         const el = document.getElementById(id);
         if (!el) return;
         const evName = (el.type === 'range' || el.type === 'color') ? 'input' : 'change';
+        const regen = liveRegen(() => generateCharacter({}, charSeed));
         el.addEventListener(evName, () => {
           if (id === 'mCharType') syncCharDefaultsForType(el.value);
-          generateCharacter({}, charSeed);
+          regen();
         });
       });
 
@@ -2187,6 +2273,7 @@
         const outName = `${subtype}_${seed}`;
         setUiKindAndName(outKind, outName, dropKey);
         voxCache = null;
+        handEdited = false;
         renderPalette();
         drawEdit();
         say(`Prop "${family}/${subtype}" gerado (seed ${seed})!`);
@@ -2194,16 +2281,17 @@
 
       const propFamEl = document.getElementById('mPropFamily');
       if (propFamEl) {
+        const regenFam = liveRegen(() => generateModularProp({}, propSeed));
         propFamEl.addEventListener('change', () => {
           syncPropSubtypes(propFamEl.value);
-          generateModularProp({}, propSeed);
+          regenFam();
         });
       }
       ['mPropWidth', 'mPropHeight', 'mPropDepth', 'mPropSubtype', 'mPropDetail', 'mPropColMain', 'mPropColSec', 'mPropColAcc', 'mPropColGem'].forEach((id) => {
         const el = document.getElementById(id);
         if (!el) return;
         const evName = (el.type === 'range' || el.type === 'color') ? 'input' : 'change';
-        el.addEventListener(evName, () => generateModularProp({}, propSeed));
+        el.addEventListener(evName, liveRegen(() => generateModularProp({}, propSeed)));
       });
 
       const btnGenProp = document.getElementById('mBtnGenProp');
@@ -2574,6 +2662,7 @@
         }
 
         voxCache = null;
+        handEdited = false;
         renderPalette();
         drawEdit();
         say(`Árvore modular (${branchCount} galhos, copa "${crownType}") gerada (seed ${seed})!`);
@@ -2597,7 +2686,7 @@
         const el = document.getElementById(id);
         if (!el) return;
         const evName = (el.type === 'range' || el.type === 'color') ? 'input' : 'change';
-        el.addEventListener(evName, () => generateModularTree({}, modTreeSeed));
+        el.addEventListener(evName, liveRegen(() => generateModularTree({}, modTreeSeed)));
       });
 
       // ---------- 8.2 Conversor Matemático 2D -> 3D (Sem IA) ----------
@@ -2676,6 +2765,7 @@
         };
         cv.addEventListener('contextmenu', (e) => e.preventDefault());
         cv.addEventListener('pointerdown', (e) => {
+          if (tool !== 'pick') pushUndo();
           active2d = true;
           erase2d = e.button === 2 || e.buttons === 2;
           if (cv.setPointerCapture) cv.setPointerCapture(e.pointerId);
@@ -2693,6 +2783,7 @@
       const btn2dFromSlice = document.getElementById('m2dFromSlice');
       if (btn2dFromSlice) {
         btn2dFromSlice.addEventListener('click', () => {
+          pushUndo();
           const layer = vol[curZ];
           for (let y = 0; y < N; y++) {
             const z = N - 1 - y;
@@ -2705,6 +2796,7 @@
       const btn2dCopySide = document.getElementById('m2dCopyFrontToSide');
       if (btn2dCopySide) {
         btn2dCopySide.addEventListener('click', () => {
+          pushUndo();
           side2D.set(front2D);
           drawAll2d();
           say('Vista Frontal copiada para Vista Lateral!');
@@ -2713,6 +2805,7 @@
       const btn2dClear = document.getElementById('m2dClear');
       if (btn2dClear) {
         btn2dClear.addEventListener('click', () => {
+          pushUndo();
           front2D.fill(0);
           side2D.fill(0);
           drawAll2d();
@@ -2743,6 +2836,7 @@
               const dy = N - dh;
               tCtx.drawImage(img, dx, dy, dw, dh);
               const data = tCtx.getImageData(0, 0, N, N).data;
+              pushUndo();
               let sideUsed = false;
               for (let i = 0; i < side2D.length; i++) if (side2D[i] > 0) { sideUsed = true; break; }
               if (!sideUsed) {
@@ -2772,6 +2866,7 @@
       }
 
       function load2dPreset(presetName) {
+        pushUndo();
         front2D.fill(0);
         side2D.fill(0);
         const s = N / 24;
@@ -2923,18 +3018,18 @@
 
         if (mode === 'edt_blade' || mode === 'edt_organic') {
           const { dist, dMax } = computeEDT2D(front2D);
-          const maxHalfY = Math.max(1, Math.floor(thickness / 2));
           for (let z = 0; z < N; z++) {
             for (let x = 0; x < N; x++) {
               const col = front2D[z * N + x];
               if (col === 0) continue;
               const d = dist[z * N + x];
               const orgNorm = dMax > 1 ? Math.max(0, d - 1) / (dMax - 1) : 0.25;
-              const halfY = mode === 'edt_blade'
-                ? Math.min(maxHalfY, Math.max(0, Math.floor(d - 0.5)))
-                : Math.round(maxHalfY * Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, orgNorm)) ** 2))); // seção elíptica
-              const y0 = Math.max(0, yc - halfY);
-              const y1 = Math.min(N - 1, yc + halfY);
+              // largura em voxels, de 1 até exatamente "thickness" (pares também: o meio fica 1 voxel deslocado)
+              const w = mode === 'edt_blade'
+                ? Math.min(thickness, 2 * Math.max(0, Math.floor(d - 0.5)) + 1)
+                : 1 + Math.round((thickness - 1) * Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, orgNorm)) ** 2))); // seção elíptica
+              const y0 = Math.max(0, yc - Math.floor((w - 1) / 2));
+              const y1 = Math.min(N - 1, y0 + w - 1);
               for (let y = y0; y <= y1; y++) vol[z][y * N + x] = col;
             }
           }
@@ -2980,6 +3075,7 @@
         let count = 0;
         for (let z = 0; z < N; z++) for (let i = 0; i < vol[z].length; i++) if (vol[z][i] > 0) count++;
         voxCache = null;
+        handEdited = true;
         drawEdit();
         say(`Conversão "${mode}" gerou ${count} voxels 3D!`);
         return { ok: true, mode, voxels: count };
@@ -3060,6 +3156,7 @@
           }
         if (d.name) document.getElementById('mName').value = d.name;
         editingKey = d.key || (d.name ? 'custom_' + slug(d.name) : null);
+        handEdited = true;
         const impKind = d.kind || d.category || (d.solid ? 'solid' : 'decor');
         kindSel.value = impKind;
         if (destrOptsEl) destrOptsEl.style.display = impKind === 'destructible' ? 'flex' : 'none';
