@@ -207,6 +207,11 @@
           }
         }
 
+        // biomas por zona (praia, pedregal, floresta, matagal, campina) — só com a flora nova
+        if (S.biomes) {
+          if (baseKind !== 'flat' && genMode !== 'manual' && S.flora && !S.flora.legacy) S.biomes.zoneWorld();
+          else S.biomes.clearZones();
+        }
         if (typeof buildStandableMap === 'function') buildStandableMap();
 
         clearAllProps();
@@ -223,6 +228,7 @@
           };
           // Flora do projeto (espécies em bosques); sem ela (projeto antigo), as árvores clássicas
           const flora = !!(S.flora && S.flora.scatter(rng, isPinnedAt));
+          if (flora && S.biomes) S.biomes.scatterZones(rng, isPinnedAt);
           for (let i = 0; i < propCount; i++) {
             const wx = (rng() * 2 - 1) * spread;
             const wy = (rng() * 2 - 1) * spread;
@@ -232,8 +238,9 @@
             if (pinnedMask[my * mw + mx] === 1) continue;
             const c = getCellAt(wx, wy);
             if (!c || isWetMat(c.mat) || c.h > 38) continue;
+            const zn = flora && S.biomes ? S.biomes.zoneAt(wx, wy) : 0;
             const key = flora
-              ? (rng() < 0.2 ? 'boulder_large' : null)
+              ? (zn === 4 || zn === 5 ? null : (rng() < 0.08 ? 'boulder_large' : null))
               : (rng() < 0.55 ? 'pine_tree' : (rng() < 0.8 ? 'sakura_oak' : 'boulder_large'));
             if (!key) continue;
             const before = props.length;

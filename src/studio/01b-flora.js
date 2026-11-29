@@ -127,8 +127,24 @@
           const gx = cell % n, gy = Math.floor(cell / n);
           const wx = -HALF_WORLD + (gx + 0.5 + (rng() - 0.5) * 0.6) * CELL;
           const wy = -HALF_WORLD + (gy + 0.5 + (rng() - 0.5) * 0.6) * CELL;
-          const forest = smooth(-0.02, 0.32, fbm2d(wx * 0.0045 + 31.7, wy * 0.0045 - 12.9));
-          const p = (0.03 + 0.6 * forest) * state.density;
+          const zn = S.biomes ? S.biomes.zoneAt(wx, wy) : 0;
+          let p;
+          if (zn) {
+            // matagal: arbustos densos no lugar das árvores
+            if (zn === 3 && bushes.length && rng() < 0.55 * state.density) {
+              if (!isBlocked(wx, wy)) {
+                const bs = bushes[Math.floor(rng() * bushes.length)];
+                const nb = props.length;
+                addProp(keyOf(bs, Math.floor(rng() * VARIANTS)), wx, wy, { allowOnPath: false, angle: rng() * Math.PI * 2, scale: 0.85 + rng() * 0.3 });
+                if (props.length > nb) props[props.length - 1].pinned = false;
+              }
+              continue;
+            }
+            p = (zn === 1 ? 0.66 : (zn === 2 ? 0.035 : (zn === 3 ? 0.04 : 0))) * state.density;
+          } else {
+            const forest = smooth(-0.02, 0.32, fbm2d(wx * 0.0045 + 31.7, wy * 0.0045 - 12.9));
+            p = (0.03 + 0.6 * forest) * state.density;
+          }
           if (rng() >= p) continue;
           if (isBlocked(wx, wy)) continue;
           const c = getCellAt(wx, wy);
