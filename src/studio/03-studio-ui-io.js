@@ -344,7 +344,7 @@
           S.pushUndoSnapshot();
           const s = parseInt(document.getElementById('seedInput').value, 10) || DEFAULT_WORLD_SEED;
           const preserve = genModeSel && genModeSel.value === 'hybrid';
-          S.regenWorld(s, preserve, baseKindSel.value);
+          adoptFlora(); S.regenWorld(s, preserve, baseKindSel.value);
         });
       }
       if (genModeSel) {
@@ -399,15 +399,17 @@
         bakeMinimapBase();
         S.selectionBox = null;
       });
+      // regenerar pelo editor adota a flora atual (projeto antigo deixa as árvores clássicas); só abrir não muda nada
+      function adoptFlora() { if (S.flora && S.flora.legacy) S.flora.reset(); }
       document.getElementById('btnRegenAll').addEventListener('click', () => {
         S.pushUndoSnapshot();
         const s = parseInt(document.getElementById('seedInput').value, 10) || DEFAULT_WORLD_SEED;
-        S.regenWorld(s, false);
+        adoptFlora(); S.regenWorld(s, false);
       });
       document.getElementById('btnRegenUnpinned').addEventListener('click', () => {
         S.pushUndoSnapshot();
         const s = parseInt(document.getElementById('seedInput').value, 10) || DEFAULT_WORLD_SEED;
-        S.regenWorld(s, true);
+        adoptFlora(); S.regenWorld(s, true);
       });
 
       // Exportar / Importar / Publicar projeto
