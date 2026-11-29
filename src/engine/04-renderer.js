@@ -954,31 +954,36 @@
         entitySilCtx.fillRect(0, 0, LOW_W, LOW_H);
         entitySilCtx.globalCompositeOperation = 'source-over';
 
-        lowCtx.drawImage(entitySilCanvas, -1, 0);
-        lowCtx.drawImage(entitySilCanvas,  1, 0);
-        lowCtx.drawImage(entitySilCanvas,  0, -1);
-        lowCtx.drawImage(entitySilCanvas,  0,  1);
-        lowCtx.drawImage(entityCanvas, 0, 0);
-
-        // 5b. Atores DENTRO da vegetação baixa (personagem + NPCs visíveis): as entidades vão numa camada
-        // por cima de tudo, então redesenha as pontas de grama/capim das células À FRENTE de cada ator.
-        // Uma célula não é redesenhada se outro ator perto dela estiver ainda mais à frente (não cobre quem passa na frente).
+        // 5a. Atores DENTRO da vegetação baixa (personagem + NPCs visíveis): as entidades ficam numa camada
+        // por cima do terreno, então RECORTA delas (e do contorno) as pontas de grama/capim das células à frente
+        // de cada ator — a grama já desenhada embaixo aparece pelo recorte (nada do chão é repintado: sem bordas).
+        // Uma célula não recorta se outro ator/objeto à frente dela tiver o sprite cruzado por ela na tela.
         {
           const actors = [];
           const depthOf = (x, y) => (x - camX) * sinA + (y - camY) * cosA;
-          if (cat) actors.push({ x: cat.x, y: cat.y, z: cat.z, r: 10 * (cat.scale || 1), h: 28 * (cat.scale || 1) });
+          if (cat) actors.push({ x: cat.x, y: cat.y, z: cat.z, r: 10 * (cat.scale || 1), h: 28 * (cat.scale || 1), src: true });
           for (const npc of npcs) {
             if (actors.length >= 16) break;
             if (npc.x < minVisWx || npc.x > maxVisWx || npc.y < minVisWy || npc.y > maxVisWy || !npc.model) continue;
             const hN = npc.model.count * (npc.scale || 1);
-            actors.push({ x: npc.x, y: npc.y, z: npc.z, r: Math.max(5, hN * 0.45), h: hN });
+            actors.push({ x: npc.x, y: npc.y, z: npc.z, r: Math.max(5, hN * 0.45), h: hN, src: true });
           }
-          for (const a of actors) {
-            a.depth = depthOf(a.x, a.y);
-            const f = project(a.x, a.y, a.z);
-            a.sx = f.x; a.sy = f.y; a.hw = a.r * 0.75; // retângulo do sprite na tela: pés em (sx, sy), altura a.h
+          // objetos parados perto dos atores só protegem (não recortam)
+          if (actors.length) {
+            for (const pr of props) {
+              if (pr.destroyed || !pr.model) continue;
+              if (!actors.some((o) => o.src && Math.abs(pr.wx - o.x) < 60 && Math.abs(pr.wy - o.y) < 60)) continue;
+              actors.push({ x: pr.wx, y: pr.wy, z: pr.wz || 0, r: pr.model.w * 0.5 * (pr.scale || 1), h: pr.model.count * (pr.scale || 1), src: false });
+            }
           }
+          for (const o of actors) {
+            o.depth = depthOf(o.x, o.y);
+            const f = project(o.x, o.y, o.z);
+            o.sx = f.x; o.sy = f.y; o.hw = o.r * 0.75;
+          }
+          let masking = false;
           for (const a of actors) {
+            if (!a.src) continue;
             const pcx = Math.floor(a.x / VOX + HALF_GRID), pcy = Math.floor(a.y / VOX + HALF_GRID);
             const RW = Math.ceil(a.r / VOX) + 2;
             for (let my = Math.max(1, pcy - RW); my <= Math.min(mh - 2, pcy + RW); my++) {
@@ -987,29 +992,45 @@
                 const cd = depthOf(wx, wy);
                 if (cd <= a.depth + 0.6) continue;
                 const h = Math.round(hmap[my * mw + mx]);
-                // não redesenha por cima de outro ator que está À FRENTE desta célula e cujo sprite as pontas cruzam na tela
-                let covered = false;
+                if (h + 1 < a.z - 1 || h > a.z + Math.min(14, a.h * 0.6)) continue;
                 const pb = project(wx, wy, h + 1), pt = project(wx, wy, h + 13);
+                let covered = false;
                 for (const o of actors) {
                   if (o === a || o.depth <= cd) continue;
                   if (Math.abs(pb.x - o.sx) < o.hw + 2 && pt.y < o.sy + 1 && pb.y > o.sy - o.h) { covered = true; break; }
                 }
                 if (covered) continue;
-                if (h + 1 < a.z - 1 || h > a.z + Math.min(14, a.h * 0.6)) continue;
+                if (!masking) {
+                  masking = true;
+                  entityCtx.globalCompositeOperation = 'destination-out';
+                  entitySilCtx.globalCompositeOperation = 'destination-out';
+                }
                 const t0 = terrainSlices[h + 1];
                 if (t0 && mx >= t0.offX && my >= t0.offY && mx < t0.offX + t0.w && my < t0.offY + t0.h) {
-                  drawBoundedSliceTo(lowCtx, t0, h + 1, mx, my, mx + 1, my + 1);
+                  drawBoundedSliceTo(entityCtx, t0, h + 1, mx, my, mx + 1, my + 1);
+                  drawBoundedSliceTo(entitySilCtx, t0, h + 1, mx, my, mx + 1, my + 1);
                 }
                 for (let z = h + 2; z <= Math.min(Z_GRASS_MAX, h + 13); z++) {
                   const g = grassTipSlices[z];
                   if (!g || mx < g.offX || my < g.offY || mx >= g.offX + g.w || my >= g.offY + g.h) continue;
                   const off = Math.round(Math.sin(animTime * 4.5 + (z * 0.7)) * grassAmp + grassLean);
-                  drawBoundedSliceTo(lowCtx, g, z, mx, my, mx + 1, my + 1, off);
+                  drawBoundedSliceTo(entityCtx, g, z, mx, my, mx + 1, my + 1, off);
+                  drawBoundedSliceTo(entitySilCtx, g, z, mx, my, mx + 1, my + 1, off);
                 }
               }
             }
           }
+          if (masking) {
+            entityCtx.globalCompositeOperation = 'source-over';
+            entitySilCtx.globalCompositeOperation = 'source-over';
+          }
         }
+
+        lowCtx.drawImage(entitySilCanvas, -1, 0);
+        lowCtx.drawImage(entitySilCanvas,  1, 0);
+        lowCtx.drawImage(entitySilCanvas,  0, -1);
+        lowCtx.drawImage(entitySilCanvas,  0,  1);
+        lowCtx.drawImage(entityCanvas, 0, 0);
       }
 
       // 6. Upscale 1:1 quadrado Nearest-Neighbor para o canvas principal + Balões Hi-Res
