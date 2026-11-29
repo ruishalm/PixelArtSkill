@@ -133,7 +133,9 @@
         camY += (Math.random() - 0.5) * 2 * sAmp;
       }
       try {
-      // 1. Céu + Nuvens
+      // 1. Céu + Nuvens (ou fundo do abismo / cor livre do projeto)
+      const customBg = typeof drawVoidBackground === 'function' && drawVoidBackground(lowCtx, LOW_W, LOW_H);
+      if (!customBg) {
       const skyGrad = lowCtx.createLinearGradient(0, 0, 0, LOW_H);
       skyGrad.addColorStop(0, '#78C8F2');
       skyGrad.addColorStop(0.6, '#BEE8FB');
@@ -148,6 +150,9 @@
         lowCtx.fillRect(Math.round(xPos), cy0, w0, 10);
         lowCtx.fillRect(Math.round(xPos + 8), cy0 - 5, w0 - 16, 6);
       }
+      }
+      if (typeof stepVoidFx === 'function') stepVoidFx();
+      const vLayers = typeof voidLayers !== 'undefined' ? voidLayers : null;
 
       const cosA = Math.cos(turn);
       const sinA = Math.sin(turn);
@@ -160,7 +165,7 @@
 
       // 2. Bounding box visível no grid 1080×1080 (culling exato por viewport!)
       let minGx = 9999, maxGx = -9999, minGy = 9999, maxGy = -9999;
-      for (const zTest of [Z_MIN, TERRAIN_Z_MAX]) {
+      for (const zTest of [vLayers ? vLayers.minZ : Z_MIN, TERRAIN_Z_MAX]) {
         for (const [cx, cy] of [[0, 0], [LOW_W, 0], [0, LOW_H], [LOW_W, LOW_H]]) {
           const g = unprojectToGrid(cx, cy, zTest, cosA, sinA);
           if (g.gx < minGx) minGx = g.gx;
@@ -588,14 +593,19 @@
         if (hc && hc.hasCave) activeCaveCeil = hc.caveCeil;
       }
 
-      for (let z = Z_MIN; z <= maxEntityTopZ; z++) {
+      const zLoopMin = Math.max(-160, Math.min(Z_MIN, vLayers ? vLayers.minZ : Z_MIN, Math.floor(cat.z) - 1));
+      for (let z = zLoopMin; z <= maxEntityTopZ; z++) {
         const isCaveCutaway = activeCaveCeil !== null && z >= activeCaveCeil;
         // 4a. Fatia do terreno (Tight-Crop Bounded Slice + skip O(1))
         const tSlice = z <= TERRAIN_Z_MAX ? terrainSlices[z] : null;
+        // rocha embaixo da ilha flutuante / cortina de água na beira do void
+        const vSlice = vLayers ? vLayers.slices[z] : null;
+        if (vSlice && (z < Z_MIN || !tSlice)) drawVoidSlice(lowCtx, vSlice, z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
         if (tSlice && viewMaxMx > viewMinMx && viewMaxMy > viewMinMy) {
           if (isCaveCutaway) lowCtx.globalAlpha = 0.22;
           drawBoundedSliceTo(lowCtx, tSlice, z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
           if (isCaveCutaway) lowCtx.globalAlpha = 1.0;
+          if (vSlice && z >= Z_MIN) drawVoidSlice(lowCtx, vSlice, z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
 
           // Brilho animado na superfície da água (z = -2 profunda, z = -1 rasa)
           if (z === -2 || z === -1) {

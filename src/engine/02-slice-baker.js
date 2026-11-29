@@ -719,8 +719,13 @@
         }
       };
 
+      if (typeof clearVoidInTightBufs === 'function') {
+        clearVoidInTightBufs(terrainBufs, tMinX, tMinY, tW, tH);
+        clearVoidInTightBufs(grassBufs, gMinX, gMinY, gW, gH);
+      }
       uploadTightSlices(terrainBufs, tMinX, tMinY, tW, tH, terrainSlices, TERRAIN_Z_MAX);
       uploadTightSlices(grassBufs, gMinX, gMinY, gW, gH, grassTipSlices, Z_GRASS_MAX);
+      if (typeof bakeVoidLayers === 'function') bakeVoidLayers();
     }
 
     // Re-bake incremental por Dirty Rect (para Matéria Granular & Pincéis ao vivo)
@@ -904,6 +909,7 @@
             buf[outIdx] = shadePack(cliffRGB, sunShade - depth * 2 + microTex, shadowMask[ci.idx]);
           }
         }
+        if (typeof clearVoidInRect === 'function') clearVoidInRect(buf, rx0, ry0, rw, rh);
         sctx.putImageData(img, rx0 - sl.offX, ry0 - sl.offY);
       }
     }

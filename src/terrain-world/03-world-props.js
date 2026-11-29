@@ -376,7 +376,7 @@
 
     function addProp(modelKey, wx, wy, options = {}) {
       const c = getCellAt(wx, wy);
-      if (!c || !propModels[modelKey]) return;
+      if (!c || c.isVoid || !propModels[modelKey]) return;
       const meta = PROP_COLLIDER_META[modelKey] || { mode: 'none' };
 
       if (!options.allowOnPath && !options.allowInWater && meta.mode !== 'none' && meta.mode !== 'arch') {

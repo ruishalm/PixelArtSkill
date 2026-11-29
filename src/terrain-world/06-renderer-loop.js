@@ -29,7 +29,8 @@
             (Math.floor(h / 10) !== Math.floor(hL / 10) || Math.floor(h / 10) !== Math.floor(hU / 10));
 
           let rgb;
-          if (mat === MAT_WATER) rgb = [56, 189, 248];
+          if (voidMask[idx]) rgb = [15, 12, 31];
+          else if (mat === MAT_WATER) rgb = [56, 189, 248];
           else if (mat === MAT_SHALLOW) rgb = [103, 232, 249];
           else if (mat === MAT_LILYPAD) rgb = [34, 197, 94];
           else if (mat === MAT_BRIDGE) rgb = [185, 122, 74];
