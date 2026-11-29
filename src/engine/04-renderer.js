@@ -981,48 +981,74 @@
             const f = project(o.x, o.y, o.z);
             o.sx = f.x; o.sy = f.y; o.hw = o.r * 0.75;
           }
-          let masking = false;
+          // 1) células à frente cujas pontas CRUZAM o sprite do ator na tela (só a altura real das pontas)
+          const byLevel = new Map(); // chave "z|t" (t = fatia do terreno, g = pontas de grama) → [mx, my, ...]
+          let nCells = 0;
           for (const a of actors) {
             if (!a.src) continue;
             const pcx = Math.floor(a.x / VOX + HALF_GRID), pcy = Math.floor(a.y / VOX + HALF_GRID);
             const RW = Math.ceil(a.r / VOX) + 2;
             for (let my = Math.max(1, pcy - RW); my <= Math.min(mh - 2, pcy + RW); my++) {
               for (let mx = Math.max(1, pcx - RW); mx <= Math.min(mw - 2, pcx + RW); mx++) {
+                const idx = my * mw + mx;
                 const wx = (mx - HALF_GRID + 0.5) * VOX, wy = (my - HALF_GRID + 0.5) * VOX;
                 const cd = depthOf(wx, wy);
                 if (cd <= a.depth + 0.6) continue;
-                const h = Math.round(hmap[my * mw + mx]);
+                const h = Math.round(hmap[idx]);
                 if (h + 1 < a.z - 1 || h > a.z + Math.min(14, a.h * 0.6)) continue;
-                const pb = project(wx, wy, h + 1), pt = project(wx, wy, h + 13);
+                // quantas pontas esta célula tem
+                const cov = typeof coverMap !== 'undefined' ? coverMap[idx] : 0;
+                let n;
+                if (cov & 15) {
+                  if (matMap[idx] === MAT_PATH) continue;
+                  const tips = typeof coverTips === 'function' ? coverTips(mx, my, cov) : null;
+                  n = tips ? tips.length : 0;
+                } else n = (matMap[idx] === MAT_GRASS || matMap[idx] === MAT_PEAK) ? 3 : 0;
+                if (!n) continue;
+                const pb = project(wx, wy, h + 1), pt = project(wx, wy, h + n);
+                // a ponta cruza o retângulo do sprite deste ator?
+                if (Math.abs(pb.x - a.sx) > a.hw + 2 || pt.y > a.sy + 1 || pb.y < a.sy - a.h) continue;
                 let covered = false;
                 for (const o of actors) {
                   if (o === a || o.depth <= cd) continue;
                   if (Math.abs(pb.x - o.sx) < o.hw + 2 && pt.y < o.sy + 1 && pb.y > o.sy - o.h) { covered = true; break; }
                 }
                 if (covered) continue;
-                if (!masking) {
-                  masking = true;
-                  entityCtx.globalCompositeOperation = 'destination-out';
-                  entitySilCtx.globalCompositeOperation = 'destination-out';
-                }
-                const t0 = terrainSlices[h + 1];
-                if (t0 && mx >= t0.offX && my >= t0.offY && mx < t0.offX + t0.w && my < t0.offY + t0.h) {
-                  drawBoundedSliceTo(entityCtx, t0, h + 1, mx, my, mx + 1, my + 1);
-                  drawBoundedSliceTo(entitySilCtx, t0, h + 1, mx, my, mx + 1, my + 1);
-                }
-                for (let z = h + 2; z <= Math.min(Z_GRASS_MAX, h + 13); z++) {
-                  const g = grassTipSlices[z];
-                  if (!g || mx < g.offX || my < g.offY || mx >= g.offX + g.w || my >= g.offY + g.h) continue;
-                  const off = Math.round(Math.sin(animTime * 4.5 + (z * 0.7)) * grassAmp + grassLean);
-                  drawBoundedSliceTo(entityCtx, g, z, mx, my, mx + 1, my + 1, off);
-                  drawBoundedSliceTo(entitySilCtx, g, z, mx, my, mx + 1, my + 1, off);
+                nCells++;
+                for (let k = 0; k < n; k++) {
+                  const z = h + 1 + k;
+                  const key = k === 0 ? z + '|t' : z + '|g';
+                  let list = byLevel.get(key);
+                  if (!list) { list = []; byLevel.set(key, list); }
+                  list.push(mx, my);
                 }
               }
             }
           }
-          if (masking) {
-            entityCtx.globalCompositeOperation = 'source-over';
-            entitySilCtx.globalCompositeOperation = 'source-over';
+          // 2) recorta por nível: uma transformação por altura, um drawImage de 1 célula por ponta
+          if (nCells) {
+            for (const [key, list] of byLevel) {
+              const bar = key.indexOf('|');
+              const z = +key.slice(0, bar), isT = key.charCodeAt(bar + 1) === 116;
+              const sl = isT ? terrainSlices[z] : grassTipSlices[z];
+              if (!sl) continue;
+              const off = isT ? 0 : Math.round(Math.sin(animTime * 4.5 + (z * 0.7)) * grassAmp + grassLean);
+              for (const c of [entityCtx, entitySilCtx]) {
+                c.save();
+                c.globalCompositeOperation = 'destination-out';
+                c.translate(LOW_W / 2 + off, LOW_H / 2 + 16 - (z - camZ));
+                c.scale(1, squash);
+                c.rotate(turn);
+                c.scale(VOX, VOX);
+                c.translate(-camX / VOX, -camY / VOX);
+                for (let i = 0; i < list.length; i += 2) {
+                  const mx = list[i], my = list[i + 1];
+                  if (mx < sl.offX || my < sl.offY || mx >= sl.offX + sl.w || my >= sl.offY + sl.h) continue;
+                  c.drawImage(sl.canvas, mx - sl.offX, my - sl.offY, 1, 1, mx - HALF_GRID, my - HALF_GRID, 1, 1);
+                }
+                c.restore();
+              }
+            }
           }
         }
 
