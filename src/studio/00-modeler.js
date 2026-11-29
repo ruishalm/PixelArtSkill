@@ -66,10 +66,10 @@
       let editingKey = null;   // asset da biblioteca aberto no editor (salvar nele não pede confirmação)
       let lastGen = null;      // receita do último gerador ({ type, opts, seed }); vai junto no asset salvo
 
-      const GRID_MIN = 8, GRID_MAX = 64;
-      const clampGrid = (n) => Math.max(GRID_MIN, Math.min(GRID_MAX, Math.round(Number(n)) || 24));
-      function newVolume(size) {
-        N = clampGrid(size);
+      const GRID_MIN = 8, GRID_MAX = 64, GRID_HARD_MAX = 96; // 96: só casas modulares (e modelos abertos/assados)
+      const clampGrid = (n, max = GRID_MAX) => Math.max(GRID_MIN, Math.min(max, Math.round(Number(n)) || 24));
+      function newVolume(size, max = GRID_MAX) {
+        N = clampGrid(size, max);
         const sizeEl = document.getElementById('mSize');
         if (sizeEl) sizeEl.value = String(N);
         vol = Array.from({ length: N }, () => new Uint8Array(N * N));
@@ -98,7 +98,7 @@
       let lastUndoAt = 0;
       const snapState = () => ({ N, vol: vol.map((l) => l.slice()), pal: pal.slice(), front2D: front2D.slice(), side2D: side2D.slice(), handEdited });
       function restoreState(st) {
-        if (st.N !== N) newVolume(st.N);
+        if (st.N !== N) newVolume(st.N, GRID_HARD_MAX);
         for (let z = 0; z < N; z++) vol[z].set(st.vol[z]);
         pal = st.pal.slice();
         if (st.front2D) front2D.set(st.front2D);
@@ -1977,10 +1977,16 @@
           ['shield', '🛡️ Escudo Brasão']
         ],
         house: [
-          ['gable', '🏠 Cabana 2 Águas'],
-          ['steep', '🏡 Chalé Íngreme'],
-          ['tower', '🏰 Torre com Ameias'],
-          ['dome', '⛺ Casa Domo']
+          ['plan_i', 'Planta I (retangular)'],
+          ['plan_l', 'Planta em L'],
+          ['plan_c', 'Planta em C / U'],
+          ['plan_t', 'Planta em T'],
+          ['plan_cross', 'Planta em cruz'],
+          ['plan_court', 'Com pátio'],
+          ['gable', 'Clássica: cabana'],
+          ['steep', 'Clássica: chalé'],
+          ['tower', 'Clássica: torre'],
+          ['dome', 'Clássica: domo']
         ],
         // família "Recipientes" (chave interna 'chest' mantida: assets antigos continuam valendo)
         chest: [
@@ -2073,6 +2079,106 @@
         box.style.display = fam === 'chest' && LATHE[sub] ? '' : 'none';
       }
 
+      // ---- Casas modulares: alas (retângulos) + telhado por mapa de altura + anexos ----
+      // Escala fixa em voxels (personagem ~27 de altura): pé-direito 28–35, porta sempre maior que o personagem.
+      const HOUSE_PLANS = { plan_i: 'I', plan_l: 'L', plan_c: 'C', plan_t: 'T', plan_cross: '+', plan_court: 'O' };
+      const HOUSE_ROOFS = [['gable', '2 águas'], ['hip', '4 águas'], ['steep', 'Íngreme'], ['vault', 'Abóbada'], ['flat', 'Plano com ameias']];
+      const HOUSE_WALLS = [['wood', 'Madeira'], ['stone', 'Pedra'], ['plaster', 'Reboco'], ['timber', 'Enxaimel']];
+      const HOUSE_ROOFMATS = [['tile', 'Telha'], ['thatch', 'Palha'], ['slate', 'Ardósia']];
+      const HOUSE_TOWER_ROOFS = [['cone', 'Cone'], ['dome', 'Domo'], ['battlement', 'Ameias']];
+      function houseParamsFrom(o) {
+        const num = (v, d, a, b) => { const n = Number(v); return Math.max(a, Math.min(b, Number.isFinite(n) ? Math.round(n) : d)); };
+        const en = (v, list, d) => (list.some(([k]) => k === v) ? v : d);
+        return {
+          floors: num(o.floors, 1, 1, 3),
+          roofType: en(o.roofType, HOUSE_ROOFS, 'gable'),
+          wallMat: en(o.wallMat, HOUSE_WALLS, 'wood'),
+          roofMat: en(o.roofMat, HOUSE_ROOFMATS, 'tile'),
+          towerPct: num(o.towerPct, 0, 0, 100),
+          towerRoof: en(o.towerRoof, HOUSE_TOWER_ROOFS, 'cone'),
+          chimneyPct: num(o.chimneyPct, 50, 0, 100),
+          porchPct: num(o.porchPct, 50, 0, 100),
+          balconyPct: num(o.balconyPct, 0, 0, 100)
+        };
+      }
+      function layoutModularHouse(plan, width, height, depth, hp, seed) {
+        const rng = makeRng((seed ^ 0x51ED) >>> 0);
+        const roll = (pct) => rng() * 100 < pct;
+        let W = 16 + width * 2, Lm = 26 + depth * 4;
+        const storyH = Math.round(26 + height * 0.4);
+        const found = 3, ov = 2;
+        const pitch = hp.roofType === 'steep' ? 1.25 : (hp.roofType === 'flat' ? 0 : 0.8);
+        const tower = roll(hp.towerPct), chimney = roll(hp.chimneyPct), porch = roll(hp.porchPct);
+        const build = (W, Lm, floors) => {
+          // C e pátio: alas laterais mais finas e fachada larga o bastante para sobrar o vão do meio
+          const Ws = (plan === 'C' || plan === 'O') ? Math.max(12, Math.round(W * 0.7)) : W;
+          if (plan === 'C' || plan === 'O') Lm = Math.max(Lm, 2 * Ws + 14);
+          const Ls = Math.round(Math.max(Lm * 0.62, plan === 'O' ? 2 * Ws : 0)), sf = Math.max(1, floors - 1);
+          const w = [{ x0: -Lm / 2, x1: Lm / 2, y0: -W / 2, y1: W / 2, floors, main: true }];
+          const back = (x0, x1, len, fl) => w.push({ x0, x1, y0: -W / 2 - len, y1: -W / 2 + 1, floors: fl });
+          if (plan === 'L') back(Lm / 2 - W, Lm / 2, Ls, sf);
+          if (plan === 'C' || plan === 'O') { back(-Lm / 2, -Lm / 2 + Ws, Ls, sf); back(Lm / 2 - Ws, Lm / 2, Ls, sf); }
+          if (plan === 'T' || plan === '+') back(-W / 2, W / 2, Ls, sf);
+          if (plan === '+') w.push({ x0: -W / 2, x1: W / 2, y0: W / 2 - 1, y1: W / 2 + Math.round(Ls * 0.55), floors: sf });
+          if (plan === 'O') w.push({ x0: -Lm / 2, x1: Lm / 2, y0: -W / 2 - Ls - Ws + 1, y1: -W / 2 - Ls + 1, floors: sf });
+          return w;
+        };
+        let floors = hp.floors, wings = build(W, Lm, floors);
+        const rT = Math.max(5, Math.round(W * 0.3));
+        const roofOf = (wg) => (hp.roofType === 'flat' ? 3 : (hp.roofType === 'vault' ? Math.min(wg.x1 - wg.x0, wg.y1 - wg.y0) / 2 + ov : (Math.min(wg.x1 - wg.x0, wg.y1 - wg.y0) / 2 + ov) * pitch));
+        const totalH = () => found + Math.max(...wings.map((wg) => wg.floors * storyH + roofOf(wg))) + (tower ? storyH * 0.7 + rT * 1.8 - roofOf(wings[0]) : 0) + 2;
+        while (floors > 1 && totalH() > 94) { floors--; wings = build(W, Lm, floors); }
+        // cabe na grade 96: encolhe as alas se a planta ficar larga demais
+        const span = () => {
+          const xs = wings.flatMap((wg) => [wg.x0, wg.x1]), ys = wings.flatMap((wg) => [wg.y0, wg.y1]);
+          return Math.max(Math.max(...xs) - Math.min(...xs) + 2 * ov + (tower ? rT : 0), Math.max(...ys) - Math.min(...ys) + 2 * ov + (porch ? 8 : 0) + (tower ? rT : 0));
+        };
+        for (let k = 0; k < 6 && span() > 90; k++) { const f = 88 / span(); W = Math.max(14, Math.round(W * f)); Lm = Math.max(18, Math.round(Lm * f)); wings = build(W, Lm, floors); }
+        // centraliza a planta (porta na frente, +Y)
+        const xs = wings.flatMap((wg) => [wg.x0, wg.x1]), ys = wings.flatMap((wg) => [wg.y0, wg.y1]);
+        const mx = (Math.max(...xs) + Math.min(...xs)) / 2, my = (Math.max(...ys) + Math.min(...ys) + (porch ? 6 : 0)) / 2;
+        for (const wg of wings) { wg.x0 -= mx; wg.x1 -= mx; wg.y0 -= my; wg.y1 -= my; wg.wallTop = found + wg.floors * storyH; }
+        const main = wings[0];
+        const balcony = main.floors >= 2 && roll(hp.balconyPct);
+        const doorX = Math.round((rng() - 0.5) * (main.x1 - main.x0) * 0.3);
+        const Nh = Math.min(96, Math.max(32, 2 * Math.ceil((Math.max(span(), totalH()) + 4) / 2)));
+        return {
+          wings, main, W, Lm, storyH, found, ov, pitch, floors, tower, chimney, porch, balcony, rT, doorX, N: Nh,
+          towerC: [main.x1 - 1, main.y1 - 1], chimC: [main.x0 + (main.x1 - main.x0) * 0.25, main.y0 + (main.y1 - main.y0) * 0.35],
+          winPhase: Math.floor(rng() * 5)
+        };
+      }
+      // controles da casa modular (criados aqui para não pesar o shell)
+      (function buildHouseUi() {
+        const subField = document.getElementById('mPropSubtype');
+        const host = subField && subField.closest ? subField.closest('.m-mod-block') : null;
+        if (!host || typeof document.createElement !== 'function') return;
+        const box = document.createElement('div');
+        box.id = 'mHouseBox';
+        box.className = 'm-lathe';
+        const rng = (id, label, min, max, val, step = 1) => `<div class="slider-row" style="margin-bottom:0;"><div class="slider-head"><span>${label}</span><span id="${id}Val">${val}</span></div><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${val}" /></div>`;
+        const sel = (id, label, opts, val) => `<div class="m-field"><span class="m-field-lbl">${label}</span><select id="${id}" class="mtxt" style="flex:1;">${opts.map(([v, l]) => `<option value="${v}"${v === val ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
+        box.innerHTML = '<div class="m-block-title">Casa modular</div>'
+          + sel('mHouseFloors', 'Andares', [['1', '1'], ['2', '2'], ['3', '3']], '1')
+          + sel('mHouseRoof', 'Telhado', HOUSE_ROOFS, 'gable')
+          + sel('mHouseWall', 'Paredes', HOUSE_WALLS, 'wood')
+          + sel('mHouseRoofMat', 'Cobertura', HOUSE_ROOFMATS, 'tile')
+          + rng('mHouseTower', 'Torre (chance %)', 0, 100, 0, 10)
+          + sel('mHouseTowerRoof', 'Topo da torre', HOUSE_TOWER_ROOFS, 'cone')
+          + rng('mHouseChimney', 'Chaminé (chance %)', 0, 100, 50, 10)
+          + rng('mHousePorch', 'Varanda na porta (chance %)', 0, 100, 50, 10)
+          + rng('mHouseBalcony', 'Sacada (chance %, 2+ andares)', 0, 100, 0, 10);
+        host.appendChild(box);
+        ['mHouseTower', 'mHouseChimney', 'mHousePorch', 'mHouseBalcony'].forEach((id) => bindRangeLabel(id, id + 'Val'));
+      })();
+      function syncHouseUi() {
+        const box = document.getElementById('mHouseBox');
+        if (!box) return;
+        const fam = document.getElementById('mPropFamily')?.value;
+        const sub = document.getElementById('mPropSubtype')?.value;
+        box.style.display = fam === 'house' && HOUSE_PLANS[sub] ? '' : 'none';
+      }
+
       bindRangeLabel('mPropWidth', 'mPropWidthVal');
       bindRangeLabel('mPropHeight', 'mPropHeightVal');
       bindRangeLabel('mPropDepth', 'mPropDepthVal');
@@ -2090,6 +2196,15 @@
           height: parseInt(document.getElementById('mPropHeight')?.value || '14', 10) || 14,
           depth: parseInt(document.getElementById('mPropDepth')?.value || '5', 10) || 5,
           detail: parseInt(document.getElementById('mPropDetail')?.value ?? '1', 10),
+          floors: parseInt(document.getElementById('mHouseFloors')?.value ?? '1', 10) || 1,
+          roofType: document.getElementById('mHouseRoof')?.value || 'gable',
+          wallMat: document.getElementById('mHouseWall')?.value || 'wood',
+          roofMat: document.getElementById('mHouseRoofMat')?.value || 'tile',
+          towerPct: parseInt(document.getElementById('mHouseTower')?.value ?? '0', 10) || 0,
+          towerRoof: document.getElementById('mHouseTowerRoof')?.value || 'cone',
+          chimneyPct: parseInt(document.getElementById('mHouseChimney')?.value ?? '50', 10),
+          porchPct: parseInt(document.getElementById('mHousePorch')?.value ?? '50', 10),
+          balconyPct: parseInt(document.getElementById('mHouseBalcony')?.value ?? '0', 10) || 0,
           bellyShift: parseInt(document.getElementById('mLatheBelly')?.value ?? '0', 10) || 0,
           neckMul: parseInt(document.getElementById('mLatheNeck')?.value ?? '100', 10) || 100,
           mouthMul: parseInt(document.getElementById('mLatheMouth')?.value ?? '100', 10) || 100,
@@ -2116,6 +2231,12 @@
         const rng = makeRng(seed);
         pushUndo('gen-prop');
         editingKey = null;
+        let houseLay = null, houseParams = null;
+        if (family === 'house' && HOUSE_PLANS[subtype]) {
+          houseParams = houseParamsFrom(o);
+          houseLay = layoutModularHouse(HOUSE_PLANS[subtype], width, height, depth, houseParams, seed);
+          if (N !== houseLay.N) newVolume(houseLay.N, GRID_HARD_MAX);
+        }
 
         const cMain = o.colMain || '#8A5A2B';
         const cSec = o.colSec || '#9AA3A8';
@@ -2248,6 +2369,161 @@
               });
             }
             if (detail >= 1) pEllip(0, sd + 0.4, hTop * 0.52, 1.6, 0.9, 1.6, detail >= 2 ? GEM_L : SEC_L);
+          }
+        } else if (family === 'house' && houseLay) {
+          outKind = 'solid';
+          const H = houseLay, hp = houseParams;
+          const vc = (N - 1) / 2;
+          const inRect = (wg, x, y, m = 0) => x >= wg.x0 - m && x <= wg.x1 + m && y >= wg.y0 - m && y <= wg.y1 + m;
+          // perfil do telhado da ala (altura acima do topo da parede) na coluna (x, y), ou -1
+          const roofProfile = (wg, x, y) => {
+            if (!inRect(wg, x, y, H.ov)) return -1;
+            const alongX = (wg.x1 - wg.x0) >= (wg.y1 - wg.y0);
+            const hs = (alongX ? (wg.y1 - wg.y0) : (wg.x1 - wg.x0)) / 2;
+            const d = alongX ? Math.abs(y - (wg.y0 + wg.y1) / 2) : Math.abs(x - (wg.x0 + wg.x1) / 2);
+            const e = alongX ? Math.min(x - wg.x0, wg.x1 - x) : Math.min(y - wg.y0, wg.y1 - y);
+            const k = hs + H.ov - d;
+            if (k < 0) return -1;
+            if (hp.roofType === 'flat') return 1;
+            if (hp.roofType === 'vault') return Math.sqrt(Math.max(0, (hs + H.ov) ** 2 - d * d)) * 0.85;
+            if (hp.roofType === 'hip') return H.pitch * Math.max(0, Math.min(k, e + H.ov));
+            return H.pitch * k;
+          };
+          const hash = (a, b, c) => ((Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791)) >>> 0);
+          // grade de "dentro da parede" para achar fachadas
+          const inW = new Uint8Array(N * N);
+          for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) {
+            const x = ix - vc, y = iy - vc;
+            if (H.wings.some((wg) => inRect(wg, x, y))) inW[iy * N + ix] = 1;
+          }
+          const isIn = (ix, iy) => ix >= 0 && iy >= 0 && ix < N && iy < N && inW[iy * N + ix] === 1;
+          const wallCol = (z, t, ix, iy, floorBase) => {
+            const m = hp.wallMat;
+            if (m === 'stone') {
+              const row = Math.floor(z / 3);
+              if (z % 3 === 0 || ((t + (row & 1) * 3) % 6) === 0) return SEC_D;
+              return (hash(ix, iy, row) & 3) ? SEC : SEC_L;
+            }
+            if (m === 'plaster') return (hash(ix, iy, z) % 9) ? MAIN_L : MAIN;
+            if (m === 'timber') {
+              const zr = z - floorBase;
+              if (zr <= 1 || zr >= H.storyH - 2) return MAIN_D;
+              if ((t % 8) === 0) return MAIN_D;
+              if (((t + zr) % 8) === 0 && zr > 3 && zr < H.storyH - 4) return MAIN_D;
+              return WHITE;
+            }
+            return ((z >> 1) & 1) ? MAIN : MAIN_D; // madeira: tábuas horizontais
+          };
+          const roofCol = (ix, iy, z) => {
+            if (hp.roofMat === 'thatch') { const h = hash(ix, iy, z >> 1) % 5; return h === 0 ? ACC_D : (h < 3 ? ACC : ACC_L); }
+            if (hp.roofMat === 'slate') return ((ix + iy + z) & 1) ? ACC_D : ACC;
+            return (z % 3 === 0) ? ACC_D : ((((ix + iy) >> 1) + z) % 4 === 0 ? ACC_L : ACC); // telha
+          };
+          const doorW = 8, doorH = H.storyH - 4;
+          const towerTop = H.main.wallTop + Math.round(H.storyH * 0.7);
+          for (let iy = 0; iy < N; iy++) {
+            for (let ix = 0; ix < N; ix++) {
+              const x = ix - vc, y = iy - vc;
+              const inside = isIn(ix, iy);
+              let wallTop = 0, roofZ = -1;
+              for (const wg of H.wings) {
+                if (inRect(wg, x, y)) wallTop = Math.max(wallTop, wg.wallTop);
+                const r = roofProfile(wg, x, y);
+                if (r >= 0) roofZ = Math.max(roofZ, Math.round(wg.wallTop + r));
+              }
+              // fachada: lado de fora desta coluna
+              const nx = isIn(ix + 1, iy) && isIn(ix - 1, iy) ? 0 : 1;
+              const ny = isIn(ix, iy + 1) && isIn(ix, iy - 1) ? 0 : 1;
+              const edge = inside && (nx || ny);
+              const corner = inside && nx && ny;
+              const front = inside && !isIn(ix, iy + 1) && inRect(H.main, x, y) && y > H.main.y1 - 1.5;
+              const t = ny ? ix : iy; // coordenada ao longo da parede
+              const zTop = Math.min(N - 1, Math.max(inside ? roofZ : roofZ, inside ? wallTop : -1));
+              for (let z = 0; z <= zTop; z++) {
+                let c = 0;
+                if (inside && z < H.found) c = (z === H.found - 1) ? SEC_L : SEC_D;
+                else if (inside && z < wallTop) {
+                  const f = Math.floor((z - H.found) / H.storyH), fb = H.found + f * H.storyH, zr = z - fb;
+                  c = wallCol(z, t, ix, iy, fb);
+                  if (corner && detail >= 1) c = hp.wallMat === 'stone' ? SEC_L : MAIN_D;
+                  else if (edge && detail >= 1) {
+                    // porta na frente da ala principal
+                    if (front && f === 0 && Math.abs(x - H.doorX) <= doorW / 2) {
+                      if (zr < doorH) c = (Math.abs(x - H.doorX) >= doorW / 2 - 0.6 || zr >= doorH - 1) ? ACC_D : ((Math.abs(x - H.doorX - doorW * 0.25) < 0.6 && Math.abs(zr - doorH * 0.5) < 0.6) ? ACC_L : MAIN_D);
+                    } else {
+                      // janelas por espaçamento, longe dos cantos
+                      const ph = ((t + H.winPhase) % 11 + 11) % 11;
+                      const nearCorner = !(isIn(ix + 3, iy) || !ny) || !(isIn(ix - 3, iy) || !ny) || !(isIn(ix, iy + 3) || !nx) || !(isIn(ix, iy - 3) || !nx);
+                      const w0 = Math.round(H.storyH * 0.32), w1 = Math.round(H.storyH * 0.72);
+                      if (!nearCorner && ph >= 3 && ph <= 7 && zr >= w0 && zr <= w1) {
+                        c = (ph === 3 || ph === 7 || zr === w0 || zr === w1) ? (hp.wallMat === 'stone' ? SEC_L : MAIN_D) : (((zr - w0) === Math.round((w1 - w0) / 2) || ph === 5) ? GEM_D : GEM);
+                      }
+                    }
+                  }
+                } else if (roofZ >= 0 && z <= roofZ) {
+                  if (inside) c = z > roofZ - 2 ? roofCol(ix, iy, z) : wallCol(z, t, ix, iy, H.found + (H.floors - 1) * H.storyH);
+                  else if (z > roofZ - 2 && z >= H.found + H.storyH - 2) c = roofCol(ix, iy, z); // beiral
+                }
+                if (c) vol[z][iy * N + ix] = c;
+              }
+              // ameias do telhado plano
+              if (hp.roofType === 'flat' && edge && roofZ >= 0 && ((t >> 1) & 1)) for (let z = roofZ + 1; z <= Math.min(N - 1, roofZ + 3); z++) vol[z][iy * N + ix] = SEC_L;
+            }
+          }
+          // chaminé
+          if (H.chimney && hp.roofType !== 'flat') {
+            const [cxh, cyh] = H.chimC;
+            const top = Math.min(N - 1, H.main.wallTop + Math.round(roofProfile(H.main, cxh, cyh)) + 6);
+            for (let iy = Math.round(vc + cyh - 2); iy <= Math.round(vc + cyh + 2); iy++) for (let ix = Math.round(vc + cxh - 2); ix <= Math.round(vc + cxh + 2); ix++) {
+              if (ix < 0 || iy < 0 || ix >= N || iy >= N) continue;
+              for (let z = H.found; z <= top; z++) vol[z][iy * N + ix] = z >= top - 1 ? SEC_D : ((z + ix) % 3 ? SEC : SEC_L);
+            }
+          }
+          // varanda na porta: deck, 2 postes e cobertura
+          if (H.porch) {
+            const pw = doorW / 2 + 5, pd = 7, slab = H.found + Math.round(H.storyH * 0.85);
+            for (let iy = Math.round(vc + H.main.y1 + 1); iy <= Math.round(vc + H.main.y1 + pd); iy++) for (let ix = Math.round(vc + H.doorX - pw); ix <= Math.round(vc + H.doorX + pw); ix++) {
+              if (ix < 0 || iy < 0 || ix >= N || iy >= N) continue;
+              const dy = iy - (vc + H.main.y1), post = (Math.abs(ix - (vc + H.doorX - pw)) < 1.5 || Math.abs(ix - (vc + H.doorX + pw)) < 1.5) && dy > pd - 2;
+              for (let z = 0; z < H.found; z++) vol[z][iy * N + ix] = MAIN_D;
+              if (post) for (let z = H.found; z < slab; z++) vol[z][iy * N + ix] = MAIN_D;
+              const sz = slab + Math.round((pd - dy) * 0.5);
+              for (let z = sz; z <= Math.min(N - 1, sz + 1); z++) vol[z][iy * N + ix] = roofCol(ix, iy, z);
+            }
+          }
+          // sacada no 2º andar
+          if (H.balcony) {
+            const bw = Math.round((H.main.x1 - H.main.x0) * 0.3), bz = H.found + H.storyH;
+            for (let iy = Math.round(vc + H.main.y1 + 1); iy <= Math.round(vc + H.main.y1 + 4); iy++) for (let ix = Math.round(vc - bw); ix <= Math.round(vc + bw); ix++) {
+              if (ix < 0 || iy < 0 || ix >= N || iy >= N) continue;
+              vol[bz][iy * N + ix] = MAIN_D; vol[bz + 1][iy * N + ix] = MAIN_D;
+              const rail = iy === Math.round(vc + H.main.y1 + 4) || ix === Math.round(vc - bw) || ix === Math.round(vc + bw);
+              if (rail) for (let z = bz + 2; z <= bz + 5; z++) if (z === bz + 5 || (ix & 1)) vol[z][iy * N + ix] = MAIN_D;
+            }
+          }
+          // torre redonda no canto da frente (paredes de pedra + topo)
+          if (H.tower) {
+            const [tx, ty] = H.towerC;
+            for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) {
+              const dx = ix - vc - tx, dy = iy - vc - ty, d = Math.hypot(dx, dy);
+              if (d > H.rT + 1.5) continue;
+              let top = -1;
+              if (d <= H.rT) top = towerTop;
+              let capTop = -1;
+              if (hp.towerRoof === 'cone') capTop = towerTop + Math.round(H.rT * 1.8 * Math.max(0, 1 - d / (H.rT + 1.5)));
+              else if (hp.towerRoof === 'dome') capTop = d <= H.rT + 0.5 ? towerTop + Math.round(Math.sqrt(Math.max(0, (H.rT + 0.5) ** 2 - d * d))) : -1;
+              for (let z = 0; z <= Math.min(N - 1, Math.max(top, capTop)); z++) {
+                let c = 0;
+                if (z <= top) {
+                  const slit = d > H.rT - 1.2 && (((Math.round(Math.atan2(dy, dx) * 4) & 3) === 0)) && (z % H.storyH) > H.storyH * 0.45 && (z % H.storyH) < H.storyH * 0.7;
+                  c = slit ? GEM_D : (((Math.floor(z / 3) + Math.round(Math.atan2(dy, dx) * 3)) & 1) ? SEC : SEC_L);
+                } else if (z <= capTop) c = hp.towerRoof === 'dome' ? (z > capTop - 2 ? ACC_L : ACC) : roofCol(ix, iy, z);
+                if (c) vol[z][iy * N + ix] = c;
+              }
+              if (hp.towerRoof === 'battlement' && d <= H.rT && d > H.rT - 1.5 && ((Math.round(Math.atan2(dy, dx) * 5) & 1))) {
+                for (let z = towerTop + 1; z <= Math.min(N - 1, towerTop + 3); z++) vol[z][iy * N + ix] = SEC_L;
+              }
+            }
           }
         } else if (family === 'house') {
           outKind = 'solid';
@@ -2553,8 +2829,9 @@
 
         const outName = `${subtype}_${seed}`;
         setUiKindAndName(outKind, outName, dropKey);
-        lastGen = { type: 'prop', seed, opts: { family, subtype, width, height, depth, detail, colMain: cMain, colSec: cSec, colAcc: cAcc, colGem: cGem, ...(latheParams || {}) } };
+        lastGen = { type: 'prop', seed, opts: { family, subtype, width, height, depth, detail, colMain: cMain, colSec: cSec, colAcc: cAcc, colGem: cGem, ...(latheParams || {}), ...(houseParams || {}) } };
         syncLatheUi();
+        syncHouseUi();
         voxCache = null;
         handEdited = false;
         renderPalette();
@@ -2568,12 +2845,15 @@
         propFamEl.addEventListener('change', () => {
           syncPropSubtypes(propFamEl.value);
           syncLatheUi();
+          syncHouseUi();
           regenFam();
         });
       }
       syncLatheUi();
+      syncHouseUi();
       ['mPropWidth', 'mPropHeight', 'mPropDepth', 'mPropSubtype', 'mPropDetail', 'mPropColMain', 'mPropColSec', 'mPropColAcc', 'mPropColGem',
-        'mLatheBelly', 'mLatheNeck', 'mLatheMouth', 'mLatheHandles', 'mLatheLid', 'mLatheBands'].forEach((id) => {
+        'mLatheBelly', 'mLatheNeck', 'mLatheMouth', 'mLatheHandles', 'mLatheLid', 'mLatheBands',
+        'mHouseFloors', 'mHouseRoof', 'mHouseWall', 'mHouseRoofMat', 'mHouseTower', 'mHouseTowerRoof', 'mHouseChimney', 'mHousePorch', 'mHouseBalcony'].forEach((id) => {
         const el = document.getElementById(id);
         if (!el) return;
         const evName = (el.type === 'range' || el.type === 'color') ? 'input' : 'change';
@@ -2969,14 +3249,14 @@
         const out = [];
         try {
           for (const j of jobs) {
-            if (N !== clampGrid(j.size)) newVolume(j.size);
+            if (N !== clampGrid(j.size, GRID_HARD_MAX)) newVolume(j.size, GRID_HARD_MAX);
             if (j.type === 'prop') generateModularProp(j.opts, j.seed);
             else if (j.type === 'char') generateCharacter(j.opts, j.seed);
             else generateModularTree(j.opts, j.seed);
             out.push({ size: N, pal: pal.slice(), slices: currentSlices() || [] });
           }
         } finally {
-          if (keep.st.N !== N) newVolume(keep.st.N);
+          if (keep.st.N !== N) newVolume(keep.st.N, GRID_HARD_MAX);
           restoreState(keep.st);
           undoStack.length = 0; undoStack.push(...keep.undo);
           redoStack.length = 0; redoStack.push(...keep.redo);
@@ -3503,9 +3783,9 @@
         if (!Array.isArray(slices) || !slices.length) throw new Error('arquivo sem "slices"');
         const firstRow = typeof decodeRLERow === 'function' ? decodeRLERow(slices[0][0]) : slices[0][0];
         const size = slices[0].length;
-        if (size < GRID_MIN || size > GRID_MAX || firstRow.length !== size) throw new Error(`grade ${size}×${firstRow.length} não suportada (quadrada, de ${GRID_MIN} a ${GRID_MAX})`);
+        if (size < GRID_MIN || size > GRID_HARD_MAX || firstRow.length !== size) throw new Error(`grade ${size}×${firstRow.length} não suportada (quadrada, de ${GRID_MIN} a ${GRID_HARD_MAX})`);
         pushUndo();
-        newVolume(size);
+        newVolume(size, GRID_HARD_MAX);
         document.getElementById('mSize').value = String(size);
         pal = (d.palette || d.pal || DEFAULT_PAL).slice(0, 36);
         for (let z = 0; z < Math.min(N, slices.length); z++)
@@ -3585,6 +3865,11 @@
         computeEDT2DBrute: (buf) => computeEDT2DBrute(buf),
         GRID_MIN,
         GRID_MAX,
+        GRID_HARD_MAX,
+        HOUSE_ROOFS,
+        HOUSE_WALLS,
+        HOUSE_ROOFMATS,
+        HOUSE_TOWER_ROOFS,
         isCharBase,
         isCharEquip,
         CHAR_PART_NAMES: ['body', 'hair', 'hat', 'back', 'hands'],
