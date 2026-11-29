@@ -3355,6 +3355,13 @@
         exportAssets: () => customAssets.map((a) => ({ ...a })),
         loadModelIntoEditor,
         dressCharacter,
+        // usados pelo importador de sprites (00b-sprite-import.js)
+        resize: (n) => { newVolume(n); drawEdit(); if (typeof drawAll2d === 'function') drawAll2d(); return N; },
+        setPalette: (list) => { pal = list.slice(0, 36); curColor = Math.min(Math.max(1, curColor), pal.length - 1); renderPalette(); },
+        pushUndo: () => pushUndo(),
+        refresh: () => { voxCache = null; handEdited = true; renderPalette(); drawEdit(); if (typeof drawAll2d === 'function') drawAll2d(); },
+        setNameKind: (name, kind) => { const nEl = document.getElementById('mName'); if (nEl && name) nEl.value = name; if (kind) setUiKindAndName(kind); editingKey = null; lastGen = null; },
+        say: (t, ok) => say(t, ok),
         computeEDT2D: (buf) => computeEDT2D(buf),
         computeEDT2DBrute: (buf) => computeEDT2DBrute(buf),
         GRID_MIN,
