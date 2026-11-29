@@ -49,6 +49,9 @@
     // water 'fall' (cachoeira no abismo) | 'hold' (água segura numa face plana);
     // bg 'sky' | 'abyss' | 'color' (+ bgColor).
     const voidMask = new Uint8Array(mw * mh);
+    // Cobertura do solo por célula: nibble baixo = tipo (0 auto, 1 nenhuma, 2 grama baixa, 3 grama alta,
+    // 4 capim/matagal, 5 flores, 6 seixos); nibble alto = paleta de flores (0..15)
+    const coverMap = new Uint8Array(mw * mh);
     const VOID_CFG = { border: 'island', fall: 'fall', water: 'fall', bg: 'sky', bgColor: '#1E1B4B' };
     const VOID_FLOOR_Z = -6; // altura gravada no hmap de uma célula void (= Z_MIN): vizinhas desenham parede até o fundo
     const cliffMask = new Uint8Array(mw * mh);

@@ -16,9 +16,16 @@
           { tool: 'flatten', label: 'Aplainar' }, { tool: 'smooth', label: 'Suavizar' }] },
         cave: { name: 'Caverna', key: '2', hint: 'Shift alterna Escavar ↔ Fechar', variants: [
           { tool: 'cave_carve', label: 'Escavar', pair: 'cave_fill' }, { tool: 'cave_fill', label: 'Fechar', pair: 'cave_carve' }] },
-        paint: { name: 'Pintar', key: '3', hint: 'Pinta o material da superfície', variants: [
-          { tool: 'mat_grass', label: 'Grama', swatch: '#5FB84A' }, { tool: 'mat_sand', label: 'Areia', swatch: '#F3DDA9' },
-          { tool: 'mat_peak', label: 'Neve', swatch: '#F1F5F9' }, { tool: 'mat_path', label: 'Caminho', swatch: '#DFB684' }] },
+        paint: { name: 'Pintar', key: '3', hint: 'Material do chão e cobertura (grama, capim, flores, seixos). Shift na cobertura limpa', variants: [
+          { tool: 'mat_grass', label: 'Grama', swatch: '#5FB84A', section: 'Material do chão' }, { tool: 'mat_sand', label: 'Areia', swatch: '#F3DDA9' },
+          { tool: 'mat_peak', label: 'Neve', swatch: '#F1F5F9' }, { tool: 'mat_path', label: 'Caminho', swatch: '#DFB684' },
+          { tool: 'cover_short', label: 'Grama baixa', swatch: '#52C14B', pair: 'cover_none', section: 'Cobertura' },
+          { tool: 'cover_tall', label: 'Grama alta', swatch: '#388C32', pair: 'cover_none' },
+          { tool: 'cover_reed', label: 'Capim / matagal', swatch: '#8AA33F', pair: 'cover_none' },
+          { tool: 'cover_flowers', label: 'Flores', swatch: '#F472B6', pair: 'cover_none' },
+          { tool: 'cover_pebbles', label: 'Seixos', swatch: '#96928C', pair: 'cover_none' },
+          { tool: 'cover_none', label: 'Chão limpo', swatch: '#7C5A3A', pair: 'cover_short' },
+          { tool: 'cover_auto', label: 'Automática', swatch: '#6BBF59' }] },
         water: { name: 'Água', key: '4', hint: 'Nascente: clique; a água escoa até o mar', variants: [
           { tool: 'mat_water', label: 'Funda', swatch: '#38BDF8' }, { tool: 'mat_shallow', label: 'Rasa', swatch: '#67E8F9' },
           { tool: 'spring', label: 'Nascente', noBrush: true }] },
@@ -80,6 +87,12 @@
         list.innerHTML = '';
         if (g && g.variants.length > 1) {
           for (const v of g.variants) {
+            if (v.section) {
+              const h = document.createElement('div');
+              h.className = 'td-section';
+              h.textContent = v.section;
+              list.appendChild(h);
+            }
             const b = document.createElement('button');
             b.className = 'td-opt';
             b.dataset.tool = v.tool;

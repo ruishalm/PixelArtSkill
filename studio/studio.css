@@ -627,3 +627,13 @@ body.right-collapsed .sidebar-right { display: none; }
 .sc-val { color: #FDE68A; font-size: 10px; text-align: right; }
 .sc-mats { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; font-size: 11px; color: #D6D3D1; }
 .sc-mats label, .sc-flat { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #D6D3D1; }
+
+/* ---------- Cobertura: seções e paleta de flores ---------- */
+.td-section { margin-top: 6px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .6px; color: #A8A29E; }
+.fl-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+.fl-pal { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; background: #1C1917; border: 1px solid #44403C; border-radius: 6px; padding: 4px; cursor: pointer; color: #D6D3D1; font: inherit; font-size: 10px; }
+.fl-pal i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(0,0,0,.4); }
+.fl-pal span { width: 100%; text-align: left; margin-top: 2px; }
+.fl-pal.active { border-color: #F59E0B; background: #2B1D10; }
+.fl-edit { display: flex; gap: 6px; }
+.fl-edit input { width: 34px; height: 26px; padding: 0; border: 0; background: none; }
