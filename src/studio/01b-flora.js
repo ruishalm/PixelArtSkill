@@ -148,7 +148,8 @@
           if (rng() >= p) continue;
           if (isBlocked(wx, wy)) continue;
           const c = getCellAt(wx, wy);
-          if (!c || isWetMat(c.mat) || c.mat === MAT_SAND || c.mat === MAT_PATH || c.h > 52) continue;
+          const relief = (S.genParams && S.genParams.relief) || 1;
+          if (!c || isWetMat(c.mat) || c.mat === MAT_SAND || c.mat === MAT_PATH || c.h > 52 * relief) continue;
           // espécie dominante da região vence (ruído por espécie + peso + altitude); borda com leve jitter.
           // Espécies raras (peso < 0.3, ex.: árvore seca) aparecem soltas, sem formar bosque.
           const rare = species.filter((s) => s.weight < 0.3);
@@ -159,7 +160,7 @@
             species.forEach((s, si) => {
               if (s.weight < 0.3) return;
               const v = fbm2d(wx * 0.0022 + 101.3 * (si + 1), wy * 0.0022 - 57.1 * (si + 1))
-                + 0.12 * Math.log(s.weight) + 0.25 * Math.log(zoneFactor(s.zone, c.h)) + (rng() - 0.5) * 0.1;
+                + 0.12 * Math.log(s.weight) + 0.25 * Math.log(zoneFactor(s.zone, c.h / relief)) + (rng() - 0.5) * 0.1;
               if (v > best) { best = v; sp = s; }
             });
           }

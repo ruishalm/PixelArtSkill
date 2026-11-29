@@ -10,9 +10,11 @@
     const WORLD_MIN = -HALF_WORLD;
     const WORLD_MAX = HALF_WORLD;
 
-    const Z_MIN = -6;
-    const TERRAIN_Z_MAX = 66;
-    const Z_GRASS_MAX = 70;
+    // Faixa vertical do mundo (personagem ~27 de altura): até ~2,4 personagens abaixo do mar e ~9,5 acima.
+    // O nível do mar continua no 0 (superfície da água em -2 funda / -1 rasa).
+    const Z_MIN = -64;
+    const TERRAIN_Z_MAX = 256;
+    const Z_GRASS_MAX = 260;
 
     const CAT_HEIGHT = 16;
     const AUTO_STEP_MAX = 5.5; // ~0.35H, sobe colinas orgânicas suavemente andando
@@ -53,7 +55,7 @@
     // 4 capim/matagal, 5 flores, 6 seixos); nibble alto = paleta de flores (0..15)
     const coverMap = new Uint8Array(mw * mh);
     const VOID_CFG = { border: 'island', fall: 'fall', water: 'fall', bg: 'sky', bgColor: '#1E1B4B' };
-    const VOID_FLOOR_Z = -6; // altura gravada no hmap de uma célula void (= Z_MIN): vizinhas desenham parede até o fundo
+    const VOID_FLOOR_Z = -6; // altura gravada no hmap de uma célula void: vizinhas desenham parede rasa (não até o fundo do mundo)
     const cliffMask = new Uint8Array(mw * mh);
     const shadowMask = new Uint8Array(mw * mh); // 0..100 escurecimento de sombra estática
     const noGrassMask = new Uint8Array(mw * mh);
