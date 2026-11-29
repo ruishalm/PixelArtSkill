@@ -195,6 +195,74 @@
       }
     }
 
+    // ---- Cobertura do solo (grama alta, capim, flores, seixos): pilha de cores acima do chão, por célula ----
+    // Paletas de flores: 0..5 prontas; 6..15 livres (definidas pelo projeto com setFlowerPalette).
+    const FLOWER_PALETTES = [
+      ['#FDE047', '#FFFFFF', '#C084FC'], // campo
+      ['#F472B6', '#FBCFE8', '#FFFFFF'], // rosa
+      ['#EF4444', '#F97316', '#FACC15'], // fogo
+      ['#60A5FA', '#A78BFA', '#FFFFFF'], // azul
+      ['#FFFFFF', '#FEF9C3', '#E9D5FF'], // claro
+      ['#F59E0B', '#B45309', '#FDE68A']  // outono
+    ];
+    const _flowerPacked = [];
+    function setFlowerPalette(slot, hexes) {
+      if (slot < 0 || slot > 15 || !Array.isArray(hexes) || !hexes.length) return;
+      FLOWER_PALETTES[slot] = hexes.slice(0, 6);
+      _flowerPacked[slot] = null;
+    }
+    function flowerColors(slot) {
+      if (!_flowerPacked[slot]) {
+        const list = FLOWER_PALETTES[slot] || FLOWER_PALETTES[0];
+        _flowerPacked[slot] = list.map((hex) => { const n = parseInt(String(hex).slice(1), 16); return packRGBA((n >> 16) & 255, (n >> 8) & 255, n & 255, 255); });
+      }
+      return _flowerPacked[slot];
+    }
+    const COL_TALL = [packRGBA(38, 104, 36, 255), packRGBA(56, 140, 50, 255), packRGBA(82, 176, 70, 255), packRGBA(122, 214, 94, 255)];
+    const COL_REED = [packRGBA(78, 102, 40, 255), packRGBA(112, 138, 54, 255), packRGBA(146, 166, 72, 255)];
+    const COL_SEED = [packRGBA(217, 194, 122, 255), packRGBA(200, 169, 90, 255)];
+    const COL_PEBBLE = [packRGBA(150, 146, 140, 255), packRGBA(120, 116, 112, 255), packRGBA(178, 172, 162, 255)];
+    // devolve as cores de z = h+1, h+2, ... (ou null = nada nesta célula)
+    function coverTips(mx, my, cov) {
+      const type = cov & 15;
+      if (type <= 1) return null;
+      let nh = ((mx * 73856093) ^ (my * 19349663)) >>> 0;
+      nh ^= nh >>> 13;
+      nh = Math.imul(nh, 1274126177) >>> 0;
+      const f = nh / 4294967295;
+      if (type === 2) {
+        if (f < 0.15) return null;
+        return f > 0.5 ? [COL_GRASS_TIP_BASE, COL_GRASS_TIP_MID, COL_GRASS_TIP_HIGH] : [COL_GRASS_TIP_BASE, COL_GRASS_TIP_MID];
+      }
+      if (type === 3) {
+        if (f < 0.08) return [COL_GRASS_TIP_BASE, COL_GRASS_TIP_MID];
+        const k = 4 + ((nh >>> 5) % 4);
+        const out = [];
+        for (let i = 0; i < k; i++) out.push(COL_TALL[Math.min(3, Math.floor((i / (k - 1)) * 3.2))]);
+        return out;
+      }
+      if (type === 4) {
+        const clump = valueNoise2d(mx * 0.3, my * 0.3) * 0.6 + f * 0.6;
+        if (clump < 0.42) return f > 0.4 ? [COL_REED[0], COL_REED[1]] : null;
+        const k = 7 + ((nh >>> 7) % 5);
+        const out = [];
+        for (let i = 0; i < k - 1; i++) out.push(COL_REED[Math.min(2, Math.floor((i / (k - 1)) * 3))]);
+        out.push(COL_SEED[(nh >>> 3) & 1]);
+        return out;
+      }
+      if (type === 5) {
+        const fl = flowerColors((cov >> 4) & 15);
+        if (f > 0.62) {
+          const stem = (nh >>> 9) % 3 === 0 ? [COL_GRASS_TIP_BASE, COL_GRASS_TIP_MID, COL_GRASS_TIP_MID] : [COL_GRASS_TIP_BASE, COL_GRASS_TIP_MID];
+          stem.push(fl[(nh >>> 11) % fl.length]);
+          return stem;
+        }
+        return f > 0.2 ? [COL_GRASS_TIP_BASE, COL_GRASS_TIP_MID] : null;
+      }
+      if (type === 6) return f > 0.55 ? [COL_PEBBLE[(nh >>> 4) % 3]] : null;
+      return null;
+    }
+
     function bakeTerrainSlices() {
       computeWaterfallDrops();
       const nTerrain = TERRAIN_Z_MAX - Z_MIN + 1;
@@ -342,6 +410,21 @@
             }
           }
 
+          const cov = typeof coverMap !== 'undefined' ? coverMap[idx] : 0;
+          if (cov & 15) {
+            // cobertura pintada (substitui a grama automática); 1 = chão limpo
+            if (!isWetMat(mat) && mat !== MAT_BRIDGE && mat !== MAT_PATH && !noGrassMask[idx] && max4 <= h + 1) {
+              const tips = coverTips(mx, my, cov);
+              if (tips) {
+                grassType[idx] = 255;
+                for (let k = 0; k < tips.length; k++) {
+                  const z = h + 1 + k;
+                  if (k === 0) { if (z <= TERRAIN_Z_MAX) markT(z, mx, my); }
+                  else if (z <= Z_GRASS_MAX) markG(z, mx, my);
+                }
+              }
+            }
+          } else
           // Grama orgânica em moitas usando fbm2dFast(mx*0.14, my*0.14) + hash XOR sem listras
           if ((mat === MAT_GRASS || mat === MAT_PEAK) && !noGrassMask[idx] && max4 <= h) {
             let nh = ((mx * 73856093) ^ (my * 19349663)) >>> 0;
@@ -617,7 +700,20 @@
           }
 
           const gt = grassType[idx];
-          if (gt > 0) {
+          if (gt === 255) {
+            const tips = coverTips(mx, my, coverMap[idx]);
+            if (tips) {
+              for (let k = 0; k < tips.length; k++) {
+                const z = h + 1 + k;
+                if (k === 0) {
+                  if (z <= TERRAIN_Z_MAX) { const s1 = z - Z_MIN; terrainBufs[s1][(my - tMinY[s1]) * tW[s1] + (mx - tMinX[s1])] = tips[k]; }
+                } else if (z <= Z_GRASS_MAX) {
+                  const g1 = z - Z_MIN;
+                  grassBufs[g1][(my - gMinY[g1]) * gW[g1] + (mx - gMinX[g1])] = tips[k];
+                }
+              }
+            }
+          } else if (gt > 0) {
             if (h + 1 <= TERRAIN_Z_MAX) {
               const si1 = (h + 1) - Z_MIN;
               terrainBufs[si1][(my - tMinY[si1]) * tW[si1] + (mx - tMinX[si1])] = COL_GRASS_TIP_BASE;

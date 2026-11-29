@@ -116,6 +116,17 @@
         };
       }
 
+      const COVER_TYPES = { cover_auto: 0, cover_none: 1, cover_short: 2, cover_tall: 3, cover_reed: 4, cover_flowers: 5, cover_pebbles: 6 };
+      // cobertura: re-assa a grama com atraso curto durante a pincelada (mapas até 512) ou ao soltar
+      let coverTimer = null;
+      function scheduleCoverBake(force) {
+        if (!S.coverDirty) return;
+        if (!force && mw > 512) return;
+        if (coverTimer) return;
+        coverTimer = setTimeout(() => { coverTimer = null; if (S.coverDirty) { S.coverDirty = false; bakeTerrainSlices(); } }, force ? 0 : 140);
+      }
+      S.scheduleCoverBake = scheduleCoverBake;
+
       // 2. Aplicação dos pincéis de terreno, material, vento, correnteza e pin
       function applyTerrainBrush(wx, wy, isInitialClick) {
         const activeTool = S.activeTool;
@@ -376,6 +387,12 @@
               matMap[idx] = m;
               pinnedMask[idx] = 1;
               terrainDirty = true;
+            } else if (activeTool.startsWith('cover_')) {
+              // cobertura: borda irregular (probabilidade pela distância) para não ficar um disco perfeito
+              if (w < 0.25 && Math.random() > w * 4) continue;
+              const type = COVER_TYPES[activeTool];
+              const v = type === 0 ? 0 : (type | ((type === 5 ? (S.flowerSlot || 0) : 0) << 4));
+              if (coverMap[idx] !== v) { coverMap[idx] = v; S.coverDirty = true; }
             } else if (activeTool === 'void_paint') {
               if (!voidMask[idx]) {
                 voidMask[idx] = 1;
@@ -411,6 +428,7 @@
           }
         }
 
+        if (activeTool.startsWith('cover_')) scheduleCoverBake(false);
         if (activeTool === 'void_paint') {
           for (let i = props.length - 1; i >= 0; i--) {
             if (Math.hypot(props[i].wx - wx, props[i].wy - wy) <= brushRadius) removePropObj(props[i]);
@@ -664,6 +682,7 @@
           bakeMinimapBase();
         }
         if (S.scatter && (S.activeTool === 'scatter' || S.activeTool === 'scatter_erase')) S.scatter.finish();
+        if (S.coverDirty) scheduleCoverBake(true);
         lastWaterCellKey = -1;
         isPainting = false;
         isOrbiting = false;
