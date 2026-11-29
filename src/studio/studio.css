@@ -504,3 +504,9 @@ button.auth-badge:hover { border-color: #78716C; }
 .dress-item:hover { background: #3A3431; }
 .dress-item span { flex: 1; }
 .dress-item small { color: #78716C; font-size: 10px; }
+
+.lib-head { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #A8A29E; padding: 8px 8px 4px; }
+.lib-row { display: flex; align-items: center; gap: 2px; }
+.lib-row .menu-item { flex: 1; min-width: 0; }
+.lib-act { background: none; border: 0; cursor: pointer; padding: 5px 6px; border-radius: 6px; font-size: 12px; opacity: .7; }
+.lib-act:hover { background: #3A3431; opacity: 1; }

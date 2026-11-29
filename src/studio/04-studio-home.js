@@ -102,6 +102,7 @@
         if (size !== mw) { reloadWith(size, { new: 1, base, seed, name, slot }); return; }
         busy = 'Criando projeto…'; render();
         await new Promise(r => setTimeout(r, 30)); // deixa a UI pintar antes do trabalho pesado
+        if (window.StudioModeler && window.StudioModeler.clearAssets) window.StudioModeler.clearAssets(); // projeto novo = biblioteca vazia
         regenInPlace(base, seed);
         await saveNewProject(name, slot);
         busy = ''; view = 'projects';

@@ -98,28 +98,65 @@
 
       // ---------- Assets: biblioteca ----------
       const M = () => window.StudioModeler;
-      function renderLibrary() {
-        const pop = $('libMenu');
-        const list = M() ? M().exportAssets() : [];
-        if (!list.length) {
-          pop.innerHTML = '<div class="lib-empty">Nenhum asset neste projeto ainda.<br>Desenhe ou gere um modelo e clique em ➕ Salvar na Biblioteca (painel à esquerda).</div>';
-          return;
-        }
-        pop.innerHTML = '';
-        list.forEach((a) => {
-          const b = document.createElement('button');
-          b.className = 'menu-item';
-          const kind = a.kind || a.category || 'decor';
-          b.textContent = `${KIND_ICONS[kind] || '🧱'} ${a.name}`;
-          const meta = document.createElement('small');
-          meta.textContent = `${a.size}³ · ${kind}`;
-          b.appendChild(meta);
-          b.title = 'Abrir no editor';
-          b.addEventListener('click', () => {
-            try { M().loadModelIntoEditor({ ...a, palette: a.pal }); } catch (err) { alert(err.message); }
+      const lib = () => cloud.library;
+      function libRow(a, actions) {
+        const row = document.createElement('div');
+        row.className = 'lib-row';
+        const kind = a.kind || a.category || 'decor';
+        const open = document.createElement('button');
+        open.className = 'menu-item';
+        open.textContent = `${KIND_ICONS[kind] || '🧱'} ${a.name}`;
+        const meta = document.createElement('small');
+        meta.textContent = `${a.size}³`;
+        open.appendChild(meta);
+        row.appendChild(open);
+        actions.forEach(([icon, title, fn, isOpen]) => {
+          const b = isOpen ? open : document.createElement('button');
+          if (!isOpen) { b.className = 'lib-act'; b.textContent = icon; b.title = title; row.appendChild(b); }
+          else b.title = title;
+          b.addEventListener('click', async (ev) => {
+            if (!isOpen) ev.stopPropagation();
+            try { await fn(); } catch (err) { alert(err.message); }
           });
-          pop.appendChild(b);
         });
+        return row;
+      }
+      async function renderLibrary() {
+        const pop = $('libMenu');
+        const project = M() ? M().exportAssets() : [];
+        pop.innerHTML = '';
+        const head = (t) => { const h = document.createElement('div'); h.className = 'lib-head'; h.textContent = t; pop.appendChild(h); };
+        head('Neste projeto');
+        if (!project.length) {
+          pop.insertAdjacentHTML('beforeend', '<div class="lib-empty">Nenhum asset ainda. Desenhe ou gere um modelo e clique em ➕ Salvar na Biblioteca (painel à esquerda).</div>');
+        }
+        project.forEach((a) => pop.appendChild(libRow(a, [
+          ['', 'Abrir no editor', () => M().loadModelIntoEditor({ ...a, palette: a.pal }), true],
+          ['⭐', 'Guardar na minha biblioteca (todos os projetos)', async () => { await lib().put(a); renderLibrary(); }]
+        ])));
+        head(`Minha biblioteca · ${lib().where()}`);
+        const loading = document.createElement('div');
+        loading.className = 'lib-empty';
+        loading.textContent = 'Carregando…';
+        pop.appendChild(loading);
+        let global = [];
+        try { global = await lib().list(); } catch (err) { loading.textContent = 'Erro: ' + err.message; return; }
+        loading.remove();
+        if (!global.length) {
+          pop.insertAdjacentHTML('beforeend', '<div class="lib-empty">Vazia. Use ⭐ num asset do projeto para guardá-lo aqui e reaproveitar em qualquer projeto.</div>');
+        }
+        const inProject = new Set(project.map((a) => a.key));
+        global.forEach((a) => pop.appendChild(libRow(a, [
+          ['', inProject.has(a.key) ? 'Já está neste projeto — abrir no editor' : 'Trazer para este projeto e abrir no editor', () => {
+            if (!inProject.has(a.key)) M().importAssets([a]);
+            M().loadModelIntoEditor({ ...a, palette: a.pal });
+          }, true],
+          ['🗑️', 'Remover da minha biblioteca', async () => {
+            if (!confirm(`Remover "${a.name}" da sua biblioteca? (os projetos que já usam continuam com ele)`)) return;
+            await lib().remove(a.key);
+            renderLibrary();
+          }]
+        ])));
       }
       // ---------- Assets: vestir personagem com peças soltas ----------
       const SLOT_LABEL = { outfit_only: '👕 Roupa', headgear_only: '🎩 Cabeça', back_only: '🧥 Costas', rhand_only: '🗡️ Mão direita', lhand_only: '🛡️ Mão esquerda' };

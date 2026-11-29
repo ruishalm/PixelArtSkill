@@ -480,8 +480,10 @@
           syncSl('slCool', 'valCool', ENGINE_TUNING.fireCool, v => v.toFixed(2));
           syncSl('slTalus', 'valTalus', ENGINE_TUNING.sandTalus, v => `${v}`);
         }
-        if (window.StudioModeler && Array.isArray(data.customAssets)) {
-          window.StudioModeler.importAssets(data.customAssets);
+        if (window.StudioModeler) {
+          // o projeto carregado substitui a biblioteca do anterior (sem vazar assets entre projetos)
+          if (typeof window.StudioModeler.clearAssets === 'function') window.StudioModeler.clearAssets();
+          if (Array.isArray(data.customAssets)) window.StudioModeler.importAssets(data.customAssets);
         }
         if (data.baseKind && baseKindSel) baseKindSel.value = data.baseKind;
         if (data.generationMode && genModeSel) genModeSel.value = data.generationMode;
@@ -1124,6 +1126,41 @@ ThreeDish.onKeyDown((code) => {
         if (snap.exists()) await fbSdk.updateDoc(ref, profile);
         else await fbSdk.setDoc(ref, { ...profile, createdAt: now });
       }
+
+      // ---------- Biblioteca global de assets (vale para todos os projetos) ----------
+      // Logado: users/{uid}/library/{key}. Offline/deslogado: localStorage deste navegador.
+      const LIB_LOCAL = '3dish_library';
+      const libKeyOk = (k) => /^custom_[a-z0-9_]{1,80}$/.test(k || '');
+      const libLocal = {
+        read() { try { return JSON.parse(localStorage.getItem(LIB_LOCAL) || '{}'); } catch (_) { return {}; } },
+        write(m) { localStorage.setItem(LIB_LOCAL, JSON.stringify(m)); }
+      };
+      const libOnline = () => cloud.status === 'signed-in' && cloud.user && fbDb;
+      cloud.library = {
+        where: () => (libOnline() ? 'nuvem' : 'este navegador'),
+        async list() {
+          if (!libOnline()) return Object.values(libLocal.read()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+          const snap = await fbSdk.getDocs(fbSdk.collection(fbDb, 'users', cloud.user.uid, 'library'));
+          const out = [];
+          snap.forEach((d) => { try { out.push({ ...JSON.parse(d.data().data), updatedAt: d.data().updatedAt }); } catch (_) {} });
+          return out.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        },
+        async put(asset) {
+          if (!libKeyOk(asset.key)) throw new Error('Nome de asset inválido para a biblioteca.');
+          const clean = { key: asset.key, name: asset.name, kind: asset.kind, size: asset.size, pal: asset.pal, slices: asset.slices,
+            solid: !!asset.solid, hp: asset.hp, drops: asset.drops, dropKey: asset.dropKey, gen: asset.gen || null };
+          const data = JSON.stringify(clean);
+          if (data.length > 400000) throw new Error('Asset grande demais para a biblioteca.');
+          const updatedAt = Date.now();
+          if (!libOnline()) { const m = libLocal.read(); m[asset.key] = { ...clean, updatedAt }; libLocal.write(m); return; }
+          await fbSdk.setDoc(fbSdk.doc(fbDb, 'users', cloud.user.uid, 'library', asset.key),
+            { name: String(asset.name || asset.key).slice(0, 80), kind: String(asset.kind || 'decor').slice(0, 20), data, updatedAt });
+        },
+        async remove(key) {
+          if (!libOnline()) { const m = libLocal.read(); delete m[key]; libLocal.write(m); return; }
+          await fbSdk.deleteDoc(fbSdk.doc(fbDb, 'users', cloud.user.uid, 'library', key));
+        }
+      };
 
       async function deleteCloudSlot(slotId) {
         if (!cloud.user || !fbDb) return;
