@@ -59,7 +59,9 @@
       let isPanningEdit = false;
       let panLastX = 0;
       let panLastY = 0;
+      let lastPaintCell = null;
       const customAssets = []; // { key, name, size, pal, slices, kind, solid, hp, dropKey }
+      let editingKey = null;   // asset da biblioteca aberto no editor (salvar nele não pede confirmação)
 
       function newVolume(size) {
         N = size;
@@ -79,6 +81,61 @@
         msgEl.style.color = ok ? '#86EFAC' : '#FCA5A5';
         msgEl.textContent = text;
       }
+
+      // ---------- Desfazer / Refazer (volume + paleta) ----------
+      const undoStack = [];
+      const redoStack = [];
+      const UNDO_MAX = 60;
+      let lastUndoTag = '';
+      let lastUndoAt = 0;
+      const snapState = () => ({ N, vol: vol.map((l) => l.slice()), pal: pal.slice() });
+      function restoreState(st) {
+        if (st.N !== N) newVolume(st.N);
+        for (let z = 0; z < N; z++) vol[z].set(st.vol[z]);
+        pal = st.pal.slice();
+        const sizeEl = document.getElementById('mSize');
+        if (sizeEl) sizeEl.value = String(N);
+        curColor = Math.min(Math.max(1, curColor), pal.length - 1);
+        voxCache = null;
+        renderPalette();
+        drawEdit();
+      }
+      // tag: ações repetidas em sequência (ex.: arrastar um slider de gerador) viram um único passo
+      function pushUndo(tag = '') {
+        const now = Date.now();
+        if (tag && tag === lastUndoTag && now - lastUndoAt < 1500) { lastUndoAt = now; return; }
+        undoStack.push(snapState());
+        if (undoStack.length > UNDO_MAX) undoStack.shift();
+        redoStack.length = 0;
+        lastUndoTag = tag;
+        lastUndoAt = now;
+      }
+      function undoModel() {
+        if (!undoStack.length) { say('Nada para desfazer.', false); return; }
+        redoStack.push(snapState());
+        restoreState(undoStack.pop());
+        lastUndoTag = '';
+        say(`Desfeito (${undoStack.length} passo(s) restante(s)).`);
+      }
+      function redoModel() {
+        if (!redoStack.length) { say('Nada para refazer.', false); return; }
+        undoStack.push(snapState());
+        restoreState(redoStack.pop());
+        lastUndoTag = '';
+        say('Refeito.');
+      }
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('keydown', (e) => {
+          if (!view.classList.contains('show') || !(e.ctrlKey || e.metaKey)) return;
+          const t = e.target || {};
+          if (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA') return;
+          const k = (e.key || '').toLowerCase();
+          if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoModel(); }
+          else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redoModel(); }
+        });
+      }
+      document.getElementById('btnMUndo')?.addEventListener('click', undoModel);
+      document.getElementById('btnMRedo')?.addEventListener('click', redoModel);
 
       // ---------- Paleta ----------
       function renderPalette() {
@@ -110,6 +167,7 @@
         palPresetEl.addEventListener('change', () => {
           const next = PAL_PRESETS[palPresetEl.value];
           if (!next) return;
+          pushUndo();
           pal = next.slice();
           curColor = Math.min(Math.max(1, curColor), pal.length - 1);
           document.getElementById('mColor').value = pal[curColor];
@@ -175,6 +233,7 @@
           }
           if (zMax < 0) { say('Modelo vazio: pinte algo antes do Auto-Shading.', false); return; }
           if (zMax === zMin) { say('Pinte em mais de uma camada Z para aplicar Auto-Shading.', false); return; }
+          pushUndo();
           const origPal = pal.slice();
           for (let z = zMin; z <= zMax; z++) {
             const t = (z - zMin) / (zMax - zMin);
@@ -323,7 +382,10 @@
         if (e.button !== undefined && e.button !== 0) return;
         painting = true;
         editCv.setPointerCapture(e.pointerId);
-        applyTool(cellAt(e));
+        const c0 = cellAt(e);
+        if (c0 && tool !== 'pick') pushUndo();
+        lastPaintCell = c0;
+        applyTool(c0);
       });
       editCv.addEventListener('pointermove', (e) => {
         if (isPanningEdit) {
@@ -339,8 +401,24 @@
           return;
         }
         hover = cellAt(e);
-        if (painting && tool !== 'fill' && tool !== 'pick') applyTool(hover);
-        else drawEdit();
+        if (painting && hover && (tool === 'pencil' || tool === 'eraser')) {
+          // arrasto rápido: liga a célula anterior à atual (Bresenham) para não deixar buracos
+          const from = lastPaintCell || hover;
+          let x0 = from.x, y0 = from.y;
+          const dx = Math.abs(hover.x - x0), dy = -Math.abs(hover.y - y0);
+          const sx = x0 < hover.x ? 1 : -1, sy = y0 < hover.y ? 1 : -1;
+          let err = dx + dy;
+          for (;;) {
+            setVoxel(x0, y0, tool === 'pencil' ? curColor : 0);
+            if (x0 === hover.x && y0 === hover.y) break;
+            const e2 = 2 * err;
+            if (e2 >= dy) { err += dy; x0 += sx; }
+            if (e2 <= dx) { err += dx; y0 += sy; }
+          }
+          lastPaintCell = hover;
+          voxCache = null;
+          drawEdit();
+        } else drawEdit();
       });
       function endEditPointer(e) {
         if (isPanningEdit) {
@@ -348,6 +426,7 @@
           if (editCv.style) editCv.style.cursor = '';
         }
         painting = false;
+        lastPaintCell = null;
         if (e && e.pointerId !== undefined) {
           try { editCv.releasePointerCapture(e.pointerId); } catch (_) {}
         }
@@ -408,16 +487,18 @@
       document.getElementById('mZUp').addEventListener('click', () => setZ(curZ + 1));
       document.getElementById('mZDown').addEventListener('click', () => setZ(curZ - 1));
       document.getElementById('mCopyDown').addEventListener('click', () => {
-        if (curZ > 0) { vol[curZ].set(vol[curZ - 1]); voxCache = null; drawEdit(); }
+        if (curZ > 0) { pushUndo(); vol[curZ].set(vol[curZ - 1]); voxCache = null; drawEdit(); }
       });
       document.getElementById('mCopyUp').addEventListener('click', () => {
-        if (curZ < N - 1) { vol[curZ + 1].set(vol[curZ]); voxCache = null; setZ(curZ + 1); }
+        if (curZ < N - 1) { pushUndo(); vol[curZ + 1].set(vol[curZ]); voxCache = null; setZ(curZ + 1); }
       });
       document.getElementById('mBtnClearLayer').addEventListener('click', () => {
-        vol[curZ].fill(0); voxCache = null; drawEdit();
+        pushUndo(); vol[curZ].fill(0); voxCache = null; drawEdit();
       });
       document.getElementById('mBtnNew').addEventListener('click', () => {
-        if (!confirm('Descartar o modelo atual e começar um novo?')) return;
+        if (!confirm('Descartar o modelo atual e começar um novo? (Ctrl+Z desfaz)')) return;
+        pushUndo();
+        editingKey = null;
         newVolume(parseInt(document.getElementById('mSize').value, 10));
         drawEdit();
         if (typeof drawAll2d === 'function') drawAll2d();
@@ -429,6 +510,7 @@
           document.getElementById('mSize').value = String(N);
           return;
         }
+        pushUndo();
         newVolume(s);
         drawEdit();
         if (typeof drawAll2d === 'function') drawAll2d();
@@ -605,24 +687,11 @@
       });
       prevCv.addEventListener('pointercancel', () => { dragRotX = null; });
 
-      function buildVoxList() {
-        const list = [];
-        for (let z = 0; z < N; z++) {
-          const layer = vol[z];
-          for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-            const v = layer[y * N + x];
-            if (v > 0) list.push({ x, y, z, v });
-          }
-        }
-        voxCache = list;
-        return list;
-      }
-
       function drawPreview(now) {
         if (!view.classList.contains('show')) return;
         if (document.getElementById('mAutoSpin')?.checked && dragRotX === null) angle += 0.012;
         if (!voxCache) {
-          buildVoxList();
+          voxCache = true; // volume mudou: refaz a folha do preview
           prevSheetModel = null;
         }
         const model = prevSheetModel || rebuildPreviewModel();
@@ -813,9 +882,33 @@
         grid.appendChild(b);
       }
 
+      // Raio real ocupado (em voxels, a partir do centro da grade) e cores ordenadas por uso.
+      function analyzeSlices(slices, size) {
+        const c = (size - 1) / 2;
+        let r2 = 0;
+        const counts = new Map();
+        for (const rows of slices) {
+          for (let y = 0; y < rows.length; y++) {
+            const row = typeof decodeRLERow === 'function' ? decodeRLERow(rows[y]) : rows[y];
+            for (let x = 0; x < row.length; x++) {
+              const v = parseInt(row[x], 36);
+              if (!v) continue;
+              counts.set(v, (counts.get(v) || 0) + 1);
+              const d2 = (x - c) * (x - c) + (y - c) * (y - c);
+              if (d2 > r2) r2 = d2;
+            }
+          }
+        }
+        return {
+          radius: Math.sqrt(r2) + 0.5,
+          colorsByUse: [...counts.entries()].sort((p, q) => q[1] - p[1]).map(([i]) => i)
+        };
+      }
+
       function registerAsset(a) {
         const kind = a.kind || a.category || (a.solid ? 'solid' : 'decor');
         const model = buildSliceSheet(a.slices, a.pal);
+        const shape = analyzeSlices(a.slices, a.size);
         propModels[a.key] = model;
         if (typeof window !== 'undefined') {
           window.customAvatarModels = window.customAvatarModels || {};
@@ -823,14 +916,15 @@
           else delete window.customAvatarModels[a.key];
         }
         syncAvatarOption(a, kind === 'avatar');
-        const colors = (a.pal || []).filter(c => c && !c.startsWith('rgba')).slice(0, 4);
+        const colors = shape.colorsByUse.map((i) => (a.pal || [])[i]).filter((c) => c && !c.startsWith('rgba')).slice(0, 4);
         const leafColors = colors.length ? colors : ['#6BBF59', '#3F8F3A'];
         const isSolid = kind === 'solid' || kind === 'destructible' || kind === 'fire';
         PROP_COLLIDER_META[a.key] = {
           mode: isSolid ? 'solid' : 'none',
-          r: Math.max(3, a.size * 0.3),
+          // mesma proporção de antes (0.6 / 0.7 / 0.5 do meio-lado), mas sobre o tamanho REAL do modelo
+          r: Math.max(3, shape.radius * 0.6),
           h: a.slices.length,
-          shadowR: Math.max(3, a.size * (isSolid ? 0.35 : 0.25)),
+          shadowR: Math.max(3, shape.radius * (isSolid ? 0.7 : 0.5)),
           pickable: kind === 'pickable',
           isFire: kind === 'fire'
         };
@@ -852,7 +946,7 @@
             isFoliage: true,
             rigidity: 0.22,
             windScale: 3.0,
-            pushRadius: Math.max(10, a.size * 0.6),
+            pushRadius: Math.max(10, shape.radius * 1.2),
             pushStrength: 6.0,
             leafColors
           };
@@ -878,9 +972,12 @@
         if (!slices) { say('Modelo vazio: pinte alguma coisa antes de salvar.', false); return; }
         const name = document.getElementById('mName').value.trim() || 'modelo';
         const key = 'custom_' + slug(name);
+        const existing = customAssets.find((x) => x.key === key);
+        if (existing && key !== editingKey && !confirm(`Já existe "${existing.name}" na biblioteca. Substituir?`)) return;
         const kind = kindSel.value;
         const hp = parseInt(document.getElementById('mHp')?.value || '3', 10) || 3;
         const dropKey = document.getElementById('mDropKey')?.value || 'stone_chunk';
+        editingKey = key;
         registerAsset({
           key, name, size: N, pal: pal.slice(), slices,
           kind, solid: kind === 'solid' || kind === 'destructible' || kind === 'fire',
@@ -1011,7 +1108,8 @@
           opts = { ...ui, ...(arg1 || {}) };
           seed = arg2 ?? charSeed;
         }
-        const rng = makeRng(seed);
+        pushUndo('gen-char');
+        editingKey = null; // modelo novo: não é mais o asset aberto da biblioteca
         const charType = String(opts.charType || 'humanoid');
         const partMode = String(opts.partMode || 'full');
         const legH = Math.max(3, Math.min(9, parseInt(opts.legH, 10) || 6));
@@ -1551,8 +1649,9 @@
         } else if (partMode === 'lhand_only') {
           drawLeftItem(effLHand, 0, 0, 4.0, 1.45);
         } else {
-          if (effRHand !== 'none') drawHandWeapon(effRHand, handX, handY, handZ, 1.0);
-          if (effLHand !== 'none') drawLeftItem(effLHand, -handX, handY, handZ, 1.0);
+          // Personagem olha para +Y (frente) e x cresce para o leste: a mão DIREITA fica em -X.
+          if (effRHand !== 'none') drawHandWeapon(effRHand, -handX, handY, handZ, 1.0);
+          if (effLHand !== 'none') drawLeftItem(effLHand, handX, handY, handZ, 1.0);
         }
 
         // Centraliza e assenta em z = 0 para qualquer peça solta exportável!
@@ -1764,6 +1863,8 @@
         const depth = Math.max(2, Math.min(10, parseInt(o.depth, 10) || 5));
         const detail = Math.max(0, Math.min(2, Number.isFinite(o.detail) ? o.detail : 1));
         const rng = makeRng(seed);
+        pushUndo('gen-prop');
+        editingKey = null;
 
         const cMain = o.colMain || '#8A5A2B';
         const cSec = o.colSec || '#9AA3A8';
@@ -2171,6 +2272,8 @@
       let modTreeSeed = 200;
       function generateModularTree(opts = {}, seed = 201) {
         const rng = makeRng(seed);
+        pushUndo('gen-tree');
+        editingKey = null;
         const branchCount = Math.max(1, Math.min(4, parseInt(opts.branchCount ?? document.getElementById('mTreeBranch')?.value ?? '2', 10) || 2));
         const thick = Math.max(1, Math.min(5, parseInt(opts.thick ?? document.getElementById('mTreeThick')?.value ?? '2', 10) || 2));
         const curve = Math.max(0, Math.min(3, parseInt(opts.curve ?? document.getElementById('mTreeCurve')?.value ?? '1', 10) || 0));
@@ -2811,6 +2914,8 @@
           }
         }
 
+        pushUndo();
+        editingKey = null;
         for (let z = 0; z < N; z++) vol[z].fill(0);
         const yc = Math.floor((N - 1) / 2);
         const xc = (N - 1) / 2;
@@ -2827,7 +2932,7 @@
               const orgNorm = dMax > 1 ? Math.max(0, d - 1) / (dMax - 1) : 0.25;
               const halfY = mode === 'edt_blade'
                 ? Math.min(maxHalfY, Math.max(0, Math.floor(d - 0.5)))
-                : Math.round(maxHalfY * Math.sqrt(Math.min(1, orgNorm)));
+                : Math.round(maxHalfY * Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, orgNorm)) ** 2))); // seção elíptica
               const y0 = Math.max(0, yc - halfY);
               const y1 = Math.min(N - 1, yc + halfY);
               for (let y = y0; y <= y1; y++) vol[z][y * N + x] = col;
@@ -2943,6 +3048,7 @@
         const firstRow = typeof decodeRLERow === 'function' ? decodeRLERow(slices[0][0]) : slices[0][0];
         const size = slices[0].length;
         if (![16, 24, 32].includes(size) || firstRow.length !== size) throw new Error(`grade ${size} não suportada (use 16, 24 ou 32 quadrada)`);
+        pushUndo();
         newVolume(size);
         document.getElementById('mSize').value = String(size);
         pal = (d.palette || d.pal || DEFAULT_PAL).slice(0, 36);
@@ -2953,6 +3059,7 @@
             for (let x = 0; x < N; x++) vol[z][y * N + x] = parseInt(row[x], 36) || 0;
           }
         if (d.name) document.getElementById('mName').value = d.name;
+        editingKey = d.key || (d.name ? 'custom_' + slug(d.name) : null);
         const impKind = d.kind || d.category || (d.solid ? 'solid' : 'decor');
         kindSel.value = impKind;
         if (destrOptsEl) destrOptsEl.style.display = impKind === 'destructible' ? 'flex' : 'none';
