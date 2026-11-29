@@ -195,7 +195,7 @@ Implementado em `src/studio/shell.html`, `src/studio/studio.css` e `src/studio/0
 - **Verificação em navegador (Chrome headless, 2026-11-28):** `index.html`, `studio/index.html` e os 4 `examples/*.html` carregam sem erros de console/rede; Studio percorrido (Mundo ↔ Modelador, Testar com WASD/pulo, Regenerar, Undo/Redo, Zoom, Projetos) sem erros, ~58 fps.
 
 ### Pendente / Observações
-- **Login obrigatório:** decidir se o Studio deve permitir "continuar sem login" (modo local) mesmo com o Firebase disponível; hoje só abre sem login offline ou via `file://`.
+- **Login obrigatório (decidido):** sem modo "continuar sem login" online; só `file://`, HTML publicado e falha de carregamento do Firebase abrem sem login.
 - **Login Google não testado ponta a ponta:** depende de domínio autorizado em *Firebase Auth → Authorized domains* (`ruishalm.github.io`).
 - **Ícones emoji Unicode 13+ (🪣 🪵 🪨):** aparecem como quadrado vazio no Windows 10 (Segoe UI Emoji antiga) — trocar por emojis mais antigos ou ícones próprios.
 - **1A (resize em runtime sem reload) e desacoplamento completo de `generate_studio.py`:** `scripts/generate_studio.py` ainda inclui `src/terrain-world/*.js` para reaproveitar estruturas compartilhadas (`hmap`, `propModels`, `loop`), mas pula toda a inicialização do Vale Felino via `window.__IS_STUDIO__`.
