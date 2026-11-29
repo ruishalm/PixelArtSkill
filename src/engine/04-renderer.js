@@ -74,6 +74,88 @@
       targetCtx.restore();
     }
 
+    // ---- Impostores: a pilha inteira de um prop renderizada uma vez por (modelo, ângulo, escala) ----
+    // Um prop estático vira 1 drawImage por quadro em vez de ~50 (uma por fatia). A curvatura do vento
+    // é aplicada ao desenhar, em faixas horizontais deslocadas (bf = (fatia/topo)², como no desenho por fatia).
+    // Cache LRU com teto de memória e no máximo IMPOSTOR_BUILDS_PER_FRAME novos por quadro (girar a câmera).
+    const IMPOSTOR_ANG_STEPS = 256;
+    const IMPOSTOR_BUDGET = 48 * 1024 * 1024;
+    const IMPOSTOR_BUILDS_PER_FRAME = 10;
+    const impostorCache = new Map();
+    let impostorBytes = 0;
+    let impostorBuildsLeft = IMPOSTOR_BUILDS_PER_FRAME;
+    const impostorModelIds = new WeakMap();
+    let impostorNextId = 1;
+    function impostorModelId(m) {
+      let id = impostorModelIds.get(m);
+      if (!id) { id = impostorNextId++; impostorModelIds.set(m, id); }
+      return id;
+    }
+    function clearImpostorCache() { impostorCache.clear(); impostorBytes = 0; }
+    function getPropImpostor(model, selfAngle, scale, nZ, maxSliceIdx) {
+      const TWO_PI = Math.PI * 2;
+      const aq = ((Math.round(((turn + selfAngle) / TWO_PI) * IMPOSTOR_ANG_STEPS) % IMPOSTOR_ANG_STEPS) + IMPOSTOR_ANG_STEPS) % IMPOSTOR_ANG_STEPS;
+      const sq = Math.round(scale * 25) / 25;
+      const key = `${impostorModelId(model)}|${aq}|${sq}|${nZ}|${maxSliceIdx}|${squash.toFixed(3)}`;
+      let imp = impostorCache.get(key);
+      if (imp) { impostorCache.delete(key); impostorCache.set(key, imp); return imp; }
+      if (impostorBuildsLeft <= 0) return null;
+      impostorBuildsLeft--;
+
+      const a = (aq / IMPOSTOR_ANG_STEPS) * TWO_PI;
+      const c = Math.cos(a), s = Math.sin(a);
+      const ox = Math.floor(model.w / 2), oy = Math.floor(model.h / 2);
+      const R = Math.ceil(Math.hypot(ox + 1, oy + 1) * sq) + 1;
+      const W = 2 * R + 2;
+      const H = Math.ceil(2 * R * squash) + nZ + 3;
+      const ax = R + 1, ay = H - Math.ceil(R * squash) - 2;
+      const cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      const g = cv.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      for (let k = 0; k < nZ; k++) {
+        const sz = Math.min(maxSliceIdx, Math.floor(k / sq));
+        g.setTransform(sq * c, squash * sq * s, -sq * s, squash * sq * c, ax, ay - k);
+        g.drawImage(model.sheet, sz * model.w, 0, model.w, model.h, -ox, -oy, model.w, model.h);
+      }
+      // fator de curvatura por linha da imagem (linha acima da base ≈ altura da fatia)
+      const rowBend = new Float32Array(H);
+      for (let y = 0; y < H; y++) {
+        const k = Math.max(0, Math.min(nZ - 1, ay - y));
+        const sz = Math.min(maxSliceIdx, Math.floor(k / sq));
+        rowBend[y] = model.count > 1 ? Math.pow(sz / (model.count - 1), 2) : 0;
+      }
+      imp = { canvas: cv, ax, ay, W, H, rowBend, bytes: W * H * 4 };
+      impostorCache.set(key, imp);
+      impostorBytes += imp.bytes;
+      while (impostorBytes > IMPOSTOR_BUDGET && impostorCache.size > 1) {
+        const oldest = impostorCache.keys().next().value;
+        impostorBytes -= impostorCache.get(oldest).bytes;
+        impostorCache.delete(oldest);
+      }
+      return imp;
+    }
+    // desenha o impostor com a curvatura (bx, by) do vento: faixas de linhas com o mesmo deslocamento
+    function drawPropImpostor(ctx2d, imp, sx, sy, bx, by, cosA, sinA) {
+      const x0 = sx - imp.ax, y0 = sy - imp.ay;
+      if (Math.abs(bx) < 0.5 && Math.abs(by) < 0.5) { ctx2d.drawImage(imp.canvas, x0, y0); return; }
+      const ex = bx * cosA - by * sinA;
+      const ey = (bx * sinA + by * cosA) * squash;
+      const H = imp.H, W = imp.W, rb = imp.rowBend;
+      let start = 0;
+      let px = Math.round(ex * rb[0]), py = Math.round(ey * rb[0]);
+      for (let y = 1; y <= H; y++) {
+        const nx = y < H ? Math.round(ex * rb[y]) : NaN;
+        const ny = y < H ? Math.round(ey * rb[y]) : NaN;
+        if (nx !== px || ny !== py) {
+          // +1 linha embaixo para não abrir fresta entre faixas deslocadas
+          const h = Math.min(H - start, y - start + 1);
+          ctx2d.drawImage(imp.canvas, 0, start, W, h, x0 + px, y0 + start + py, W, h);
+          start = y; px = nx; py = ny;
+        }
+      }
+    }
+
     function drawSpeechOverlaysHiRes(speechQueue) {
       if (speechQueue.length === 0) return;
       ctx.save();
@@ -132,6 +214,7 @@
         camX += (Math.random() - 0.5) * 2 * sAmp;
         camY += (Math.random() - 0.5) * 2 * sAmp;
       }
+      impostorBuildsLeft = IMPOSTOR_BUILDS_PER_FRAME;
       try {
       // 1. Céu + Nuvens (ou fundo do abismo / cor livre do projeto)
       const customBg = typeof drawVoidBackground === 'function' && drawVoidBackground(lowCtx, LOW_W, LOW_H);
@@ -215,6 +298,15 @@
             const sz = Math.min(maxSliceIdx, Math.floor((z - p.baseZ) / p.scale));
             const flashOff = (p.destr && p.destr.hitFlash > 0) ? Math.sin(fluidTime * 75) * 1.4 : 0;
             stampModelSlice(entityCtx, p.model, sz, p.wx, p.wy, z, p.selfAngle, p.scale, cosA, sinA, (p.bx || 0) + flashOff, p.by || 0);
+          },
+          drawWhole: ((p.destr && p.destr.hitFlash > 0) || window.__NO_IMPOSTORS__) ? null : () => {
+            const imp = getPropImpostor(p.model, p.selfAngle, p.scale, maxDrawZ - p.baseZ, maxSliceIdx);
+            if (!imp) return false; // sem orçamento neste quadro: desenha por fatias
+            const dx = p.wx - camX, dy = p.wy - camY;
+            const sx = Math.round(LOW_W / 2 + dx * cosA - dy * sinA);
+            const sy = Math.round(LOW_H / 2 + 16 + (dx * sinA + dy * cosA) * squash - (p.baseZ - camZ));
+            drawPropImpostor(entityCtx, imp, sx, sy, p.bx || 0, p.by || 0, cosA, sinA);
+            return true;
           }
         });
         if (maxDrawZ > maxEntityTopZ) maxEntityTopZ = maxDrawZ;
@@ -344,6 +436,7 @@
       }
 
       // Gato Jogável (Patas + Corpo + Chapéu em suas respectivas alturas Z)
+      const playerDrawStart = activeDrawables.length;
       {
         const sk = catSkinModels[cat.skinIdx];
         const hatPreset = HAT_PRESETS[cat.hatIdx];
@@ -508,6 +601,8 @@
           speechQueue.push({ lowX: sp.x, lowY: sp.y, text: cat.speech.text });
         }
       }
+
+      for (let i = playerDrawStart; i < activeDrawables.length; i++) activeDrawables[i].grp = 'player';
 
       // Ordenar uma única vez por profundidade para desenhar back-to-front em cada fatia z
       activeDrawables.sort((a, b) => a.depth - b.depth);
@@ -807,14 +902,6 @@
           }
         }
 
-        // 4d. Entidades cujo [baseZ, topZ) contém z
-        for (let i = 0; i < activeDrawables.length; i++) {
-          const d = activeDrawables[i];
-          if (z >= d.baseZ && z < d.topZ) {
-            entityStarted = true;
-            d.drawSlice(z);
-          }
-        }
 
         // Brilho de fogueira / lanternas na altura z
         const fList = firesByZ.get(z);
@@ -826,6 +913,33 @@
             lowCtx.beginPath();
             lowCtx.arc(fp.x, fp.y, 6.5 + flick * 0.4, 0, Math.PI * 2);
             lowCtx.fill();
+          }
+        }
+      }
+
+      // 4d. Entidades (canvas próprio): de trás para frente por objeto. Props estáticos = 1 impostor;
+      // grupos (jogador: pernas/corpo/ferramenta) intercalam suas fatias por z entre si.
+      {
+        const groups = [];
+        const byGrp = new Map();
+        for (const d of activeDrawables) {
+          if (d.grp !== undefined) {
+            let g = byGrp.get(d.grp);
+            if (!g) { g = { depth: d.depth, items: [] }; byGrp.set(d.grp, g); groups.push(g); }
+            g.items.push(d);
+            if (d.depth < g.depth) g.depth = d.depth;
+          } else {
+            groups.push({ depth: d.depth, items: [d] });
+          }
+        }
+        groups.sort((a, b) => a.depth - b.depth);
+        for (const g of groups) {
+          entityStarted = true;
+          if (g.items.length === 1 && g.items[0].drawWhole && g.items[0].drawWhole()) continue;
+          let z0 = Infinity, z1 = -Infinity;
+          for (const d of g.items) { if (d.baseZ < z0) z0 = d.baseZ; if (d.topZ > z1) z1 = d.topZ; }
+          for (let z = z0; z < z1; z++) {
+            for (const d of g.items) if (z >= d.baseZ && z < d.topZ) d.drawSlice(z);
           }
         }
       }
