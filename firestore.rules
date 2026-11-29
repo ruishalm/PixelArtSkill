@@ -54,6 +54,19 @@ service cloud.firestore {
                        request.resource.data.createdAt == resource.data.createdAt;
     }
 
+    // Global asset library (shared by all of the user's projects)
+    match /users/{userId}/library/{assetKey} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) &&
+                               assetKey.matches('^custom_[a-z0-9_]{1,80}$') &&
+                               request.resource.data.keys().hasOnly(['name', 'kind', 'data', 'updatedAt']) &&
+                               request.resource.data.name is string && request.resource.data.name.size() <= 80 &&
+                               request.resource.data.kind is string && request.resource.data.kind.size() <= 20 &&
+                               request.resource.data.data is string && request.resource.data.data.size() <= 400000 &&
+                               request.resource.data.updatedAt is int;
+      allow delete: if isOwner(userId);
+    }
+
     // User Projects Collection
     match /users/{userId}/projects/{slotId} {
       allow get, list: if isOwner(userId);

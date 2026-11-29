@@ -1033,6 +1033,25 @@
         addAssetButton(saved);
       }
 
+      // Troca de projeto: remove todos os assets do projeto anterior (modelos, metadados, botões, avatares).
+      function clearAssets() {
+        for (const a of customAssets) {
+          delete propModels[a.key];
+          delete PROP_COLLIDER_META[a.key];
+          if (typeof DESTRUCTIBLE_META !== 'undefined') delete DESTRUCTIBLE_META[a.key];
+          if (typeof FOLIAGE_META !== 'undefined') delete FOLIAGE_META[a.key];
+          if (typeof window !== 'undefined' && window.customAvatarModels) delete window.customAvatarModels[a.key];
+          syncAvatarOption(a, false);
+          const grid = document.getElementById('customAssetGrid');
+          const btn = grid && grid.querySelector ? grid.querySelector(`[data-tool="prop_${a.key}"]`) : null;
+          if (btn && btn.remove) btn.remove();
+        }
+        customAssets.length = 0;
+        editingKey = null;
+        const empty = document.getElementById('customAssetEmpty');
+        if (empty) empty.style.display = '';
+      }
+
       const kindSel = document.getElementById('mKind');
       const destrOptsEl = document.getElementById('mDestrOpts');
       if (kindSel && destrOptsEl) {
@@ -3299,6 +3318,7 @@
         isCharEquip,
         CHAR_PART_NAMES: ['body', 'hair', 'hat', 'back', 'hands'],
         currentKey: () => 'custom_' + slug((document.getElementById('mName').value || '').trim() || 'modelo'),
+        clearAssets,
         importAssets: (list) => { (list || []).forEach((a) => { try { registerAsset(a); } catch (e) { console.error(e); } }); },
         registerAsset,
         generateCharacter,
