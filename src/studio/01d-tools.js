@@ -30,8 +30,28 @@
         lock: { name: 'Travar', key: '7', hint: 'Travado não muda ao regenerar. Shift alterna', variants: [
           { tool: 'pin', label: 'Travar (pincel)', pair: 'unpin' }, { tool: 'unpin', label: 'Destravar (pincel)', pair: 'pin' },
           { tool: 'select_box', label: 'Selecionar retângulo', noBrush: true }] },
-        erase: { name: 'Borracha', key: '8', hint: 'Zera relevo, props, vetores e trava', variants: [{ tool: 'eraser', label: 'Borracha' }] }
+        erase: { name: 'Borracha', key: '8', hint: 'Zera relevo, props, vetores e trava', variants: [{ tool: 'eraser', label: 'Borracha' }] },
+        scatter: { name: 'Espalhar', key: '9', hint: 'Arraste para espalhar a mistura. Shift apaga só o que é dela', variants: [
+          { tool: 'scatter', label: 'Espalhar', pair: 'scatter_erase' }, { tool: 'scatter_erase', label: 'Apagar desta mistura', pair: 'scatter' }] }
       };
+      // botão do Espalhar na coluna (criado aqui para não pesar o shell) + área de painel próprio por grupo
+      const railNav = document.querySelector('.tool-rail');
+      if (railNav && !railNav.querySelector('[data-group="scatter"]')) {
+        const b = document.createElement('button');
+        b.className = 'rail-btn';
+        b.dataset.group = 'scatter';
+        b.title = 'Espalhar mistura (9) — Shift apaga';
+        b.innerHTML = window.studioIcon ? window.studioIcon('scatter') : 'E';
+        railNav.appendChild(b);
+      }
+      const brushBoxEl = document.getElementById('brushBox');
+      let customBox = document.getElementById('toolCustom');
+      if (!customBox && brushBoxEl && brushBoxEl.parentNode) {
+        customBox = document.createElement('div');
+        customBox.id = 'toolCustom';
+        customBox.className = 'td-custom';
+        brushBoxEl.parentNode.insertBefore(customBox, brushBoxEl);
+      }
       const lastVariant = {};
       let group = 'relief';
       let variant = GROUPS.relief.variants[0];
@@ -70,6 +90,12 @@
           }
         }
         panel.querySelectorAll('[data-grp]').forEach((el) => { el.hidden = el.dataset.grp !== group; });
+        if (customBox) {
+          customBox.innerHTML = '';
+          const fn = group && S.toolPanels && S.toolPanels[group];
+          customBox.hidden = !fn;
+          if (fn) fn(customBox);
+        }
         $('brushBox').classList.toggle('dim', !g || !!(variant && variant.noBrush));
         highlight();
       }

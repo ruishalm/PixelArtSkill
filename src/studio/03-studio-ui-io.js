@@ -447,6 +447,7 @@
           customScript: currentCustomScript,
           flora: S.flora ? S.flora.save() : undefined,
           groups: S.groups ? S.groups.save() : undefined,
+          mixes: S.scatter ? S.scatter.save() : undefined,
           void: S.voidTools ? S.voidTools.save() : undefined,
           customAssets: window.StudioModeler ? window.StudioModeler.exportAssets() : [],
           pinnedCells,
@@ -456,7 +457,8 @@
           flowSparse,
           pinnedProps: props.filter(p => p.pinned).map(p => ({
             modelKey: p.modelKey, wx: +p.wx.toFixed(1), wy: +p.wy.toFixed(1),
-            angle: +p.selfAngle.toFixed(3), scale: +p.scale.toFixed(2)
+            angle: +p.selfAngle.toFixed(3), scale: +p.scale.toFixed(2),
+            ...(p.mix ? { mix: p.mix, sr: +(p.scatterR || 0).toFixed(1) } : {})
           }))
         };
       }
@@ -490,6 +492,7 @@
         }
         if (S.flora) S.flora.load(data.flora);
         if (S.groups) S.groups.load(data.groups); // variantes precisam existir antes dos props fixos
+        if (S.scatter) S.scatter.load(data.mixes);
         if (S.voidTools) S.voidTools.loadCfg(data.void);
         if (data.baseKind && baseKindSel) baseKindSel.value = data.baseKind;
         if (data.generationMode && genModeSel) genModeSel.value = data.generationMode;
@@ -537,7 +540,11 @@
           for (const sp of data.pinnedProps) {
             const before = props.length;
             addProp(sp.modelKey, sp.wx, sp.wy, { allowOnPath: true, angle: sp.angle, scale: sp.scale });
-            if (props.length > before) props[props.length - 1].pinned = true;
+            if (props.length > before) {
+              const np = props[props.length - 1];
+              np.pinned = true;
+              if (sp.mix) { np.mix = sp.mix; np.scatterR = sp.sr; }
+            }
           }
         }
         if (data.avatar) {
