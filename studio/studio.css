@@ -510,3 +510,8 @@ button.auth-badge:hover { border-color: #78716C; }
 .lib-row .menu-item { flex: 1; min-width: 0; }
 .lib-act { background: none; border: 0; cursor: pointer; padding: 5px 6px; border-radius: 6px; font-size: 12px; opacity: .7; }
 .lib-act:hover { background: #3A3431; opacity: 1; }
+#mSpriteSheet { width: 100%; height: auto; border: 1px solid #44403C; border-radius: 6px; background: #171412; image-rendering: pixelated; cursor: pointer; }
+.sprite-roles .btn { flex: 1; font-size: 11px; }
+.sprite-roles .btn.active { border-color: #F59E0B; color: #FDE68A; }
+.chk { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #D6D3D1; }
+.sprite-info { font-size: 10px; color: #A8A29E; line-height: 1.4; min-height: 14px; }

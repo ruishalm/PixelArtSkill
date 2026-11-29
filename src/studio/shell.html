@@ -654,6 +654,15 @@
      <input id="m2dThickness" type="range" min="2" max="24" step="1" value="10" />
     </div>
     <button class="btn accent" id="mBtnConvert2d3d" style="width:100%;">⚡ Converter 2D → 3D no Editor</button>
+    <div class="sec-title">📥 Importar sprite / spritesheet</div>
+    <button class="btn" id="mSpriteFile" style="width:100%;">Escolher imagem (PNG, sprite ou folha)…</button>
+    <input id="mSpriteInput" type="file" accept="image/*" hidden />
+    <canvas id="mSpriteSheet" width="260" height="170" title="Clique num quadro para marcar a vista escolhida"></canvas>
+    <div class="mrow sprite-roles"><button class="btn active" data-sprite-role="front">F Frente</button><button class="btn" data-sprite-role="side">L Lado</button><button class="btn" data-sprite-role="back">C Costas</button></div>
+    <label class="chk"><input type="checkbox" id="mSpriteSideFlip" /> Lado virado para a esquerda</label>
+    <label class="chk"><input type="checkbox" id="mSpriteBackClean" checked /> Costas sem rosto (sem vista de costas)</label>
+    <button class="btn accent" id="mSpriteBuild" style="width:100%;">⚡ Montar 3D</button>
+    <div id="mSpriteInfo" class="sprite-info"></div>
    </div>
   </aside>
  </section>
