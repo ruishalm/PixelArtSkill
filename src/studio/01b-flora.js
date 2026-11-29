@@ -13,7 +13,11 @@
         { id: 'pinheiro', name: 'Pinheiro', crownType: 'cones', size: 60, branchCount: 2, thick: 2, curve: 0, colTrunk: '#5E3A22', colLeaf: '#2D6A4F', zone: 'high', weight: 1.1 },
         { id: 'salgueiro', name: 'Salgueiro', crownType: 'weeping', size: 56, branchCount: 3, thick: 3, curve: 2, colTrunk: '#6E4A2E', colLeaf: '#7CB342', zone: 'low', weight: 0.6 },
         { id: 'sakura', name: 'Sakura', crownType: 'dome', size: 56, branchCount: 3, thick: 3, curve: 2, colTrunk: '#5C3A28', colLeaf: '#F472B6', colFlower: '#FCE7F3', flowerPct: 18, zone: 'mid', weight: 0.6 },
-        { id: 'seca', name: 'Árvore seca', crownType: 'none', size: 48, branchCount: 4, thick: 2, curve: 2, colTrunk: '#7A6A58', zone: 'any', weight: 0.12 }
+        { id: 'seca', name: 'Árvore seca', crownType: 'none', size: 48, branchCount: 4, thick: 2, curve: 2, colTrunk: '#7A6A58', zone: 'any', weight: 0.12 },
+        // arbustos: não formam bosque (peso 0); entram como sub-bosque em volta das árvores e no pincel de vegetação
+        { id: 'arbusto', name: 'Arbusto', kind: 'bush', crownType: 'bush', size: 32, branchCount: 3, thick: 3, curve: 0, colTrunk: '#5C3A28', colLeaf: '#3E8E3A', zone: 'any', weight: 0 },
+        { id: 'arbusto_flor', name: 'Arbusto florido', kind: 'bush', crownType: 'bush', size: 30, branchCount: 2, thick: 2, curve: 0, colTrunk: '#5C3A28', colLeaf: '#4A9A3C', colFlower: '#F9A8D4', flowerPct: 22, zone: 'any', weight: 0 },
+        { id: 'frutinhas', name: 'Frutinhas', kind: 'bush', crownType: 'bush', size: 28, branchCount: 2, thick: 2, curve: 0, colTrunk: '#5C3A28', colLeaf: '#2F7D32', colFruit: '#DC2626', fruitPct: 16, zone: 'any', weight: 0 }
       ];
 
       let state = { legacy: false, density: 1, species: DEFAULT_SPECIES.map((s) => ({ ...s })) };
@@ -115,7 +119,8 @@
         const cap = Math.max(6, Math.round(400 * state.density * (mw * mh) / (1080 * 1080)));
         const order = Array.from({ length: n * n }, (_, i) => i);
         for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t; }
-        const species = state.species.filter((sp) => sp.weight > 0);
+        const species = state.species.filter((sp) => sp.weight > 0 && sp.kind !== 'bush');
+        const bushes = state.species.filter((sp) => sp.kind === 'bush');
         let placed = 0;
         for (const cell of order) {
           if (placed >= cap) break;
@@ -146,7 +151,23 @@
           const v = Math.floor(rng() * VARIANTS);
           const before = props.length;
           addProp(keyOf(sp, v), wx, wy, { allowOnPath: false, angle: rng() * Math.PI * 2, scale: (sp.scale || 1) * (0.88 + rng() * 0.24) });
-          if (props.length > before) { props[props.length - 1].pinned = false; placed++; }
+          if (props.length > before) {
+            props[props.length - 1].pinned = false; placed++;
+            // sub-bosque: 0–2 arbustos em volta da árvore
+            if (bushes.length && rng() < 0.65) {
+              const nB = 1 + (rng() < 0.4 ? 1 : 0);
+              for (let k = 0; k < nB; k++) {
+                const ba = rng() * Math.PI * 2, bd = 12 + rng() * 14;
+                const bx = wx + Math.cos(ba) * bd, by = wy + Math.sin(ba) * bd;
+                const bc = getCellAt(bx, by);
+                if (!bc || bc.isVoid || isWetMat(bc.mat) || bc.mat === MAT_SAND || bc.mat === MAT_PATH || isBlocked(bx, by)) continue;
+                const bs = bushes[Math.floor(rng() * bushes.length)];
+                const nb = props.length;
+                addProp(keyOf(bs, Math.floor(rng() * VARIANTS)), bx, by, { allowOnPath: false, angle: rng() * Math.PI * 2, scale: 0.85 + rng() * 0.3 });
+                if (props.length > nb) props[props.length - 1].pinned = false;
+              }
+            }
+          }
         }
         return true;
       }
@@ -155,6 +176,8 @@
         DEFAULT_SPECIES,
         get species() { return state.species; },
         get legacy() { return state.legacy; },
+        keyOf,
+        VARIANTS,
         ensureModels,
         scatter,
         // projeto salvo: espécies + densidade (sem campo = projeto antigo → árvores clássicas)
@@ -162,7 +185,9 @@
         load(data) {
           if (!data || data.legacy) { state = { legacy: true, density: 1, species: [] }; return; }
           const list = Array.isArray(data.species) ? data.species.filter((s) => s && /^[a-z0-9_]{1,24}$/.test(s.id)) : [];
-          state = { legacy: false, density: Number.isFinite(data.density) ? data.density : 1, species: list.length ? list : DEFAULT_SPECIES.map((s) => ({ ...s })) };
+          const sp = list.length ? list : DEFAULT_SPECIES.map((s) => ({ ...s }));
+          for (const d of DEFAULT_SPECIES) if (d.kind === 'bush' && !sp.some((x) => x.id === d.id)) sp.push({ ...d });
+          state = { legacy: false, density: Number.isFinite(data.density) ? data.density : 1, species: sp };
         },
         reset() { state = { legacy: false, density: 1, species: DEFAULT_SPECIES.map((s) => ({ ...s })) }; }
       };

@@ -104,7 +104,7 @@
         await new Promise(r => setTimeout(r, 30)); // deixa a UI pintar antes do trabalho pesado
         if (window.StudioModeler && window.StudioModeler.clearAssets) window.StudioModeler.clearAssets(); // projeto novo = biblioteca vazia
         if (S.groups) S.groups.reset();
-        if (S.scatter) S.scatter.reset();
+        if (S.scatter) { S.scatter.reset(); S.scatter.loadVeg(null); }
         if (S.cover) S.cover.reset();
         if (S.flora) S.flora.reset(); // e flora padrão (não herda as árvores clássicas de um projeto antigo)
         regenInPlace(base, seed);

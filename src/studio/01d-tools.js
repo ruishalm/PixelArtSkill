@@ -38,11 +38,21 @@
           { tool: 'pin', label: 'Travar (pincel)', pair: 'unpin' }, { tool: 'unpin', label: 'Destravar (pincel)', pair: 'pin' },
           { tool: 'select_box', label: 'Selecionar retângulo', noBrush: true }] },
         erase: { name: 'Borracha', key: '8', hint: 'Zera relevo, props, vetores e trava', variants: [{ tool: 'eraser', label: 'Borracha' }] },
+        veg: { name: 'Vegetação', key: 'v', hint: 'Arraste para plantar árvores e arbustos. Shift apaga qualquer vegetação', variants: [
+          { tool: 'veg', label: 'Plantar', pair: 'veg_erase' }, { tool: 'veg_erase', label: 'Apagar vegetação', pair: 'veg' }] },
         scatter: { name: 'Espalhar', key: '9', hint: 'Arraste para espalhar a mistura. Shift apaga só o que é dela', variants: [
           { tool: 'scatter', label: 'Espalhar', pair: 'scatter_erase' }, { tool: 'scatter_erase', label: 'Apagar desta mistura', pair: 'scatter' }] }
       };
       // botão do Espalhar na coluna (criado aqui para não pesar o shell) + área de painel próprio por grupo
       const railNav = document.querySelector('.tool-rail');
+      if (railNav && !railNav.querySelector('[data-group="veg"]')) {
+        const b = document.createElement('button');
+        b.className = 'rail-btn';
+        b.dataset.group = 'veg';
+        b.title = 'Vegetação: árvores e arbustos (V) — Shift apaga';
+        b.innerHTML = window.studioIcon ? window.studioIcon('tree') : 'V';
+        railNav.appendChild(b);
+      }
       if (railNav && !railNav.querySelector('[data-group="scatter"]')) {
         const b = document.createElement('button');
         b.className = 'rail-btn';
@@ -142,7 +152,7 @@
         const tag = (e.target && e.target.tagName) || '';
         if (!window.__STUDIO_EDIT_MODE__ || /INPUT|TEXTAREA|SELECT/.test(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
         if (document.body.classList.contains('in-modeler')) return;
-        const id = Object.keys(GROUPS).find((k) => GROUPS[k].key === e.key);
+        const id = Object.keys(GROUPS).find((k) => GROUPS[k].key === e.key.toLowerCase());
         if (id) { selectGroup(id); e.preventDefault(); }
       });
       window.addEventListener('keyup', (e) => { if (e.key === 'Shift') setShift(false); });

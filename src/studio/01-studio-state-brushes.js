@@ -602,6 +602,13 @@
           }
           return;
         }
+        if (activeTool === 'veg' || activeTool === 'veg_erase') {
+          if (S.scatter) {
+            if (isInitialClick) S.pushUndoSnapshot();
+            S.scatter.applyVeg(hit.wx, hit.wy, isInitialClick, activeTool === 'veg_erase');
+          }
+          return;
+        }
         if (activeTool === 'scatter' || activeTool === 'scatter_erase') {
           if (S.scatter) {
             if (isInitialClick) S.pushUndoSnapshot();
@@ -681,7 +688,7 @@
           bakeTerrainSlices();
           bakeMinimapBase();
         }
-        if (S.scatter && (S.activeTool === 'scatter' || S.activeTool === 'scatter_erase')) S.scatter.finish();
+        if (S.scatter && /^(scatter|veg)/.test(S.activeTool)) S.scatter.finish();
         if (S.coverDirty) scheduleCoverBake(true);
         lastWaterCellKey = -1;
         isPainting = false;

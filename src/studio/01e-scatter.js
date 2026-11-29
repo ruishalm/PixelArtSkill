@@ -42,6 +42,13 @@
       }
       // escolhe a chave do modelo + rotação/escala de uma entrada
       function realize(ref) {
+        if (ref.startsWith('flora:')) {
+          if (!S.flora || !S.flora.ensureModels()) return null;
+          const sp = S.flora.species.find((x) => x.id === ref.slice(6));
+          if (!sp) return null;
+          const key = S.flora.keyOf(sp, Math.floor(Math.random() * S.flora.VARIANTS));
+          return propModels[key] ? { key, angle: Math.random() * Math.PI * 2, scale: (sp.scale || 1) * (0.88 + Math.random() * 0.24) } : null;
+        }
         if (ref.startsWith('grp:')) {
           const p = S.groups ? S.groups.pick('grp_' + ref.slice(4)) : null;
           return p ? { key: p.key, angle: p.angle, scale: p.scale } : null;
@@ -54,6 +61,34 @@
         const m = propModels[key];
         const r = meta.mode === 'box' ? Math.max(meta.halfW || 0, meta.halfD || 0) : (meta.r || 3);
         return Math.max(r, building && m ? m.w * 0.45 : 0) * scale;
+      }
+
+      // vegetação = espécies da flora, árvores clássicas, folhagem e tudo que a mistura de vegetação pôs
+      function isFoliageProp(p) {
+        return p.mix === 'veg' || p.modelKey.startsWith('flora_') || p.modelKey === 'pine_tree' || p.modelKey === 'sakura_oak' ||
+          (typeof FOLIAGE_META !== 'undefined' && !!FOLIAGE_META[p.modelKey]);
+      }
+
+      // ---------- pincel de vegetação: mistura própria (id 'veg') ----------
+      let veg = null;
+      function vegDefault() {
+        const m = newMix('Vegetação');
+        m.id = 'veg'; m.density = 1.2; m.spacing = 4; m.clump = 0.4; m.eraseAnyFoliage = true; m.flatten = false;
+        if (S.flora) {
+          for (const sp of S.flora.species) {
+            if (sp.kind === 'bush') m.entries.push({ ref: 'flora:' + sp.id, weight: 1 });
+            else if (sp.weight >= 0.3) m.entries.push({ ref: 'flora:' + sp.id, weight: 0.6 });
+          }
+        }
+        return m;
+      }
+      function vegCatalog() {
+        const out = [];
+        if (S.flora) for (const sp of S.flora.species) out.push({ ref: 'flora:' + sp.id, name: sp.kind === 'bush' ? `${sp.name} (arbusto)` : sp.name });
+        if (S.groups) for (const g of S.groups.list) if (g.type === 'tree') out.push({ ref: 'grp:' + g.id, name: `${g.name} (grupo)` });
+        const M = window.StudioModeler;
+        if (M && S.acervo) for (const a of M.exportAssets()) if (S.acervo.categoryOf(a) === 'trees') out.push({ ref: 'asset:' + a.key, name: a.name });
+        return out;
       }
 
       // ---------- filtros de terreno ----------
@@ -111,8 +146,8 @@
       }
 
       // ---------- pincel ----------
-      function apply(wx, wy, isInitial, erase) {
-        const mix = current;
+      function apply(wx, wy, isInitial, erase, mixOverride) {
+        const mix = mixOverride || current;
         if (!mix) return;
         const R = S.brushRadius || 16;
         if (!isInitial && lastDab && Math.hypot(wx - lastDab[0], wy - lastDab[1]) < Math.max(6, R * 0.5)) return;
@@ -120,7 +155,8 @@
         if (erase) {
           for (let i = props.length - 1; i >= 0; i--) {
             const p = props[i];
-            if (p.mix === mix.id && Math.hypot(p.wx - wx, p.wy - wy) <= R && S.removePropObj) S.removePropObj(p);
+            const hit = mix.eraseAnyFoliage ? isFoliageProp(p) : p.mix === mix.id;
+            if (hit && Math.hypot(p.wx - wx, p.wy - wy) <= R && S.removePropObj) S.removePropObj(p);
           }
           return;
         }
@@ -243,10 +279,49 @@
         box.appendChild(fl);
       }
 
+      function renderVegPanel(box) {
+        if (!veg) veg = vegDefault();
+        box.innerHTML = '';
+        const t = document.createElement('div'); t.className = 'sec-title'; t.textContent = 'Espécies e pesos (0 = desliga)'; box.appendChild(t);
+        const list = document.createElement('div'); list.className = 'sc-items';
+        for (const c of vegCatalog()) {
+          const e = veg.entries.find((x) => x.ref === c.ref);
+          const row = document.createElement('div'); row.className = 'sc-item';
+          const n = document.createElement('span'); n.textContent = c.name; n.title = c.name;
+          const w = document.createElement('input'); w.type = 'number'; w.className = 'seed-input'; w.min = '0'; w.step = '0.5'; w.value = String(e ? e.weight : 0);
+          w.addEventListener('change', () => {
+            const v = Math.max(0, parseFloat(w.value) || 0);
+            const cur = veg.entries.find((x) => x.ref === c.ref);
+            if (cur) cur.weight = v; else if (v > 0) veg.entries.push({ ref: c.ref, weight: v });
+          });
+          row.append(n, w, document.createElement('span'));
+          list.appendChild(row);
+        }
+        box.appendChild(list);
+        const t2 = document.createElement('div'); t2.className = 'sec-title'; t2.textContent = 'Distribuição'; box.appendChild(t2);
+        box.appendChild(slider('Densid.', 0.1, 8, 0.1, veg.density, (v) => v.toFixed(1), (v) => { veg.density = v; }));
+        box.appendChild(slider('Espaço', 0, 40, 1, veg.spacing, (v) => String(v), (v) => { veg.spacing = v; }));
+        box.appendChild(slider('Grupos', 0, 1, 0.05, veg.clump, (v) => v.toFixed(2), (v) => { veg.clump = v; }));
+        box.appendChild(slider('Esc. mín', 0.5, 1.5, 0.05, veg.scaleMin, (v) => v.toFixed(2), (v) => { veg.scaleMin = v; }));
+        box.appendChild(slider('Esc. máx', 0.5, 1.5, 0.05, veg.scaleMax, (v) => v.toFixed(2), (v) => { veg.scaleMax = v; }));
+        const mats = document.createElement('div'); mats.className = 'sc-mats';
+        for (const [k, n] of MATS) {
+          const l = document.createElement('label'); const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!veg.mats[k];
+          c.addEventListener('change', () => { veg.mats[k] = c.checked; });
+          l.append(c, document.createTextNode(n)); mats.appendChild(l);
+        }
+        box.appendChild(mats);
+      }
+
       S.toolPanels = S.toolPanels || {};
       S.toolPanels.scatter = renderPanel;
+      S.toolPanels.veg = renderVegPanel;
       S.scatter = {
         apply, finish,
+        applyVeg: (wx, wy, isInitial, erase) => { if (!veg) veg = vegDefault(); apply(wx, wy, isInitial, erase, veg); },
+        get veg() { return veg; },
+        saveVeg: () => (veg ? JSON.parse(JSON.stringify(veg)) : null),
+        loadVeg(d) { veg = d && Array.isArray(d.entries) ? { ...vegDefault(), ...d, id: 'veg', eraseAnyFoliage: true } : null; },
         get mixes() { return mixes; },
         get current() { return current; },
         select(id) { current = mixes.find((m) => m.id === id) || current; },
