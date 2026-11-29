@@ -137,6 +137,7 @@
         for (const [k, a] of Object.entries(w.arrays)) {
           if (secs[k] && secs[k].length === a.length) secs[k].set(a);
         }
+        if (S.infinite && S.infinite.on) S.infinite.unpackStore(w.arrays.chunkStore || null);
         syncSculptFromHmap();
         if (typeof buildStandableMap === 'function') buildStandableMap();
         if (typeof initFlowStreaks === 'function') initFlowStreaks();
@@ -463,6 +464,7 @@
           vegMix: S.scatter ? S.scatter.saveVeg() : undefined,
           cover: S.cover ? S.cover.save() : undefined,
           void: S.voidTools ? S.voidTools.save() : undefined,
+          infinite: S.infinite ? S.infinite.payload() : undefined,
           customAssets: window.StudioModeler ? window.StudioModeler.exportAssets() : [],
           pinnedCells,
           caveSparse,
@@ -516,6 +518,7 @@
         if (S.voidTools) S.voidTools.loadCfg(data.void);
         if (data.baseKind && baseKindSel) baseKindSel.value = data.baseKind;
         if (data.generationMode && genModeSel) genModeSel.value = data.generationMode;
+        if (S.infinite) S.infinite.prepareLoad(data.infinite || null);
         S.regenWorld(data.seed || DEFAULT_WORLD_SEED, false, data.baseKind || null);
         caveFloor.fill(-32768);
         caveCeil.fill(-32768);
@@ -1120,7 +1123,7 @@ ThreeDish.onKeyDown((code) => {
         const assetsBytes = new TextEncoder().encode(JSON.stringify(payload.customAssets || []));
         delete payload.customAssets;
         if (payload.void) delete payload.void.runs; // o void vai no binário (seção voidMask)
-        const gz = await encodeWorld({ assetsJson: assetsBytes });
+        const gz = await encodeWorld({ assetsJson: assetsBytes, ...(S.infinite && S.infinite.on ? { chunkStore: S.infinite.packStore() } : {}) });
         const chunks = Math.ceil(gz.length / CHUNK_BYTES);
         if (chunks > MAX_CHUNKS) throw new Error(`Mundo grande demais para a nuvem (${Math.round(gz.length / 1048576)} MB).`);
         const record = {

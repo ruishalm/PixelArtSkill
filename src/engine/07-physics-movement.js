@@ -379,6 +379,7 @@
     let LOW_H = 300;
     let pixelScale = 3;
     let camZoom = 1.0;
+    let CAM_ZOOM_MIN = 0.35; // mundo infinito sobe isto: afastado demais, a beirada da janela de chunks apareceria
     let viewW = window.innerWidth;
     let viewH = window.innerHeight;
     let dpr = 1;
@@ -390,7 +391,7 @@
 
     function setCamZoom(newZoom) {
       const v = Number.isFinite(newZoom) ? newZoom : 1.0;
-      camZoom = Math.max(0.35, Math.min(3.0, +v.toFixed(4)));
+      camZoom = Math.max(CAM_ZOOM_MIN, Math.min(3.0, +v.toFixed(4)));
       handleResize();
       syncZoomUi();
       return camZoom;

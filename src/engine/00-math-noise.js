@@ -20,6 +20,11 @@
     }
     let worldRand = mulberry32(WORLD_SEED);
 
+    // Origem da janela do mundo infinito, em células: coordenada absoluta = local + origem (mapa fechado: 0, 0).
+    // Texturas, ruídos e o gerador usam a absoluta, então nada muda de cara quando a janela desliza.
+    let WORLD_OX = 0, WORLD_OY = 0;
+    function setWorldOrigin(ox, oy) { WORLD_OX = ox | 0; WORLD_OY = oy | 0; }
+
     function setWorldSeed(seed) {
       WORLD_SEED = Number.isFinite(seed) ? (seed >>> 0) : DEFAULT_WORLD_SEED;
       SEED_HASH_MIX = WORLD_SEED === DEFAULT_WORLD_SEED

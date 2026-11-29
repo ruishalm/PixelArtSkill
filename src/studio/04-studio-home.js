@@ -99,6 +99,7 @@
       }
 
       async function createProject({ name, size, base, seed, slot }) {
+        if (base === 'infinite') size = 64 * 9; // janela de 9×9 chunks em volta do foco
         if (size !== mw) { reloadWith(size, { new: 1, base, seed, name, slot }); return; }
         busy = 'Criando projeto…'; render();
         await new Promise(r => setTimeout(r, 30)); // deixa a UI pintar antes do trabalho pesado
@@ -263,10 +264,14 @@
             <label class="home-field"><span>Nome do projeto</span><input id="hnName" maxlength="80" placeholder="Meu projeto" value="Projeto ${new Date().toLocaleDateString()}"></label>
             <label class="home-field"><span>Salvar em</span><select id="hnSlot" ${online() ? '' : 'disabled'}>${slotOpts}</select></label>
           </div>
+          <div class="home-kind" role="radiogroup" aria-label="Tipo de mundo">
+            <label class="home-kind-opt"><input type="radio" name="hnKind" value="map" checked><b>Mapa</b><small>Tamanho fixo (128 a 2048), bordas e ilha. Bom para cenas e fases.</small></label>
+            <label class="home-kind-opt"><input type="radio" name="hnKind" value="infinite"><b>Mundo infinito</b><small>Sem borda: continentes e oceanos gerados conforme você anda. Só o que você editar é salvo.</small></label>
+          </div>
           <button class="home-primary" data-act="create">Criar projeto</button>
           <div class="home-or"><span>ou</span></div>
           <button class="home-secondary" data-act="import">📂 Criar a partir de um .json exportado</button>
-          <small class="home-fine">O projeto começa com uma ilha 256×256 — tamanho, base e seed você ajusta dentro do editor, em 🌱 Gerar.</small>
+          <small class="home-fine">O Mapa começa com uma ilha 256×256 — tamanho, base e seed você ajusta dentro do editor, em Gerar.</small>
           <input id="hnFile" type="file" accept=".json" hidden>
         </section>`;
       }
@@ -329,10 +334,11 @@
         } else if (act === 'create') {
           const chosen = formSlot();
           if (chosen === null) return;
+          const kind = root.querySelector('input[name="hnKind"]:checked');
           createProject({
             name: root.querySelector('#hnName').value.trim(),
             size: 256,
-            base: 'island',
+            base: kind && kind.value === 'infinite' ? 'infinite' : 'island',
             seed: 1000 + Math.floor(Math.random() * 90000),
             slot: chosen
           });

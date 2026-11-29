@@ -32,18 +32,20 @@
     const PAL_COBBLE = [[156, 152, 146], [134, 130, 124], [170, 164, 152]];
     const PAL_MORTAR = [98, 92, 86];
     const PAL_PLANK = [[158, 106, 64], [142, 94, 56], [170, 116, 70]];
+    const _pmod = (a, n) => ((a % n) + n) % n;
     function pathRGB(mx, my, idx, nHash) {
       const style = typeof coverMap !== 'undefined' ? (coverMap[idx] & 15) : 0;
+      mx += WORLD_OX; my += WORLD_OY;
       if (style === 8) return PAL_GRAVEL[nHash % 3];
       if (style === 9) {
         const row = Math.floor(my / 3), off = (row & 1) * 2;
-        if (my % 3 === 0 || (mx + off) % 4 === 0) return PAL_MORTAR;
+        if (_pmod(my, 3) === 0 || _pmod(mx + off, 4) === 0) return PAL_MORTAR;
         const stone = ((Math.floor((mx + off) / 4) * 7349) ^ (row * 1931)) >>> 0;
         return PAL_COBBLE[stone % 3];
       }
       if (style === 10) {
-        if (my % 3 === 0) return PAL_MORTAR;
-        return PAL_PLANK[(Math.floor(my / 3) * 5 + ((nHash >>> 5) & 1)) % 3];
+        if (_pmod(my, 3) === 0) return PAL_MORTAR;
+        return PAL_PLANK[_pmod(Math.floor(my / 3) * 5 + ((nHash >>> 5) & 1), 3)];
       }
       return PAL_PATH[nHash & 1];
     }
@@ -252,6 +254,7 @@
     function coverTips(mx, my, cov) {
       const type = cov & 15;
       if (type <= 1) return null;
+      mx += WORLD_OX; my += WORLD_OY;
       let nh = ((mx * 73856093) ^ (my * 19349663)) >>> 0;
       nh ^= nh >>> 13;
       nh = Math.imul(nh, 1274126177) >>> 0;
@@ -465,12 +468,12 @@
           } else
           // Grama orgânica em moitas usando fbm2dFast(mx*0.14, my*0.14) + hash XOR sem listras
           if ((mat === MAT_GRASS || mat === MAT_PEAK) && !noGrassMask[idx] && max4 <= h) {
-            let nh = ((mx * 73856093) ^ (my * 19349663)) >>> 0;
+            let nh = (((mx + WORLD_OX) * 73856093) ^ ((my + WORLD_OY) * 19349663)) >>> 0;
             nh ^= nh >>> 13;
             nh = Math.imul(nh, 1274126177) >>> 0;
             const fine01 = nh / 4294967295;
             if (fine01 > 0.18) {
-              const clumpVal = valueNoise2d(mx * 0.14, my * 0.14) * 0.9 + fine01 * 0.42;
+              const clumpVal = valueNoise2d((mx + WORLD_OX) * 0.14, (my + WORLD_OY) * 0.14) * 0.9 + fine01 * 0.42;
               if (clumpVal > 0.43) {
                 let gt = (clumpVal > 0.50 || (nh & 3) !== 0) ? 2 : 1;
                 if (gt === 2 && (nh % 29 === 0)) {
@@ -558,7 +561,7 @@
           const mat = matMap[idx];
           const sh = shadowMask[idx];
           const min8 = min8Cache[idx];
-          const nHash = ((Math.imul(mx, 73856093)) ^ (Math.imul(my, 19349663))) >>> 0;
+          const nHash = ((Math.imul(mx + WORLD_OX, 73856093)) ^ (Math.imul(my + WORLD_OY, 19349663))) >>> 0;
           const microTex = ((nHash & 7) - 3) * 2;
           const hasCave = hasCavesSystem && _hasActiveCaveAt(idx, h, mat, waterDepth[idx]);
           const cf = hasCave ? Math.max(Z_MIN, caveFloor[idx]) : -32768;
@@ -621,7 +624,7 @@
                 const zDropBot = Math.max(Z_MIN, minWet - 1);
                 let zStart = Math.max(Z_MIN, Math.min(min8 - 2, zDropBot));
                 if (wallMax >= wallMin) zStart = Math.min(zStart, Math.max(Z_MIN, wallMin));
-                const streakHash = ((mx * 17) ^ (my * 31)) & 7;
+                const streakHash = (((mx + WORLD_OX) * 17) ^ ((my + WORLD_OY) * 31)) & 7;
                 for (let z = zStart; z <= surfZ; z++) {
                   const si = z - Z_MIN;
                   let col;
@@ -631,7 +634,7 @@
                   } else {
                     const isTop = (z === surfZ);
                     const isFoam = isTop
-                      ? ((mx + my) % 3 === 0)
+                      ? (_pmod(mx + my + WORLD_OX + WORLD_OY, 3) === 0)
                       : ((streakHash < 3 && ((z + (mx & 1)) % 3 !== 0)) || (z <= zDropBot + 1));
                     col = isFoam ? COL_DROP_FOAM : (isTop ? COL_DROP_TOP : COL_DROP_BODY);
                   }
@@ -864,6 +867,7 @@
     const tileKey = (tx, ty) => tx * 65536 + ty;
     // espaço reservado no atlas além dos níveis com conteúdo: o pincel sobe/desce sem refazer o bloco
     const TILE_HEAD_UP = 16, TILE_HEAD_DOWN = 4;
+    let TILE_OVERLAP = 0.5; // em células (o atlas guarda 1 célula a mais à direita/abaixo)
     const TS = TILE + 1; // espaço de cada nível no atlas (bloco + 1 célula de sobreposição)
     // Monta o atlas de um bloco (puro, sem DOM: roda na página ou no Worker de blocos).
     // meta: t/g = [z, sx, sy] (posição do nível no atlas), tb/gb = [z, x0, y0, x1, y1] (retângulo com conteúdo)
@@ -1003,8 +1007,9 @@
         if (!(kind === 't' ? tile.tb : tile.gb).has(z)) continue;
         const slot = tile[kind].get(z);
         if (!slot) continue;
-        const ix0 = Math.max(vx0, tile.x0), ix1 = Math.min(vx1, tile.x0 + TILE + 1, mw);
-        const iy0 = Math.max(vy0, tile.y0), iy1 = Math.min(vy1, tile.y0 + TILE, mh);
+        // sobreposição fracionária nos dois eixos: cobre a borda suavizada do quad girado sem misturar 2× a água translúcida
+        const ix0 = Math.max(vx0, tile.x0), ix1 = Math.min(vx1, tile.x0 + TILE + TILE_OVERLAP, mw);
+        const iy0 = Math.max(vy0, tile.y0), iy1 = Math.min(vy1, tile.y0 + TILE + TILE_OVERLAP, mh);
         if (ix1 <= ix0 || iy1 <= iy0) continue;
         if (!started) {
           started = true;
@@ -1028,6 +1033,25 @@
         const k = tileKey(tx, ty), t = tileCache.get(k);
         if (t) { tileCache.delete(k); tileBytes -= t.bytes; if (t.canvas && t.canvas.close) t.canvas.close(); }
       }
+    }
+    // Mundo infinito: a janela andou (dcx, dcy) blocos. Os atlas continuam válidos (texturas usam coordenada
+    // absoluta), só trocam de índice; saem os que ficaram fora e os encostados na faixa nova (leem células dela
+    // e têm a parede da beirada antiga).
+    function shiftTileCache(dcx, dcy) {
+      const nTx = Math.ceil(mw / TILE), nTy = Math.ceil(mh / TILE);
+      const old = [...tileCache.values()];
+      tileCache.clear();
+      tileBytes = 0;
+      for (const t of old) {
+        const nx = t.tx - dcx, ny = t.ty - dcy;
+        const nearNew = (dcx > 0 && nx >= nTx - dcx - 1) || (dcx < 0 && nx <= -dcx) || (dcy > 0 && ny >= nTy - dcy - 1) || (dcy < 0 && ny <= -dcy);
+        if (nx < 0 || ny < 0 || nx >= nTx || ny >= nTy || nearNew) { if (t.canvas && t.canvas.close) t.canvas.close(); continue; }
+        t.tx = nx; t.ty = ny; t.x0 = nx * TILE; t.y0 = ny * TILE;
+        tileCache.set(tileKey(nx, ny), t);
+        tileBytes += t.bytes;
+      }
+      _visTiles = [];
+      if (typeof tileWorkerSync === 'function') tileWorkerSync();
     }
     // faixa de alturas com terreno (renderer e picker usam isto, não o limite teórico)
     function recomputeTerrainRange(mx0 = 0, my0 = 0, mx1 = mw - 1, my1 = mh - 1, expand = false) {

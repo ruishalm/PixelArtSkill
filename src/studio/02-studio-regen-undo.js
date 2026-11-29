@@ -116,39 +116,81 @@
         caveCeil.fill(-32768);
         waterDepth.fill(0);
 
+        genTerrainRegion(baseKind, 0, 0, mw - 1, mh - 1);
+      }
+
+      // Altura procedural de um ponto do mundo (coordenada ABSOLUTA em unidades de mundo).
+      // 'infinite': continentes e oceanos sem borda — um ruído de baixa frequência decide terra × mar.
+      function genHeight(baseKind, wx, wy) {
         const fs = 1; // escala fixa em unidades de mundo: o tamanho do mapa muda a quantidade de relevo, não o tamanho das formas
-        for (let my = 0; my < mh; my++) {
-          const wy = (my - HALF_GRID) * VOX;
-          for (let mx = 0; mx < mw; mx++) {
-            const wx = (mx - HALF_GRID) * VOX;
+        const nBase = fbm2d(wx * 0.0022 * fs, wy * 0.0022 * fs);
+        const nRidge = ridgedFbm(wx * 0.0018 * fs + 19.3, wy * 0.0018 * fs - 7.1, 3);
+        let h;
+        if (baseKind === 'continental') {
+          const nVal = fbm2d(wx * 0.0014 * fs - 11.7, wy * 0.0014 * fs + 5.3);
+          h = nBase * 20 + nRidge * 28 + nVal * 12 - 2;
+        } else if (baseKind === 'infinite') {
+          const cont = fbm2d(wx * 0.00045 + 41.3, wy * 0.00045 - 17.9);
+          const t = Math.max(0, Math.min(1, (cont + 0.1) / 0.26));
+          const land = t * t * (3 - 2 * t);
+          const nVal = fbm2d(wx * 0.0014 * fs - 11.7, wy * 0.0014 * fs + 5.3);
+          const hl = nBase * 20 + nRidge * 28 * (0.5 + 0.5 * land) + nVal * 12 + 3;
+          const hs = -9 + nBase * 6 + cont * 8;
+          h = hs + (hl - hs) * land;
+        } else {
+          const distEdge = Math.max(Math.abs(wx), Math.abs(wy)) / HALF_WORLD;
+          const islandMask = Math.max(0, 1 - Math.pow(distEdge, 3.2));
+          h = (nBase * 24 + nRidge * 28 - 4) * islandMask - (1 - islandMask) * 6;
+        }
+        // relevo (positivo) e fundo do mar (negativo) escalados pelos controles do Gerar
+        h = h > 0 ? h * GEN.relief : h * (GEN.sea / 6);
+        return Math.max(Z_MIN, Math.min(TERRAIN_Z_MAX, h));
+      }
+      // Gera altura + material de um retângulo de células (inclusivo); coordenada absoluta = local + origem da janela
+      function genMat(h, sandMax, peakMin) {
+        if (h <= -3.5) return MAT_WATER;
+        if (h <= -0.8) return MAT_SHALLOW;
+        if (h <= sandMax) return MAT_SAND;
+        if (h >= peakMin) return MAT_PEAK;
+        return MAT_GRASS;
+      }
+      function genTerrainRegion(baseKind, x0, y0, x1, y1) {
+        const sandMax = baseKind === 'continental' ? 0.6 : 2.2;
+        const peakMin = 42 * Math.max(1, GEN.relief * 0.9);
+        for (let my = y0; my <= y1; my++) {
+          const wy = (my - HALF_GRID + WORLD_OY) * VOX;
+          for (let mx = x0; mx <= x1; mx++) {
+            const wx = (mx - HALF_GRID + WORLD_OX) * VOX;
             const idx = my * mw + mx;
-            const nBase = fbm2d(wx * 0.0022 * fs, wy * 0.0022 * fs);
-            const nRidge = ridgedFbm(wx * 0.0018 * fs + 19.3, wy * 0.0018 * fs - 7.1, 3);
-            let h;
-            if (baseKind === 'continental') {
-              const nVal = fbm2d(wx * 0.0014 * fs - 11.7, wy * 0.0014 * fs + 5.3);
-              h = nBase * 20 + nRidge * 28 + nVal * 12 - 2;
-            } else {
-              const distEdge = Math.max(Math.abs(wx), Math.abs(wy)) / HALF_WORLD;
-              const islandMask = Math.max(0, 1 - Math.pow(distEdge, 3.2));
-              h = (nBase * 24 + nRidge * 28 - 4) * islandMask - (1 - islandMask) * 6;
-            }
-            // relevo (positivo) e fundo do mar (negativo) escalados pelos controles do Gerar
-            h = h > 0 ? h * GEN.relief : h * (GEN.sea / 6);
-            h = Math.max(Z_MIN, Math.min(TERRAIN_Z_MAX, h));
+            const h = genHeight(baseKind, wx, wy);
             hmap[idx] = h;
-            if (h <= -3.5) matMap[idx] = MAT_WATER;
-            else if (h <= -0.8) matMap[idx] = MAT_SHALLOW;
-            else if (h <= (baseKind === 'continental' ? 0.6 : 2.2)) matMap[idx] = MAT_SAND;
-            else if (h >= 42 * Math.max(1, GEN.relief * 0.9)) matMap[idx] = MAT_PEAK;
-            else matMap[idx] = MAT_GRASS;
+            matMap[idx] = genMat(h, sandMax, peakMin);
           }
         }
+      }
+      // terreno de um chunk pela coordenada absoluta do chunk (fora da janela: pré-geração em tempo ocioso)
+      function genTerrainChunk(baseKind, ax, ay, CH) {
+        const sandMax = baseKind === 'continental' ? 0.6 : 2.2;
+        const peakMin = 42 * Math.max(1, GEN.relief * 0.9);
+        const h = new Int16Array(CH * CH), m = new Uint8Array(CH * CH);
+        for (let y = 0; y < CH; y++) {
+          const wy = (ay * CH + y - HALF_GRID) * VOX;
+          for (let x = 0; x < CH; x++) {
+            const v = genHeight(baseKind, (ax * CH + x - HALF_GRID) * VOX, wy);
+            h[y * CH + x] = v;
+            m[y * CH + x] = genMat(v, sandMax, peakMin);
+          }
+        }
+        return { h, m };
       }
 
       // 6. Regeneração Total vs Híbrida (preserva áreas e props fixos)
       function regenWorld(newSeed, preservePinned, baseKindOverride = null) {
         const baseKind = baseKindOverride || (baseKindSel ? baseKindSel.value : 'island');
+        if (S.infinite) {
+          if (baseKind === 'infinite') { S.infinite.generate(newSeed); return; }
+          S.infinite.disable();
+        }
         const genMode = genModeSel ? genModeSel.value : 'hybrid';
         let savedH = null, savedCf = null, savedCc = null, savedM = null, savedWd = null, savedProps = null, savedSprings = null;
         if (preservePinned) {
@@ -298,6 +340,9 @@
       S.popUndoSnapshot = popUndoSnapshot;
       S.popRedoSnapshot = popRedoSnapshot;
       S.generateProceduralStudioTerrain = generateProceduralStudioTerrain;
+      S.genHeight = genHeight;
+      S.genTerrainRegion = genTerrainRegion;
+      S.genTerrainChunk = genTerrainChunk;
       S.regenWorld = regenWorld;
       S.findSafeSpawnNear = findSafeSpawnNear;
 

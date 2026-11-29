@@ -569,11 +569,13 @@
       }
     }
 
-    function buildStandableMap() {
-      for (let my = 0; my < mh; my++) {
+    // região opcional (mundo infinito: só a faixa nova + margem); sem argumentos = mapa inteiro
+    function buildStandableMap(rx0 = 0, ry0 = 0, rx1 = mw - 1, ry1 = mh - 1) {
+      rx0 = Math.max(0, rx0); ry0 = Math.max(0, ry0); rx1 = Math.min(mw - 1, rx1); ry1 = Math.min(mh - 1, ry1);
+      for (let my = ry0; my <= ry1; my++) {
         const row = my * mw;
         const edgeY = my < 2 || my >= mh - 2;
-        for (let mx = 0; mx < mw; mx++) {
+        for (let mx = rx0; mx <= rx1; mx++) {
           const idx = row + mx;
           const h0 = hmap[idx];
           const mat = matMap[idx];
@@ -635,11 +637,11 @@
       }
 
       // Segundo passo: para células não-pisáveis em falésias secas, guarda altura máxima local (r=5)
-      for (let my = 0; my < mh; my++) {
+      for (let my = ry0; my <= ry1; my++) {
         const row = my * mw;
         const y0 = Math.max(0, my - 5);
         const y1 = Math.min(mh - 1, my + 5);
-        for (let mx = 0; mx < mw; mx++) {
+        for (let mx = rx0; mx <= rx1; mx++) {
           const idx = row + mx;
           if (standableMap[idx] !== 0 || isWetMat(matMap[idx])) continue;
           const x0 = Math.max(0, mx - 5);
