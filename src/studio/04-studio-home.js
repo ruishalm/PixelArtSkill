@@ -17,11 +17,6 @@
         { v: 512, t: 'Médio', d: 'Ilha ou fase' },
         { v: 1080, t: 'Grande', d: 'Mundo aberto' }
       ];
-      const BASES = [
-        { v: 'island', t: '🏝️ Ilha', d: 'Ilha procedural' },
-        { v: 'continental', t: '🏔️ Continental', d: 'Montanhas e vales' },
-        { v: 'flat', t: '🟩 Plano', d: 'Terreno vazio' }
-      ];
       const GOOGLE_G = '<svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
       const IMPORT_KEY = '3dish_import_pending';
 
@@ -40,7 +35,8 @@
       } else if (params.get('import')) {
         pending = { kind: 'import', slot: params.get('slot') || '', name: params.get('name') || '' };
       }
-      if (pending) busy = pending.kind === 'open' ? 'Abrindo projeto…' : 'Criando projeto…';
+      if (!pending && S.isResizeBoot) pending = { kind: 'resize' };
+      if (pending) busy = pending.kind === 'open' ? 'Abrindo projeto…' : pending.kind === 'resize' ? 'Redimensionando mundo…' : 'Criando projeto…';
 
       const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       function ago(ts) {
@@ -62,7 +58,7 @@
       }
       function cleanUrl() {
         const url = new URL(window.location.href);
-        ['open', 'new', 'base', 'seed', 'name', 'slot', 'import'].forEach(k => url.searchParams.delete(k));
+        ['open', 'new', 'base', 'seed', 'name', 'slot', 'import', 'resize'].forEach(k => url.searchParams.delete(k));
         history.replaceState(null, '', url.toString());
       }
       function reloadWith(grid, extra) {
@@ -110,6 +106,10 @@
         await saveNewProject(name, slot);
         busy = ''; view = 'projects';
         hide();
+        // tamanho, base e seed se ajustam dentro do editor (🌱 Gerar)
+        setTimeout(() => {
+          if (!document.body.classList.contains('in-modeler')) document.querySelector('[data-menu="genMenu"]')?.click();
+        }, 200);
       }
 
       async function importProject(text, name, slot) {
@@ -157,7 +157,14 @@
         const p = pending; pending = null;
         cleanUrl();
         const slot = cloud.SLOT_IDS.includes(p.slot) ? p.slot : '';
-        if (p.kind === 'open') openSlot(p.slot);
+        if (p.kind === 'resize') {
+          S.finishResize().then((res) => {
+            busy = '';
+            if (!res) { render(); return; } // nada a transferir (ex.: F5): fica na Home
+            setProject(res.project ? res.project.name : 'Sem título', res.project ? res.project.slot : null);
+            hide();
+          }).catch((err) => { busy = ''; render(); alert('Erro ao redimensionar: ' + err.message); });
+        } else if (p.kind === 'open') openSlot(p.slot);
         else if (p.kind === 'new') createProject({ name: p.name, size: mw, base: p.base, seed: p.seed, slot });
         else if (p.kind === 'import') {
           const text = sessionStorage.getItem(IMPORT_KEY);
@@ -243,7 +250,6 @@
             return `<option value="${s}" ${s === slot ? 'selected' : ''}>Slot ${i + 1} — ${d ? 'substituir "' + esc(d.name) + '"' : 'livre'}</option>`;
           }).join('')
           : '<option value="">Local (offline)</option>';
-        const seed = 1000 + Math.floor(Math.random() * 90000);
         return `<section class="home-new">
           <button class="home-link" data-act="back">← Voltar</button>
           <h2>Novo projeto</h2>
@@ -251,17 +257,10 @@
             <label class="home-field"><span>Nome do projeto</span><input id="hnName" maxlength="80" placeholder="Meu projeto" value="Projeto ${new Date().toLocaleDateString()}"></label>
             <label class="home-field"><span>Salvar em</span><select id="hnSlot" ${online() ? '' : 'disabled'}>${slotOpts}</select></label>
           </div>
-          <div class="home-field"><span>Tamanho do mundo</span><div class="home-seg" data-group="size">
-            ${SIZES.map(s => `<button data-v="${s.v}" class="${s.v === 256 ? 'on' : ''}"><b>${s.v}</b>${s.t}<small>${s.d}</small></button>`).join('')}
-          </div></div>
-          <div class="home-field"><span>Base do terreno</span><div class="home-seg" data-group="base">
-            ${BASES.map((b, i) => `<button data-v="${b.v}" class="${i === 0 ? 'on' : ''}"><b>${b.t}</b><small>${b.d}</small></button>`).join('')}
-          </div></div>
-          <label class="home-field home-seed"><span>Seed</span><div class="home-row"><input id="hnSeed" type="number" value="${seed}"><button class="btn" data-act="dice" title="Seed aleatória">🎲</button></div></label>
           <button class="home-primary" data-act="create">Criar projeto</button>
           <div class="home-or"><span>ou</span></div>
           <button class="home-secondary" data-act="import">📂 Criar a partir de um .json exportado</button>
-          <small class="home-fine">Mudar o tamanho recarrega o Studio. O projeto guarda o mundo e a biblioteca de assets.</small>
+          <small class="home-fine">O projeto começa com uma ilha 256×256 — tamanho, base e seed você ajusta dentro do editor, em 🌱 Gerar.</small>
           <input id="hnFile" type="file" accept=".json" hidden>
         </section>`;
       }
@@ -321,18 +320,14 @@
           root.querySelector('#hnName')?.select();
         } else if (act === 'back') {
           view = 'projects'; render();
-        } else if (act === 'dice') {
-          e.preventDefault();
-          root.querySelector('#hnSeed').value = 1000 + Math.floor(Math.random() * 90000);
         } else if (act === 'create') {
           const chosen = formSlot();
           if (chosen === null) return;
-          const pick = (g) => root.querySelector(`.home-seg[data-group="${g}"] .on`).dataset.v;
           createProject({
             name: root.querySelector('#hnName').value.trim(),
-            size: parseInt(pick('size'), 10),
-            base: pick('base'),
-            seed: parseInt(root.querySelector('#hnSeed').value, 10) || 1337,
+            size: 256,
+            base: 'island',
+            seed: 1000 + Math.floor(Math.random() * 90000),
             slot: chosen
           });
         } else if (act === 'import') {
