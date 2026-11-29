@@ -135,8 +135,6 @@
       packRGBA(249, 168, 212, 255)  // Rosa
     ];
 
-    const terrainSlices = {};
-    const grassTipSlices = {};
     const waterfallDrops = [];
 
     const COL_BED = packRGBA(28, 66, 108, 255);
@@ -296,8 +294,9 @@
       return null;
     }
 
-    function bakeTerrainSlices() {
-      computeWaterfallDrops();
+    // Calcula as camadas de uma REGIÃO do mapa (retângulo de células inclusivo) em buffers recortados.
+    // Mesma lógica de cores de sempre; só os laços ficam limitados à região (chunks de desenho).
+    function bakeRegion(rx0, ry0, rx1, ry1) {
       const nTerrain = TERRAIN_Z_MAX - Z_MIN + 1;
       const tMinX = new Int16Array(nTerrain).fill(mw);
       const tMaxX = new Int16Array(nTerrain).fill(-1);
@@ -310,11 +309,12 @@
       const gMinY = new Int16Array(nGrass).fill(mh);
       const gMaxY = new Int16Array(nGrass).fill(-1);
 
-      const min8Cache = new Int16Array(mw * mh);
-      const grassType = new Uint8Array(mw * mh); // 0=none, 1=2px, 2=3px verde, 3..5=3px flor
+      const scr = bakeScratch();
+      const min8Cache = scr.min8;
+      const grassType = scr.grass; // 0=none, 1=2px, 2=3px verde, 3..5=3px flor, 255=cobertura pintada
       const hasCavesSystem = typeof caveFloor !== 'undefined' && typeof caveCeil !== 'undefined';
-      const caveWallMaxArr = hasCavesSystem ? new Int16Array(mw * mh).fill(-32768) : null;
-      const caveWallMinArr = hasCavesSystem ? new Int16Array(mw * mh).fill(32767) : null;
+      const caveWallMaxArr = hasCavesSystem ? scr.cwMax : null;
+      const caveWallMinArr = hasCavesSystem ? scr.cwMin : null;
 
       const markT = (z, mx, my) => {
         const si = z - Z_MIN;
@@ -332,11 +332,13 @@
       };
 
       // Passo 1: Descobrir bounding boxes exatos + distribuir moitas orgânicas de grama
-      for (let my = 0; my < mh; my++) {
+      for (let my = ry0; my <= ry1; my++) {
         const row = my * mw;
         const onBorderY = (my === 0 || my === mh - 1);
-        for (let mx = 0; mx < mw; mx++) {
+        for (let mx = rx0; mx <= rx1; mx++) {
           const idx = row + mx;
+          grassType[idx] = 0;
+          if (hasCavesSystem) { caveWallMaxArr[idx] = -32768; caveWallMinArr[idx] = 32767; }
           let h = hmap[idx];
           if (h < Z_MIN) h = Z_MIN;
           else if (h >= TERRAIN_Z_MAX) h = TERRAIN_Z_MAX - 1;
@@ -490,9 +492,9 @@
         const gx1 = Math.min(mw - 1, Math.floor(br.xMax / VOX + HALF_GRID));
         const gy0 = Math.max(0, Math.floor(br.yMin / VOX + HALF_GRID));
         const gy1 = Math.min(mh - 1, Math.floor(br.yMax / VOX + HALF_GRID));
-        for (let my = gy0; my <= gy1; my++) {
+        for (let my = Math.max(gy0, ry0); my <= Math.min(gy1, ry1); my++) {
           const wy = (my - HALF_GRID + 0.5) * VOX;
-          for (let mx = gx0; mx <= gx1; mx++) {
+          for (let mx = Math.max(gx0, rx0); mx <= Math.min(gx1, rx1); mx++) {
             const wx = (mx - HALF_GRID + 0.5) * VOX;
             const u = br.axis === 'x'
               ? Math.max(0, Math.min(1, (wx - br.xMin) / (br.xMax - br.xMin)))
@@ -547,10 +549,10 @@
       }
 
       // Passo 2: Preenche diretamente os buffers recortados (Tight-Crop)
-      for (let my = 0; my < mh; my++) {
+      for (let my = ry0; my <= ry1; my++) {
         const row = my * mw;
         const wySurf = (my - HALF_GRID + 0.5) * VOX;
-        for (let mx = 0; mx < mw; mx++) {
+        for (let mx = rx0; mx <= rx1; mx++) {
           const idx = row + mx;
           const h = Math.max(Z_MIN, Math.min(TERRAIN_Z_MAX - 1, hmap[idx]));
           const mat = matMap[idx];
@@ -788,9 +790,9 @@
         const gx1 = Math.min(mw - 1, Math.floor(br.xMax / VOX + HALF_GRID));
         const gy0 = Math.max(0, Math.floor(br.yMin / VOX + HALF_GRID));
         const gy1 = Math.min(mh - 1, Math.floor(br.yMax / VOX + HALF_GRID));
-        for (let my = gy0; my <= gy1; my++) {
+        for (let my = Math.max(gy0, ry0); my <= Math.min(gy1, ry1); my++) {
           const wy = (my - HALF_GRID + 0.5) * VOX;
-          for (let mx = gx0; mx <= gx1; mx++) {
+          for (let mx = Math.max(gx0, rx0); mx <= Math.min(gx1, rx1); mx++) {
             const wx = (mx - HALF_GRID + 0.5) * VOX;
             const u = br.axis === 'x'
               ? Math.max(0, Math.min(1, (wx - br.xMin) / (br.xMax - br.xMin)))
@@ -835,227 +837,269 @@
         }
       }
 
-      const uploadTightSlices = (bufs, minXArr, minYArr, wArr, hArr, targetMap, zMax) => {
-        for (let z = Z_MIN; z <= zMax; z++) {
-          const i = z - Z_MIN;
-          const buf = bufs[i];
-          if (!buf) {
-            targetMap[z] = null;
-            continue;
-          }
-          const bw = wArr[i];
-          const bh = hArr[i];
-          const cv = document.createElement('canvas');
-          cv.width = bw;
-          cv.height = bh;
-          const cx = cv.getContext('2d');
-          const img = cx.createImageData(bw, bh);
-          new Uint32Array(img.data.buffer).set(buf);
-          cx.putImageData(img, 0, 0);
-          targetMap[z] = { canvas: cv, offX: minXArr[i], offY: minYArr[i], w: bw, h: bh };
-        }
-      };
-
       if (typeof clearVoidInTightBufs === 'function') {
         clearVoidInTightBufs(terrainBufs, tMinX, tMinY, tW, tH);
         clearVoidInTightBufs(grassBufs, gMinX, gMinY, gW, gH);
       }
-      uploadTightSlices(terrainBufs, tMinX, tMinY, tW, tH, terrainSlices, TERRAIN_Z_MAX);
-      uploadTightSlices(grassBufs, gMinX, gMinY, gW, gH, grassTipSlices, Z_GRASS_MAX);
-      terrainZBottom = 0; terrainZTop = 0;
-      for (let z = Z_MIN; z <= TERRAIN_Z_MAX; z++) if (terrainSlices[z]) { terrainZBottom = z; break; }
-      for (let z = TERRAIN_Z_MAX; z >= Z_MIN; z--) if (terrainSlices[z]) { terrainZTop = z; break; }
-      terrainZTop = Math.min(Z_GRASS_MAX, terrainZTop + 14); // pontas de grama/capim acima do topo
+      return { terrainBufs, tMinX, tMinY, tW, tH, grassBufs, gMinX, gMinY, gW, gH };
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // CHUNKS DE DESENHO: cada bloco de TILE×TILE células vira um atlas (níveis de altura em espaços
+    // TILE×TILE). Só existem os blocos perto da câmera (cache LRU com teto de memória); o renderer gera
+    // os que faltam com orçamento por quadro e o pincel invalida só os blocos tocados.
+    // ---------------------------------------------------------------------------------------------
+    const TILE = 64;
+    const TILE_BUDGET = 128 * 1024 * 1024;
+    const tileCache = new Map();
+    let tileBytes = 0, tileTick = 0;
+    let _bakeScratch = null;
+    function bakeScratch() {
+      const n = mw * mh;
+      if (!_bakeScratch || _bakeScratch.n !== n) {
+        _bakeScratch = { n, min8: new Int16Array(n), grass: new Uint8Array(n), cwMax: new Int16Array(n).fill(-32768), cwMin: new Int16Array(n).fill(32767) };
+      }
+      return _bakeScratch;
+    }
+    const tileKey = (tx, ty) => tx * 65536 + ty;
+    // espaço reservado no atlas além dos níveis com conteúdo: o pincel sobe/desce sem refazer o bloco
+    const TILE_HEAD_UP = 16, TILE_HEAD_DOWN = 4;
+    const TS = TILE + 1; // espaço de cada nível no atlas (bloco + 1 célula de sobreposição)
+    function bakeTile(tx, ty) {
+      const x0 = tx * TILE, y0 = ty * TILE;
+      // +1 célula à direita/abaixo: os blocos se sobrepõem 1 célula e a borda suavizada do desenho rotacionado não abre fresta
+      const x1 = Math.min(mw - 1, x0 + TILE), y1 = Math.min(mh - 1, y0 + TILE);
+      const R = bakeRegion(x0, y0, x1, y1);
+      const tile = { tx, ty, x0, y0, t: new Map(), g: new Map(), tb: new Map(), gb: new Map(), canvas: null, bytes: 0, used: ++tileTick };
+      // níveis com conteúdo + folga contígua acima/abaixo
+      const span = (bufs) => { let lo = 1e9, hi = -1e9; bufs.forEach((b, i) => { if (b) { lo = Math.min(lo, i + Z_MIN); hi = Math.max(hi, i + Z_MIN); } }); return lo <= hi ? [lo, hi] : null; };
+      const sT = span(R.terrainBufs), sG = span(R.grassBufs);
+      const slots = [];
+      if (sT) for (let z = Math.max(Z_MIN, sT[0] - TILE_HEAD_DOWN); z <= Math.min(TERRAIN_Z_MAX, sT[1] + TILE_HEAD_UP); z++) slots.push(['t', z]);
+      if (sG) for (let z = Math.max(Z_MIN, sG[0] - TILE_HEAD_DOWN); z <= Math.min(Z_GRASS_MAX, sG[1] + TILE_HEAD_UP); z++) slots.push(['g', z]);
+      if (slots.length) {
+        const cols = 8, W = cols * TS, H = Math.ceil(slots.length / cols) * TS;
+        const atlas = new Uint32Array(W * H);
+        slots.forEach(([kind, z], j) => {
+          const sx = (j % cols) * TS, sy = Math.floor(j / cols) * TS;
+          tile[kind].set(z, [sx, sy]);
+          const i = z - Z_MIN;
+          const isT = kind === 't';
+          const buf = (isT ? R.terrainBufs : R.grassBufs)[i];
+          if (!buf) return;
+          const ox = (isT ? R.tMinX : R.gMinX)[i], oy = (isT ? R.tMinY : R.gMinY)[i], w = (isT ? R.tW : R.gW)[i], h = (isT ? R.tH : R.gH)[i];
+          for (let yy = 0; yy < h; yy++) atlas.set(buf.subarray(yy * w, yy * w + w), (sy + oy - y0 + yy) * W + sx + ox - x0);
+          tile[isT ? 'tb' : 'gb'].set(z, [ox, oy, ox + w - 1, oy + h - 1]);
+        });
+        const cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        const cx = cv.getContext('2d');
+        const img = cx.createImageData(W, H);
+        new Uint32Array(img.data.buffer).set(atlas);
+        cx.putImageData(img, 0, 0);
+        tile.canvas = cv;
+        tile.bytes = W * H * 4;
+      }
+      const k = tileKey(tx, ty);
+      const old = tileCache.get(k);
+      if (old) tileBytes -= old.bytes;
+      tileCache.set(k, tile);
+      tileBytes += tile.bytes;
+      return tile;
+    }
+    // o desenho só precisa dos níveis com conteúdo (os de folga ficam fora até receberem pixels)
+    function tileAt(mx, my) {
+      const t = tileCache.get(tileKey(Math.floor(mx / TILE), Math.floor(my / TILE)));
+      return t || null;
+    }
+    // blocos visíveis: gera os que faltam por ORÇAMENTO DE TEMPO (~4 ms/quadro), do centro da tela para fora;
+    // com folga, pré-carrega um anel de 1 bloco em volta da tela (já prontos quando a câmera chegar).
+    // Primeiro quadro (nenhum visível pronto): gera todos os visíveis de uma vez.
+    let _visTiles = [], _visT = new Set(), _visG = new Set();
+    const TILE_MS_BUDGET = 4;
+    function prepareVisibleTiles(vx0, vy0, vx1, vy1) {
+      const maxTx = Math.floor((mw - 1) / TILE), maxTy = Math.floor((mh - 1) / TILE);
+      const tx0 = Math.max(0, Math.floor((vx0 - 1) / TILE)), ty0 = Math.max(0, Math.floor((vy0 - 1) / TILE));
+      const tx1 = Math.min(maxTx, Math.floor((vx1 + 1) / TILE)), ty1 = Math.min(maxTy, Math.floor((vy1 + 1) / TILE));
+      const ccx = (tx0 + tx1) / 2, ccy = (ty0 + ty1) / 2;
+      const list = [], missing = [];
+      for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+        const t = tileCache.get(tileKey(tx, ty));
+        if (t) { t.used = ++tileTick; list.push(t); } else missing.push([tx, ty, (tx - ccx) ** 2 + (ty - ccy) ** 2]);
+      }
+      const t0 = performance.now();
+      const firstFrame = list.length === 0;
+      missing.sort((p, q) => p[2] - q[2]);
+      for (const [tx, ty] of missing) {
+        if (!firstFrame && list.length && performance.now() - t0 > TILE_MS_BUDGET) break;
+        list.push(bakeTile(tx, ty));
+      }
+      // pré-carrega o anel em volta da tela com o tempo que sobrou
+      if (performance.now() - t0 < TILE_MS_BUDGET) {
+        const ring = [];
+        for (let ty = Math.max(0, ty0 - 1); ty <= Math.min(maxTy, ty1 + 1); ty++) for (let tx = Math.max(0, tx0 - 1); tx <= Math.min(maxTx, tx1 + 1); tx++) {
+          if (tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) continue;
+          if (!tileCache.has(tileKey(tx, ty))) ring.push([tx, ty, (tx - ccx) ** 2 + (ty - ccy) ** 2]);
+        }
+        ring.sort((p, q) => p[2] - q[2]);
+        for (const [tx, ty] of ring) { if (performance.now() - t0 > TILE_MS_BUDGET) break; bakeTile(tx, ty); }
+      }
+      _visTiles = list;
+      _visT = new Set(); _visG = new Set();
+      for (const t of list) { for (const z of t.tb.keys()) _visT.add(z); for (const z of t.gb.keys()) _visG.add(z); }
+      // libera os blocos menos usados fora da tela
+      if (tileBytes > TILE_BUDGET) {
+        const vis = new Set(list);
+        const old = [...tileCache.values()].filter((t) => !vis.has(t)).sort((a, b) => a.used - b.used);
+        for (const t of old) { if (tileBytes <= TILE_BUDGET * 0.8) break; tileCache.delete(tileKey(t.tx, t.ty)); tileBytes -= t.bytes; }
+      }
+      return list;
+    }
+    const levelVisible = (kind, z) => (kind === 't' ? _visT : _visG).has(z);
+    // desenha um nível (t = terreno, g = pontas de grama) de todos os blocos visíveis: 1 transformação, 1 drawImage por bloco
+    // retângulo de células que o nível z realmente cobre na tela (cada nível é deslocado z pixels para cima)
+    function levelViewRect(z, vx0, vy0, vx1, vy1) {
+      if (typeof unprojectToGrid !== 'function') return [vx0, vy0, vx1, vy1];
+      const ca = Math.cos(turn), sa = Math.sin(turn);
+      let a = 1e9, b = 1e9, c = -1e9, d = -1e9;
+      for (const [px, py] of [[0, 0], [LOW_W, 0], [0, LOW_H], [LOW_W, LOW_H]]) {
+        const g = unprojectToGrid(px, py, z, ca, sa);
+        if (g.gx < a) a = g.gx; if (g.gx > c) c = g.gx; if (g.gy < b) b = g.gy; if (g.gy > d) d = g.gy;
+      }
+      return [Math.max(vx0, Math.floor(a) - 2), Math.max(vy0, Math.floor(b) - 2), Math.min(vx1, Math.ceil(c) + 2), Math.min(vy1, Math.ceil(d) + 2)];
+    }
+    function drawTerrainLevel(ctx, kind, z, vx0, vy0, vx1, vy1, windOffX = 0) {
+      [vx0, vy0, vx1, vy1] = levelViewRect(z, vx0, vy0, vx1, vy1);
+      if (vx1 <= vx0 || vy1 <= vy0) return false;
+      let started = false;
+      for (const tile of _visTiles) {
+        if (!(kind === 't' ? tile.tb : tile.gb).has(z)) continue;
+        const slot = tile[kind].get(z);
+        if (!slot) continue;
+        const ix0 = Math.max(vx0, tile.x0), ix1 = Math.min(vx1, tile.x0 + TILE + 1, mw);
+        const iy0 = Math.max(vy0, tile.y0), iy1 = Math.min(vy1, tile.y0 + TILE, mh);
+        if (ix1 <= ix0 || iy1 <= iy0) continue;
+        if (!started) {
+          started = true;
+          ctx.save();
+          ctx.translate(LOW_W / 2 + windOffX, LOW_H / 2 + 16 - (z - camZ));
+          ctx.scale(1, squash);
+          ctx.rotate(turn);
+          ctx.scale(VOX, VOX);
+          ctx.translate(-camX / VOX, -camY / VOX);
+        }
+        ctx.drawImage(tile.canvas, slot[0] + ix0 - tile.x0, slot[1] + iy0 - tile.y0, ix1 - ix0, iy1 - iy0, ix0 - HALF_GRID, iy0 - HALF_GRID, ix1 - ix0, iy1 - iy0);
+      }
+      if (started) ctx.restore();
+      return started;
+    }
+    function invalidateTiles(mx0, my0, mx1, my1) {
+      const tx0 = Math.max(0, Math.floor((mx0 - 1) / TILE)), ty0 = Math.max(0, Math.floor((my0 - 1) / TILE));
+      const tx1 = Math.floor(Math.min(mw - 1, mx1) / TILE), ty1 = Math.floor(Math.min(mh - 1, my1) / TILE);
+      for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+        const k = tileKey(tx, ty), t = tileCache.get(k);
+        if (t) { tileCache.delete(k); tileBytes -= t.bytes; }
+      }
+    }
+    // faixa de alturas com terreno (renderer e picker usam isto, não o limite teórico)
+    function recomputeTerrainRange(mx0 = 0, my0 = 0, mx1 = mw - 1, my1 = mh - 1, expand = false) {
+      let lo = 1e9, hi = -1e9;
+      for (let my = my0; my <= my1; my++) {
+        const row = my * mw;
+        for (let mx = mx0; mx <= mx1; mx++) { const h = hmap[row + mx]; if (h < lo) lo = h; if (h > hi) hi = h; }
+      }
+      if (typeof caveFloor !== 'undefined') {
+        for (let my = my0; my <= my1; my++) for (let mx = mx0; mx <= mx1; mx++) { const cf = caveFloor[my * mw + mx]; if (cf > -32768 && cf < lo) lo = cf; }
+      }
+      let deck = -1e9;
+      if (!expand && typeof bridges !== 'undefined') for (const br of bridges) deck = Math.max(deck, (br.baseZ || 0) + (br.archH || 0) + 8);
+      const bot = Math.max(Z_MIN, Math.min(-8, Math.floor(lo) - 3));
+      const top = Math.min(Z_GRASS_MAX, Math.max(Math.ceil(hi), deck) + 14);
+      if (expand) { terrainZBottom = Math.min(terrainZBottom, bot); terrainZTop = Math.max(terrainZTop, top); }
+      else { terrainZBottom = bot; terrainZTop = top; }
+    }
+
+    // Recalcula o terreno inteiro: invalida todos os blocos (o renderer gera os visíveis sob demanda)
+    function bakeTerrainSlices() {
+      computeWaterfallDrops();
+      tileCache.clear();
+      tileBytes = 0;
+      recomputeTerrainRange();
       if (typeof bakeVoidLayers === 'function') bakeVoidLayers();
     }
-
-    // Re-bake incremental por Dirty Rect (para Matéria Granular & Pincéis ao vivo)
+    // Pincéis: recalcula SÓ o retângulo pincelado e cola no atlas de cada bloco afetado, apenas nos níveis
+    // que tinham conteúdo ali ou passaram a ter; altura fora da folga reservada do bloco → refaz o bloco.
     function rebakeTerrainDirtyRect(mx0, my0, mx1, my1) {
-      const x0 = Math.max(1, mx0);
-      const y0 = Math.max(1, my0);
-      const x1 = Math.min(mw - 2, mx1);
-      const y1 = Math.min(mh - 2, my1);
+      const x0 = Math.max(0, mx0), y0 = Math.max(0, my0), x1 = Math.min(mw - 1, mx1), y1 = Math.min(mh - 1, my1);
       if (x1 < x0 || y1 < y0) return;
-
-      const PAL_DIRTY_SOIL = [[138, 96, 62], [116, 79, 50]];
-      const PAL_DIRTY_ROCK = [[104, 110, 122], [84, 90, 102]];
-
-      const hasCavesSystem = typeof caveFloor !== 'undefined' && typeof caveCeil !== 'undefined';
-      let minZDirty = TERRAIN_Z_MAX;
-      let maxZDirty = Z_MIN;
-      const cellInfo = [];
-
-      for (let my = y0; my <= y1; my++) {
-        const row = my * mw;
-        for (let mx = x0; mx <= x1; mx++) {
-          const idx = row + mx;
-          const mat = matMap[idx];
-          if (mat === MAT_BRIDGE) continue;
-          const h = Math.max(Z_MIN, Math.min(TERRAIN_Z_MAX - 1, hmap[idx]));
-          const hL = hmap[idx - 1], hR = hmap[idx + 1], hU = hmap[idx - mw], hD = hmap[idx + mw];
-          const min8 = Math.min(
-            hL, hR, hU, hD,
-            hmap[idx - mw - 1], hmap[idx - mw + 1], hmap[idx + mw - 1], hmap[idx + mw + 1]
-          );
-          const wet = isWetMat(mat);
-          const wd = waterDepth[idx];
-          const hasCave = hasCavesSystem && _hasActiveCaveAt(idx, h, mat, wd);
-          const cf = hasCave ? Math.max(Z_MIN, caveFloor[idx]) : -32768;
-          const cc = hasCave ? Math.min(h, caveCeil[idx]) : -32768;
-          const floorStart = hasCave ? _getCaveFloorStart(mx, my, idx, cf, min8) : -32768;
-          const caveWall = (!hasCave && hasCavesSystem) ? _getCaveNeighborWallBounds(mx, my, idx) : null;
-          const wallMin = caveWall ? caveWall.wallMin : 32767;
-          const wallMax = caveWall ? caveWall.wallMax : -32768;
-
-          let surfZ = h;
-          let bedZ = h;
-          let isDrop = false;
-          let zDropBot = Z_MIN;
-          let zStart = hasCave ? cc : Math.max(Z_MIN, min8 - 2);
-          if (!hasCave && caveWall) zStart = Math.min(zStart, Math.max(Z_MIN, wallMin));
-          if (wet) {
-            if (h < 0 && wd === 0 && !hasCave) {
-              surfZ = mat === MAT_SHALLOW ? -1 : -2;
-              bedZ = mat === MAT_SHALLOW ? h : Math.min(-4, h + 1);
-              zStart = Math.max(Z_MIN, Math.min(mat === MAT_SHALLOW ? min8 - 2 : min8, bedZ));
-              if (mat !== MAT_SHALLOW && h < -12) zStart = surfZ; // mar fundo: só a superfície
-              if (caveWall) zStart = Math.min(zStart, Math.max(Z_MIN, wallMin));
-            } else {
-              surfZ = h < 0 ? (mat === MAT_SHALLOW ? -1 : -2) : h;
-              const effD = wd > 0 ? wd : (mat === MAT_SHALLOW ? 1 : 2);
-              bedZ = Math.max(Z_MIN, surfZ - effD);
-              const minWet = surfZ >= 0 ? getMinWetDropNeighborZ(mx, my, surfZ) : surfZ;
-              isDrop = !hasCave && surfZ >= 0 && (surfZ - minWet >= 3);
-              zDropBot = Math.max(Z_MIN, minWet - 1);
-              zStart = hasCave
-                ? cc
-                : (isDrop
-                  ? Math.max(Z_MIN, Math.min(min8 - 2, zDropBot))
-                  : Math.max(Z_MIN, Math.min(min8 - 2, bedZ)));
-              if (!hasCave && caveWall) zStart = Math.min(zStart, Math.max(Z_MIN, wallMin));
-            }
+      recomputeTerrainRange(x0, y0, x1, y1, true);
+      const R = bakeRegion(x0, y0, x1, y1);
+      // inclui o bloco à esquerda/acima: a célula de sobreposição dele pode estar no retângulo
+      const tx0 = Math.max(0, Math.floor((x0 - 1) / TILE)), ty0 = Math.max(0, Math.floor((y0 - 1) / TILE)), tx1 = Math.floor(x1 / TILE), ty1 = Math.floor(y1 / TILE);
+      for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+        const tile = tileCache.get(tileKey(tx, ty));
+        if (!tile) continue; // não carregado: será gerado quando aparecer
+        const ix0 = Math.max(x0, tile.x0), iy0 = Math.max(y0, tile.y0), ix1 = Math.min(x1, tile.x0 + TILE), iy1 = Math.min(y1, tile.y0 + TILE);
+        if (ix1 < ix0 || iy1 < iy0) continue;
+        // níveis com conteúdo novo dentro da parte deste bloco: [z, bbox]
+        const fresh = (bufs, minX, minY, W, Hh) => {
+          const out = new Map();
+          for (let i = 0; i < bufs.length; i++) {
+            const buf = bufs[i];
+            if (!buf) continue;
+            let bx0 = 1e9, by0 = 1e9, bx1 = -1, by1 = -1;
+            const qx0 = Math.max(ix0, minX[i]), qy0 = Math.max(iy0, minY[i]), qx1 = Math.min(ix1, minX[i] + W[i] - 1), qy1 = Math.min(iy1, minY[i] + Hh[i] - 1);
+            for (let y = qy0; y <= qy1; y++) for (let x = qx0; x <= qx1; x++) if (buf[(y - minY[i]) * W[i] + x - minX[i]]) { if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+            if (bx1 >= 0) out.set(i + Z_MIN, [bx0, by0, bx1, by1]);
           }
-          const cellMinZ = hasCave ? Math.min(floorStart, zStart) : zStart;
-          if (cellMinZ < minZDirty) minZDirty = cellMinZ;
-          if (surfZ > maxZDirty) maxZDirty = surfZ;
-          cellInfo.push({ mx, my, idx, h: surfZ, rawH: h, mat, wet, wd, bedZ, min8, isDrop, zDropBot, zStart, hasCave, cf, cc, floorStart, wallMin, wallMax, hL, hR, hU, hD });
-        }
-      }
-
-      if (maxZDirty < minZDirty) return;
-      if (maxZDirty + 14 > terrainZTop) terrainZTop = Math.min(Z_GRASS_MAX, maxZDirty + 14);
-      if (minZDirty < terrainZBottom) terrainZBottom = minZDirty;
-      const clearTopZ = Math.min(TERRAIN_Z_MAX - 1, terrainZTop);
-      for (let z = minZDirty; z <= clearTopZ; z++) {
-        let sl = terrainSlices[z];
-        if (!sl && z <= maxZDirty) {
-          const cv = document.createElement('canvas');
-          cv.width = x1 - x0 + 1;
-          cv.height = y1 - y0 + 1;
-          sl = { canvas: cv, offX: x0, offY: y0, w: cv.width, h: cv.height };
-          terrainSlices[z] = sl;
-        }
-        if (!sl) continue;
-        const rx0 = Math.max(sl.offX, x0);
-        const ry0 = Math.max(sl.offY, y0);
-        const rx1 = Math.min(sl.offX + sl.w - 1, x1);
-        const ry1 = Math.min(sl.offY + sl.h - 1, y1);
-        if (rx1 < rx0 || ry1 < ry0) continue;
-
-        const rw = rx1 - rx0 + 1;
-        const rh = ry1 - ry0 + 1;
-        const sctx = sl.canvas.getContext('2d');
-        const img = sctx.getImageData(rx0 - sl.offX, ry0 - sl.offY, rw, rh);
-        const buf = new Uint32Array(img.data.buffer);
-
-        for (let i = 0; i < cellInfo.length; i++) {
-          const ci = cellInfo[i];
-          if (ci.mx < rx0 || ci.mx > rx1 || ci.my < ry0 || ci.my > ry1) continue;
-          const outIdx = (ci.my - ry0) * rw + (ci.mx - rx0);
-          const nHash = ((Math.imul(ci.mx, 73856093)) ^ (Math.imul(ci.my, 19349663))) >>> 0;
-          const microTex = ((nHash & 7) - 3) * 2;
-          if (ci.hasCave) {
-            if (z >= ci.floorStart && z <= ci.cf) {
-              buf[outIdx] = shadePack(PAL_CAVE_FLOOR[nHash & 1], microTex - 8, shadowMask[ci.idx] * 0.4);
-              continue;
-            }
-            if (z > ci.cf && z < ci.cc) {
-              buf[outIdx] = 0;
-              continue;
-            }
-          }
-          if (z < ci.zStart || z > ci.h) {
-            buf[outIdx] = 0;
-            continue;
-          }
-          const sunShade = Math.max(-22, Math.min(22, Math.round((-(ci.hR - ci.hL) - (ci.hD - ci.hU)) * 1.4)));
-          if (!ci.hasCave && ci.wallMax >= ci.wallMin && z < ci.h && z <= ci.wallMax && (ci.h - z > 2 || ci.mat === MAT_STONE)) {
-            const strata = ((z >> 1) & 1) ? 5 : -5;
-            buf[outIdx] = shadePack(PAL_CAVE_WALL[nHash & 1], microTex + strata, shadowMask[ci.idx] * 0.3);
-            continue;
-          }
-
-          if (ci.wet) {
-            if (ci.rawH < 0 && ci.wd === 0) {
-              if (ci.mat === MAT_WATER) {
-                if (z === -2) {
-                  buf[outIdx] = ci.rawH > -6 ? ((nHash & 1) ? COL_SHALLOW_A : COL_SHALLOW_B) : ((nHash & 3) === 0 ? COL_DEEP_A : COL_DEEP_B);
-                } else if (z <= ci.bedZ) {
-                  buf[outIdx] = COL_BED;
-                } else {
-                  buf[outIdx] = 0;
-                }
-              } else {
-                buf[outIdx] = z === -1
-                  ? ((nHash % 17) === 0 ? COL_SHALLOW_SHIMMER : ((nHash & 1) ? COL_SHALLOW_SURF_A : COL_SHALLOW_SURF_B))
-                  : ((nHash & 1) ? COL_SHALLOW_BED_A : COL_SHALLOW_BED_B);
-              }
-            } else if (ci.isDrop) {
-              if (z < ci.zDropBot) {
-                buf[outIdx] = shadePack(PAL_DIRTY_ROCK[(nHash + z) & 1], sunShade + microTex, shadowMask[ci.idx]);
-              } else {
-                const isTop = (z === ci.h);
-                const streakHash = ((ci.mx * 17) ^ (ci.my * 31)) & 7;
-                const isFoam = isTop ? ((ci.mx + ci.my) % 3 === 0) : ((streakHash < 3 && ((z + (ci.mx & 1)) % 3 !== 0)) || (z <= ci.zDropBot + 1));
-                buf[outIdx] = isFoam ? COL_DROP_FOAM : (isTop ? COL_DROP_TOP : COL_DROP_BODY);
-              }
-            } else {
-              if (z === ci.h) {
-                const shM = (nHash % (ci.mat === MAT_SHALLOW ? 17 : 19)) === 0;
-                buf[outIdx] = ci.mat === MAT_SHALLOW
-                  ? (shM ? COL_SHALLOW_SHIMMER : ((nHash & 1) ? COL_SHALLOW_SURF_A : COL_SHALLOW_SURF_B))
-                  : (shM ? COL_CALM_SHIMMER : ((nHash & 1) ? COL_CALM_A : COL_CALM_B));
-              } else if (z === ci.bedZ && ci.min8 >= z) {
-                buf[outIdx] = ci.mat === MAT_SHALLOW ? ((nHash & 1) ? COL_SHALLOW_BED_A : COL_SHALLOW_BED_B) : COL_BED;
-              } else if (z < ci.bedZ || ci.min8 < z) {
-                buf[outIdx] = shadePack(PAL_DIRTY_ROCK[(nHash + z) & 1], sunShade + microTex, shadowMask[ci.idx]);
-              } else {
-                buf[outIdx] = ci.mat === MAT_SHALLOW ? COL_SHALLOW_SURF_B : COL_CALM_SUB;
+          return out;
+        };
+        const newT = fresh(R.terrainBufs, R.tMinX, R.tMinY, R.tW, R.tH);
+        const newG = fresh(R.grassBufs, R.gMinX, R.gMinY, R.gW, R.gH);
+        let full = !tile.canvas;
+        for (const z of newT.keys()) if (!tile.t.has(z)) { full = true; break; }
+        if (!full) for (const z of newG.keys()) if (!tile.g.has(z)) { full = true; break; }
+        if (full) { bakeTile(tx, ty); continue; }
+        const ctx = tile.canvas.getContext('2d');
+        const w = ix1 - ix0 + 1, h = iy1 - iy0 + 1;
+        const paste = (kind, bufs, minX, minY, W, Hh, fresh) => {
+          const slots = tile[kind], boxes = kind === 't' ? tile.tb : tile.gb;
+          for (const [z, slot] of slots) {
+            const old = boxes.get(z), nb = fresh.get(z);
+            const hit = old && !(old[2] < ix0 || old[0] > ix1 || old[3] < iy0 || old[1] > iy1);
+            if (!hit && !nb) continue; // nível sem nada aqui antes nem agora
+            const i = z - Z_MIN, buf = bufs[i];
+            const img = ctx.createImageData(w, h);
+            const out = new Uint32Array(img.data.buffer);
+            if (buf) {
+              for (let y = iy0; y <= iy1; y++) {
+                const ry = y - minY[i];
+                if (ry < 0 || ry >= Hh[i]) continue;
+                for (let x = ix0; x <= ix1; x++) { const rx = x - minX[i]; if (rx >= 0 && rx < W[i]) out[(y - iy0) * w + x - ix0] = buf[ry * W[i] + rx]; }
               }
             }
-            continue;
+            ctx.putImageData(img, slot[0] + ix0 - tile.x0, slot[1] + iy0 - tile.y0);
+            if (nb) boxes.set(z, old ? [Math.min(old[0], nb[0]), Math.min(old[1], nb[1]), Math.max(old[2], nb[2]), Math.max(old[3], nb[3])] : nb);
           }
-
-          const exposedEdge = (ci.hL < ci.h || ci.hU < ci.h) ? 10 : 0;
-          if (z === ci.h) {
-            let baseRGB;
-            if (ci.mat === MAT_SAND) baseRGB = PAL_SAND[nHash & 1];
-            else if (ci.mat === MAT_STONE) baseRGB = PAL_STONE[nHash & 1];
-            else if (ci.mat === MAT_PEAK) baseRGB = PAL_PEAK[nHash & 1];
-            else if (ci.mat === MAT_PATH) baseRGB = pathRGB(ci.mx, ci.my, ci.idx, nHash);
-            else {
-              const tier = ci.h >= 42 ? 3 : (ci.h >= 24 ? 2 : (ci.h >= 10 ? 1 : 0));
-              baseRGB = PAL_GRASS_BASE[tier];
-            }
-            buf[outIdx] = shadePack(baseRGB, sunShade + exposedEdge + microTex, shadowMask[ci.idx]);
-          } else {
-            const depth = ci.h - z;
-            const cliffRGB = depth <= 4 ? PAL_DIRTY_SOIL[(nHash + z) & 1] : PAL_DIRTY_ROCK[(nHash + z) & 1];
-            buf[outIdx] = shadePack(cliffRGB, sunShade - depth * 2 + microTex, shadowMask[ci.idx]);
-          }
-        }
-        if (typeof clearVoidInRect === 'function') clearVoidInRect(buf, rx0, ry0, rw, rh);
-        sctx.putImageData(img, rx0 - sl.offX, ry0 - sl.offY);
+        };
+        paste('t', R.terrainBufs, R.tMinX, R.tMinY, R.tW, R.tH, newT);
+        paste('g', R.grassBufs, R.gMinX, R.gMinY, R.gW, R.gH, newG);
       }
     }
+
+    // Pixel de uma camada numa célula (testes/diagnóstico): calcula a região do bloco sem subir canvas
+    function terrainPixel(z, mx, my, kind = 't') {
+      const tx = Math.floor(mx / TILE), ty = Math.floor(my / TILE);
+      const R = bakeRegion(tx * TILE, ty * TILE, Math.min(mw - 1, tx * TILE + TILE - 1), Math.min(mh - 1, ty * TILE + TILE - 1));
+      const i = z - Z_MIN;
+      const bufs = kind === 't' ? R.terrainBufs : R.grassBufs;
+      const minX = kind === 't' ? R.tMinX : R.gMinX, minY = kind === 't' ? R.tMinY : R.gMinY, W = kind === 't' ? R.tW : R.gW, Hh = kind === 't' ? R.tH : R.gH;
+      const buf = bufs[i];
+      if (!buf) return 0;
+      const x = mx - minX[i], y = my - minY[i];
+      if (x < 0 || y < 0 || x >= W[i] || y >= Hh[i]) return 0;
+      return buf[y * W[i] + x];
+    }
+
+
 
