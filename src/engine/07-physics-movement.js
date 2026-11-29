@@ -385,7 +385,7 @@
 
     function syncZoomUi() {
       const btnReset = document.getElementById('btnZoomReset');
-      if (btnReset) btnReset.textContent = `🔍 ${Math.round(camZoom * 100)}%`;
+      if (btnReset) btnReset.textContent = `${Math.round(camZoom * 100)}%`;
     }
 
     function setCamZoom(newZoom) {

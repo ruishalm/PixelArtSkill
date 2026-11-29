@@ -218,6 +218,7 @@ Fluxo de branches a partir daqui: **cada feature num branch próprio → merge n
 - **Escala do relevo fixa:** o tamanho do mapa muda a quantidade de terreno, não o tamanho das formas (antes um mapa 256 espremia o relevo do 1080, 4,2× mais denso).
 - **Flora do projeto (fase 1):** 5 espécies padrão (uma por copa do gerador de árvores) × 3 variantes geradas uma vez cada; rotação/escala por instância; bosques por ruído de densidade + ruído de dominância por espécie + preferência de altitude; espaçamento mínimo por grade com jitter; teto de 400 árvores por 1080². Espécies salvas no projeto (`flora`); projeto antigo sem o campo mantém as árvores clássicas.
 - **Void / ilhas flutuantes (fase 1):** `voidMask` (seção do binário + `void.runs` no .json); seção Void & Ilhas na barra do Mundo: 🕳️ pincel void, 🧱 restaurar, 🏝️ auto-ilha (oceano ligado à borda vira void), ♻️ limpar. Toggles por projeto: borda (ilha flutuante com rocha embaixo em meia resolução / corte seco), cair (cai até z −70 e reaparece / parede invisível), água na beira (cachoeira com spray / face lisa), fundo (céu / abismo com estrelas / cor livre).
+- **Editor do Mundo enxuto:** coluna de 8 ícones (Relevo, Caverna, Pintar, Água, Void, Vento, Travar, Borracha; teclas 1–8) + barra de opções contextual (variantes, raio/força, ações do grupo); **Shift inverte** (subir↔descer, escavar↔fechar, void↔restaurar, travar↔destravar, vento↔limpar). Barra direita com abas Objetos / Mundo (bordas & void, física, scripts) e botão de ocultar. Ícones SVG (`00a-icons.js`) no lugar de emojis nas barras do Mundo.
 
 ## 10. Backlog / Ideias para o futuro
 
@@ -227,6 +228,7 @@ Fluxo de branches a partir daqui: **cada feature num branch próprio → merge n
 - **Mapa quadrado:** formas livres virão pelo *void*, não por grid retangular (o motor usa um único `HALF_GRID` para os dois eixos em ~190 lugares).
 
 ### Próximas features combinadas
+- **Sem emojis no resto do Studio:** aba Assets (modelador), Home e menus gerados (Biblioteca/Vestir) ainda usam emojis; trocar por ícones SVG do mesmo conjunto.
 - **Flora fase 2:** seção 🌳 Flora no popover Gerar (lista de espécies, peso, altitude, densidade, 🎲 rerolar variantes), espécie a partir de uma árvore do modelador (`gen`), 6ª copa **palmeira** (zona areia/praia).
 - **Desempenho de props:** cada árvore custa ~0,5–1 FPS no Chrome sem GPU; cachear o sprite de cada modelo por ângulo de câmera (re-render só ao girar).
 - **Void fase 2:** recortar forma (elipse/retângulo com borda orgânica), inverter (crateras), cachoeira animada (hoje a cortina é estática + spray).

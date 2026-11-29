@@ -863,7 +863,7 @@ vm.runInContext(
         with open(studio_css_path, 'r', encoding='utf-8') as f:
             studio_css = f.read()
 
-        idx_left = studio_html.find('class="sidebar sidebar-left"')
+        idx_left = studio_html.find('class="sidebar sidebar-left')
         idx_stage = studio_html.find('class="stage"')
         idx_right = studio_html.find('class="sidebar sidebar-right"')
         self.assertGreater(idx_left, 0)
@@ -872,8 +872,14 @@ vm.runInContext(
 
         left_html = studio_html[idx_left:idx_stage]
         right_html = studio_html[idx_right:]
-        for tool in ('data-tool="raise"', 'data-tool="cave_carve"', 'data-tool="cave_fill"', 'data-tool="mat_water"', 'data-tool="spring"', 'id="slRadius"'):
-            self.assertIn(tool, left_html, f'Missing {tool} in left sidebar')
+        # coluna de ferramentas (grupos; variantes e Shift-inverso ficam na barra de opções, em 01d-tools.js)
+        for grp in ('relief', 'cave', 'paint', 'water', 'void', 'wind', 'lock', 'erase'):
+            self.assertIn(f'data-group="{grp}"', left_html, f'Missing tool group {grp} in left rail')
+        with open(os.path.join(ROOT, 'src', 'studio', '01d-tools.js'), encoding='utf-8') as f:
+            tools_js = f.read()
+        for tool in ("'raise'", "'lower'", "'cave_carve'", "'cave_fill'", "'mat_water'", "'spring'", "'void_paint'", "'void_restore'"):
+            self.assertIn(tool, tools_js, f'Missing {tool} in tool groups')
+        self.assertIn('id="slRadius"', studio_html[:idx_left], 'Raio deve ficar na barra de opções')
         for item in ('data-tool="prop_pine_tree"', 'id="customAssetGrid"', 'id="avatarSelect"', 'id="slWind"', 'id="slGravity"', 'id="slCool"', 'id="slTalus"'):
             self.assertIn(item, right_html, f'Missing {item} in right sidebar')
         self.assertNotIn('data-tool="prop_pine_tree"', left_html)
@@ -1290,14 +1296,14 @@ function runCaveSuite() {
   assert.strictEqual(pixelScale, 2, 'Initial pixelScale at 640x480 must be 2');
   assert.strictEqual(LOW_W, 320);
   assert.strictEqual(LOW_H, 240);
-  assert.strictEqual(document.getElementById('btnZoomReset').textContent, '🔍 100%');
+  assert.strictEqual(document.getElementById('btnZoomReset').textContent, '100%');
 
   setCamZoom(2.5);
   assert.strictEqual(camZoom, 2.5);
   assert.strictEqual(pixelScale, 5);
   assert.strictEqual(LOW_W, 128);
   assert.strictEqual(LOW_H, 96);
-  assert.strictEqual(document.getElementById('btnZoomReset').textContent, '🔍 250%');
+  assert.strictEqual(document.getElementById('btnZoomReset').textContent, '250%');
 
   setCamZoom(0.05);
   assert.strictEqual(camZoom, 0.35, 'camZoom must clamp to min 0.35');
