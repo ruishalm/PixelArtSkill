@@ -105,7 +105,7 @@
           const wx = (mx - HALF_GRID) * VOX, wy = (my - HALF_GRID) * VOX;
           let id;
           if (matMap[i] === MAT_SAND) id = 'praia';
-          else if (matMap[i] === MAT_PEAK || h > 22 || slope >= 3) id = 'pedregal';
+          else if (matMap[i] === MAT_PEAK || h > 22 * ((S.genParams && S.genParams.relief) || 1) || slope >= 3) id = 'pedregal';
           else {
             const m = fbm2d(wx * 0.004 + 11.1, wy * 0.004 - 4.4);
             id = m > 0.1 ? 'floresta' : (m > 0.0 ? 'matagal' : 'campina');

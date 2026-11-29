@@ -248,7 +248,9 @@
 
       // 2. Bounding box visível no grid 1080×1080 (culling exato por viewport!)
       let minGx = 9999, maxGx = -9999, minGy = 9999, maxGy = -9999;
-      for (const zTest of [vLayers ? vLayers.minZ : Z_MIN, TERRAIN_Z_MAX]) {
+      const zTopReal = typeof terrainZTop !== 'undefined' ? terrainZTop : TERRAIN_Z_MAX;
+      const zBotReal = Math.min(typeof terrainZBottom !== 'undefined' ? terrainZBottom : Z_MIN, vLayers ? vLayers.minZ : 0);
+      for (const zTest of [zBotReal, zTopReal]) {
         for (const [cx, cy] of [[0, 0], [LOW_W, 0], [0, LOW_H], [LOW_W, LOW_H]]) {
           const g = unprojectToGrid(cx, cy, zTest, cosA, sinA);
           if (g.gx < minGx) minGx = g.gx;
@@ -271,7 +273,7 @@
       const activeDrawables = [];
       const shadowsByZ = new Map();
       const firesByZ = new Map();
-      let maxEntityTopZ = TERRAIN_Z_MAX;
+      let maxEntityTopZ = typeof terrainZTop !== 'undefined' ? terrainZTop : TERRAIN_Z_MAX;
 
       const registerShadow = (x, y, groundZ, z, radiusX, radiusY, alpha) => {
         const gz = Math.max(Z_MIN, Math.round(groundZ));
@@ -688,19 +690,20 @@
         if (hc && hc.hasCave) activeCaveCeil = hc.caveCeil;
       }
 
-      const zLoopMin = Math.max(-160, Math.min(Z_MIN, vLayers ? vLayers.minZ : Z_MIN, Math.floor(cat.z) - 1));
+      const zLoopMin = Math.max(-200, Math.min(zBotReal, Math.floor(cat.z) - 1));
       for (let z = zLoopMin; z <= maxEntityTopZ; z++) {
         const isCaveCutaway = activeCaveCeil !== null && z >= activeCaveCeil;
         // 4a. Fatia do terreno (Tight-Crop Bounded Slice + skip O(1))
         const tSlice = z <= TERRAIN_Z_MAX ? terrainSlices[z] : null;
         // rocha embaixo da ilha flutuante / cortina de água na beira do void
         const vSlice = vLayers ? vLayers.slices[z] : null;
-        if (vSlice && (z < Z_MIN || !tSlice)) drawVoidSlice(lowCtx, vSlice, z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
+        const vBase = vLayers ? vLayers.base : Z_MIN;
+        if (vSlice && (z < vBase || !tSlice)) drawVoidSlice(lowCtx, vSlice, z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
         if (tSlice && viewMaxMx > viewMinMx && viewMaxMy > viewMinMy) {
           if (isCaveCutaway) lowCtx.globalAlpha = 0.22;
           drawBoundedSliceTo(lowCtx, tSlice, z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
           if (isCaveCutaway) lowCtx.globalAlpha = 1.0;
-          if (vSlice && z >= Z_MIN) drawVoidSlice(lowCtx, vSlice, z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
+          if (vSlice && z >= vBase) drawVoidSlice(lowCtx, vSlice, z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
 
           // Brilho animado na superfície da água (z = -2 profunda, z = -1 rasa)
           if (z === -2 || z === -1) {

@@ -145,6 +145,12 @@
     const COL_SHALLOW_B = packRGBA(95, 215, 250, 225);
     const COL_DEEP_A = packRGBA(56, 189, 248, 235);
     const COL_DEEP_B = packRGBA(42, 172, 236, 235);
+    const COL_DEEPER_A = packRGBA(30, 138, 214, 240);
+    const COL_DEEPER_B = packRGBA(24, 124, 200, 240);
+    const COL_ABYSS_A = packRGBA(20, 92, 170, 245);
+    const COL_ABYSS_B = packRGBA(16, 80, 152, 245);
+    // faixa de alturas que realmente tem terreno desenhado (o renderer e o picker usam isto, não o limite teórico)
+    let terrainZBottom = -6, terrainZTop = 66;
     const COL_CALM_SHIMMER = packRGBA(186, 230, 253, 240);
     const COL_CALM_A = packRGBA(56, 189, 248, 235);
     const COL_CALM_B = packRGBA(72, 202, 245, 235);
@@ -340,7 +346,7 @@
           let max4 = h;
           let hL = h, hR = h, hU = h, hD = h;
           if (onBorderY || mx === 0 || mx === mw - 1) {
-            min8 = -8;
+            min8 = -4; // borda do mapa: parede até -6 (como antes da faixa -64..256), não até o fundo do mundo
           } else {
             hL = hmap[idx - 1];
             hR = hmap[idx + 1];
@@ -389,7 +395,10 @@
             if (h < 0 && wd === 0) {
               if (mat === MAT_WATER) {
                 const zEnd = h + 1 < -4 ? h + 1 : -4;
-                for (let z = Z_MIN; z <= zEnd; z++) markT(z, mx, my);
+                // fundo do mar: só a parte exposta (antes a coluna ia até Z_MIN; com o mar fundo isso seria a memória do mapa inteiro × dezenas de camadas)
+                const zBed0 = Math.max(Z_MIN, Math.min(min8, zEnd)); // leito sob a água: sem a margem de 2 (não aparece)
+                // mar fundo (leito < -12): só a superfície — o leito não aparece pela água e vazaria para fora da borda do mapa
+                if (h >= -12) for (let z = zBed0; z <= zEnd; z++) markT(z, mx, my);
                 markT(-2, mx, my);
               } else {
                 const zStartBed = Math.max(Z_MIN, caveWall ? Math.min(min8 - 2, caveWall.wallMin) : min8 - 2);
@@ -498,7 +507,9 @@
             const isPiling = br.isPier && ((Math.floor(wy - br.yMin) % 24) < 6) && (v <= 0.14 || v >= 0.86);
             const isAbutment = !br.isPier && (u <= 0.09 || u >= 0.91);
             if (isPiling || isAbutment) {
-              for (let z = Z_MIN; z < zDeckStart; z++) markT(z, mx, my);
+              // estaca/encontro desce só até o chão/leito embaixo (não até o fundo do mundo)
+              const zFoot = Math.max(Z_MIN, Math.min(zDeckStart, Math.round(hmap[my * mw + mx]) - 2));
+              for (let z = zFoot; z < zDeckStart; z++) markT(z, mx, my);
             }
 
             if (br.hasRailings && (v <= 0.08 || v >= 0.92)) {
@@ -567,7 +578,7 @@
             if (h < 0 && wd === 0 && !hasCave) {
               if (mat === MAT_WATER) {
                 const zEnd = Math.min(-4, h + 1);
-                for (let z = Z_MIN; z <= zEnd; z++) {
+                for (let z = Math.max(Z_MIN, Math.min(min8, zEnd)); h >= -12 && z <= zEnd; z++) {
                   const si = z - Z_MIN;
                   terrainBufs[si][(my - tMinY[si]) * tW[si] + (mx - tMinX[si])] = COL_BED;
                 }
@@ -575,7 +586,9 @@
                 const isShallow = h > -6;
                 terrainBufs[siSurf][(my - tMinY[siSurf]) * tW[siSurf] + (mx - tMinX[siSurf])] = isShallow
                   ? ((nHash & 1) ? COL_SHALLOW_A : COL_SHALLOW_B)
-                  : ((nHash & 3) === 0 ? COL_DEEP_A : COL_DEEP_B);
+                  : (h < -36 ? ((nHash & 3) === 0 ? COL_ABYSS_A : COL_ABYSS_B)
+                    : (h < -16 ? ((nHash & 3) === 0 ? COL_DEEPER_A : COL_DEEPER_B)
+                      : ((nHash & 3) === 0 ? COL_DEEP_A : COL_DEEP_B)));
               } else {
                 const zStartBed = Math.max(Z_MIN, wallMax >= wallMin ? Math.min(min8 - 2, wallMin) : min8 - 2);
                 const bedCol = (nHash & 1) ? COL_SHALLOW_BED_A : COL_SHALLOW_BED_B;
@@ -799,7 +812,8 @@
             const isPiling = br.isPier && ((Math.floor(wy - br.yMin) % 24) < 6) && (v <= 0.14 || v >= 0.86);
             const isAbutment = !br.isPier && (u <= 0.09 || u >= 0.91);
             if (isPiling || isAbutment) {
-              for (let z = Z_MIN; z < zDeckStart; z++) {
+              const zFoot = Math.max(Z_MIN, Math.min(zDeckStart, Math.round(hmap[my * mw + mx]) - 2));
+              for (let z = zFoot; z < zDeckStart; z++) {
                 const si = z - Z_MIN;
                 const col = isPiling
                   ? (((mx + my + z) & 1) ? COL_PIER_PILE_A : COL_PIER_PILE_B)
@@ -848,6 +862,10 @@
       }
       uploadTightSlices(terrainBufs, tMinX, tMinY, tW, tH, terrainSlices, TERRAIN_Z_MAX);
       uploadTightSlices(grassBufs, gMinX, gMinY, gW, gH, grassTipSlices, Z_GRASS_MAX);
+      terrainZBottom = 0; terrainZTop = 0;
+      for (let z = Z_MIN; z <= TERRAIN_Z_MAX; z++) if (terrainSlices[z]) { terrainZBottom = z; break; }
+      for (let z = TERRAIN_Z_MAX; z >= Z_MIN; z--) if (terrainSlices[z]) { terrainZTop = z; break; }
+      terrainZTop = Math.min(Z_GRASS_MAX, terrainZTop + 14); // pontas de grama/capim acima do topo
       if (typeof bakeVoidLayers === 'function') bakeVoidLayers();
     }
 
@@ -898,8 +916,10 @@
           if (wet) {
             if (h < 0 && wd === 0 && !hasCave) {
               surfZ = mat === MAT_SHALLOW ? -1 : -2;
-              zStart = caveWall ? Math.min(Z_MIN, wallMin) : Z_MIN;
               bedZ = mat === MAT_SHALLOW ? h : Math.min(-4, h + 1);
+              zStart = Math.max(Z_MIN, Math.min(mat === MAT_SHALLOW ? min8 - 2 : min8, bedZ));
+              if (mat !== MAT_SHALLOW && h < -12) zStart = surfZ; // mar fundo: só a superfície
+              if (caveWall) zStart = Math.min(zStart, Math.max(Z_MIN, wallMin));
             } else {
               surfZ = h < 0 ? (mat === MAT_SHALLOW ? -1 : -2) : h;
               const effD = wd > 0 ? wd : (mat === MAT_SHALLOW ? 1 : 2);
@@ -923,7 +943,9 @@
       }
 
       if (maxZDirty < minZDirty) return;
-      const clearTopZ = TERRAIN_Z_MAX - 1;
+      if (maxZDirty + 14 > terrainZTop) terrainZTop = Math.min(Z_GRASS_MAX, maxZDirty + 14);
+      if (minZDirty < terrainZBottom) terrainZBottom = minZDirty;
+      const clearTopZ = Math.min(TERRAIN_Z_MAX - 1, terrainZTop);
       for (let z = minZDirty; z <= clearTopZ; z++) {
         let sl = terrainSlices[z];
         if (!sl && z <= maxZDirty) {

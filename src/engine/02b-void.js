@@ -6,6 +6,8 @@
     //  • rocha embaixo da ilha (z < Z_MIN), em meia resolução, profundidade pela distância ao abismo;
     //  • face/cortina de água nas células molhadas que tocam o void (cachoeira ou água segura).
     // O renderer desenha essas fatias no mesmo laço por z do terreno (voidLayers.slices[z]).
+    // base das camadas do void: a borda rasa (VOID_FLOOR_Z), não o fundo do mundo (Z_MIN)
+    const VOID_BASE = () => (typeof VOID_FLOOR_Z !== 'undefined' ? VOID_FLOOR_Z : Z_MIN);
     let voidLayers = null;      // { minZ, slices: { [z]: { canvas, offX, offY, w, h, scale } } }
     let voidWetEdges = [];      // [{ wx, wy, z }] beiradas de água (spray da cachoeira)
     const VOID_DEPTH_MAX = 34;  // profundidade máxima da rocha embaixo da ilha (em z)
@@ -67,13 +69,14 @@
       voidWetEdges = [];
       if (typeof voidMask === 'undefined' || !voidCellCount()) return;
       const slices = {};
-      let minZ = Z_MIN;
+      const VB = VOID_BASE();
+      let minZ = VB;
       const cfg = (typeof VOID_CFG !== 'undefined') ? VOID_CFG : { border: 'island', water: 'fall' };
       const waterFalls = cfg.water !== 'hold';
 
       // ---- 1. água na beira do void (resolução cheia, Z_MIN..superfície) ----
       const edges = [];
-      let ex0 = mw, ey0 = mh, ex1 = -1, ey1 = -1, ezTop = Z_MIN;
+      let ex0 = mw, ey0 = mh, ex1 = -1, ey1 = -1, ezTop = VB;
       for (let my = 0; my < mh; my++) {
         for (let mx = 0; mx < mw; mx++) {
           const idx = my * mw + mx;
@@ -90,7 +93,7 @@
       }
       if (edges.length) {
         const w = ex1 - ex0 + 1, h = ey1 - ey0 + 1;
-        for (let z = Z_MIN; z < ezTop; z++) {
+        for (let z = VB; z < ezTop; z++) {
           const buf = new Uint32Array(w * h);
           let any = false;
           for (let i = 0; i < edges.length; i += 3) {
@@ -181,12 +184,12 @@
             buf[(y - y0) * w + (x - x0)] = col;
           }
           const sl = makeVoidSlice(buf, x0, y0, w, h, 2);
-          slices[Z_MIN - k] = sl;
-          slices[Z_MIN - k - 1] = sl;
-          if (Z_MIN - k - 1 < minZ) minZ = Z_MIN - k - 1;
+          slices[VB - k] = sl;
+          slices[VB - k - 1] = sl;
+          if (VB - k - 1 < minZ) minZ = VB - k - 1;
         }
       }
-      voidLayers = { minZ, slices };
+      voidLayers = { minZ, base: VB, slices };
     }
 
     // desenha uma fatia do void (scale 1 = célula do mapa, 2 = meia resolução)

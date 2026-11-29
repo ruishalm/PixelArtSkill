@@ -93,6 +93,9 @@
         restoreSnapshot(snap);
       }
 
+      // Controles do Gerar: altura do relevo (×1..×4) e profundidade do mar (6..60)
+      const GEN = (S.genParams = S.genParams || { relief: 1, sea: 6 });
+
       // 5. Terreno Procedural Genérico do Studio (sem mapa hardcodado do Vale Felino)
       function generateProceduralStudioTerrain(seed, baseKind = (baseKindSel ? baseKindSel.value : 'island')) {
         setWorldSeed(seed);
@@ -130,12 +133,14 @@
               const islandMask = Math.max(0, 1 - Math.pow(distEdge, 3.2));
               h = (nBase * 24 + nRidge * 28 - 4) * islandMask - (1 - islandMask) * 6;
             }
+            // relevo (positivo) e fundo do mar (negativo) escalados pelos controles do Gerar
+            h = h > 0 ? h * GEN.relief : h * (GEN.sea / 6);
             h = Math.max(Z_MIN, Math.min(TERRAIN_Z_MAX, h));
             hmap[idx] = h;
             if (h <= -3.5) matMap[idx] = MAT_WATER;
             else if (h <= -0.8) matMap[idx] = MAT_SHALLOW;
             else if (h <= (baseKind === 'continental' ? 0.6 : 2.2)) matMap[idx] = MAT_SAND;
-            else if (h >= 42) matMap[idx] = MAT_PEAK;
+            else if (h >= 42 * Math.max(1, GEN.relief * 0.9)) matMap[idx] = MAT_PEAK;
             else matMap[idx] = MAT_GRASS;
           }
         }

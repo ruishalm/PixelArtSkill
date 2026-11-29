@@ -400,6 +400,16 @@
       });
       // regenerar pelo editor adota a flora atual (projeto antigo deixa as árvores clássicas); só abrir não muda nada
       function adoptFlora() { if (S.flora && S.flora.legacy) S.flora.reset(); }
+      // controles do Gerar: altura do relevo e profundidade do mar (valem na próxima regeneração)
+      const genRelief = document.getElementById('genRelief'), genSea = document.getElementById('genSea');
+      S.syncGenUi = () => {
+        if (!S.genParams) return;
+        if (genRelief) { genRelief.value = String(S.genParams.relief); document.getElementById('genReliefVal').textContent = '×' + S.genParams.relief; }
+        if (genSea) { genSea.value = String(S.genParams.sea); document.getElementById('genSeaVal').textContent = String(S.genParams.sea); }
+      };
+      if (genRelief) genRelief.addEventListener('input', () => { S.genParams.relief = parseFloat(genRelief.value) || 1; S.syncGenUi(); });
+      if (genSea) genSea.addEventListener('input', () => { S.genParams.sea = parseFloat(genSea.value) || 6; S.syncGenUi(); });
+      S.syncGenUi();
       document.getElementById('btnRegenAll').addEventListener('click', () => {
         S.pushUndoSnapshot();
         const s = parseInt(document.getElementById('seedInput').value, 10) || DEFAULT_WORLD_SEED;
@@ -447,6 +457,7 @@
           tuning: { ...ENGINE_TUNING, gravity: GRAVITY },
           customScript: currentCustomScript,
           flora: S.flora ? S.flora.save() : undefined,
+          gen: S.genParams ? { relief: S.genParams.relief, sea: S.genParams.sea } : undefined,
           groups: S.groups ? S.groups.save() : undefined,
           mixes: S.scatter ? S.scatter.save() : undefined,
           vegMix: S.scatter ? S.scatter.saveVeg() : undefined,
@@ -494,6 +505,11 @@
           if (Array.isArray(data.customAssets)) window.StudioModeler.importAssets(data.customAssets);
         }
         if (S.flora) S.flora.load(data.flora);
+        if (S.genParams) {
+          S.genParams.relief = data.gen && Number.isFinite(data.gen.relief) ? data.gen.relief : 1;
+          S.genParams.sea = data.gen && Number.isFinite(data.gen.sea) ? data.gen.sea : 6;
+          if (S.syncGenUi) S.syncGenUi();
+        }
         if (S.groups) S.groups.load(data.groups); // variantes precisam existir antes dos props fixos
         if (S.scatter) { S.scatter.load(data.mixes); S.scatter.loadVeg(data.vegMix); }
         if (S.cover) S.cover.load(data.cover);

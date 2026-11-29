@@ -791,7 +791,11 @@
         cat.onGround = false;
         const hitHighWater = !supInCave && sup.centerCell && sup.centerCell.mat === MAT_WATER && cat.z <= waterSurfZ(sup.centerCell) - 1.2;
         const overVoid = !!(sup.centerCell && sup.centerCell.isVoid);
-        if ((overVoid ? cat.z < -70 : cat.z < -2.5) || hitHighWater) {
+        // sem chão: na água/void cai e reaparece; em terra (buraco, cânion) só se cair muito abaixo do chão
+        const cc0 = sup.centerCell;
+        const fellOut = overVoid ? cat.z < -70
+          : (!cc0 ? cat.z < -2.5 : (isWetMat(cc0.mat) ? cat.z < -2.5 : cat.z < Math.min(-2.5, cc0.h - 12)));
+        if (fellOut || hitHighWater) {
           if (overVoid) { cat.hurtTimer = 1.0; catSpeak('Caí no abismo! 🌀', 110); }
           const inWater = !supInCave && sup.centerCell && sup.centerCell.mat === MAT_WATER;
           const splashX = cat.x;

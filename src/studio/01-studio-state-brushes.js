@@ -96,7 +96,9 @@
         const cosA = Math.cos(turn);
         const sinA = Math.sin(turn);
 
-        for (let z = TERRAIN_Z_MAX; z >= Z_MIN; z -= 1.0) {
+        const pickTop = typeof terrainZTop !== 'undefined' ? Math.min(TERRAIN_Z_MAX, terrainZTop) : TERRAIN_Z_MAX;
+        const pickBot = typeof terrainZBottom !== 'undefined' ? Math.max(Z_MIN, terrainZBottom - 2) : Z_MIN;
+        for (let z = pickTop; z >= pickBot; z -= 1.0) {
           const g = unprojectToGrid(px, py, z, cosA, sinA);
           const wx = (g.gx - HALF_GRID) * VOX;
           const wy = (g.gy - HALF_GRID) * VOX;
