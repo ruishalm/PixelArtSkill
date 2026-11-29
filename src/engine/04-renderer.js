@@ -960,27 +960,52 @@
         lowCtx.drawImage(entitySilCanvas,  0,  1);
         lowCtx.drawImage(entityCanvas, 0, 0);
 
-        // 5b. Personagem DENTRO da vegetação baixa: as entidades vão numa camada por cima de tudo,
-        // então redesenha as pontas de grama/capim das células À FRENTE do personagem, numa janela pequena.
-        if (cat) {
-          const footDepth = (cat.x - camX) * sinA + (cat.y - camY) * cosA;
-          const pcx = Math.floor(cat.x / VOX + HALF_GRID), pcy = Math.floor(cat.y / VOX + HALF_GRID);
-          const RW = Math.ceil(10 * (cat.scale || 1) / VOX) + 2;
-          for (let my = Math.max(1, pcy - RW); my <= Math.min(mh - 2, pcy + RW); my++) {
-            for (let mx = Math.max(1, pcx - RW); mx <= Math.min(mw - 2, pcx + RW); mx++) {
-              const wx = (mx - HALF_GRID + 0.5) * VOX, wy = (my - HALF_GRID + 0.5) * VOX;
-              if ((wx - camX) * sinA + (wy - camY) * cosA <= footDepth + 0.6) continue;
-              const h = Math.round(hmap[my * mw + mx]);
-              if (h + 1 < cat.z - 1 || h > cat.z + 14 * (cat.scale || 1)) continue;
-              const t0 = terrainSlices[h + 1];
-              if (t0 && mx >= t0.offX && my >= t0.offY && mx < t0.offX + t0.w && my < t0.offY + t0.h) {
-                drawBoundedSliceTo(lowCtx, t0, h + 1, mx, my, mx + 1, my + 1);
-              }
-              for (let z = h + 2; z <= Math.min(Z_GRASS_MAX, h + 13); z++) {
-                const g = grassTipSlices[z];
-                if (!g || mx < g.offX || my < g.offY || mx >= g.offX + g.w || my >= g.offY + g.h) continue;
-                const off = Math.round(Math.sin(animTime * 4.5 + (z * 0.7)) * grassAmp + grassLean);
-                drawBoundedSliceTo(lowCtx, g, z, mx, my, mx + 1, my + 1, off);
+        // 5b. Atores DENTRO da vegetação baixa (personagem + NPCs visíveis): as entidades vão numa camada
+        // por cima de tudo, então redesenha as pontas de grama/capim das células À FRENTE de cada ator.
+        // Uma célula não é redesenhada se outro ator perto dela estiver ainda mais à frente (não cobre quem passa na frente).
+        {
+          const actors = [];
+          const depthOf = (x, y) => (x - camX) * sinA + (y - camY) * cosA;
+          if (cat) actors.push({ x: cat.x, y: cat.y, z: cat.z, r: 10 * (cat.scale || 1), h: 28 * (cat.scale || 1) });
+          for (const npc of npcs) {
+            if (actors.length >= 16) break;
+            if (npc.x < minVisWx || npc.x > maxVisWx || npc.y < minVisWy || npc.y > maxVisWy || !npc.model) continue;
+            const hN = npc.model.count * (npc.scale || 1);
+            actors.push({ x: npc.x, y: npc.y, z: npc.z, r: Math.max(5, hN * 0.45), h: hN });
+          }
+          for (const a of actors) {
+            a.depth = depthOf(a.x, a.y);
+            const f = project(a.x, a.y, a.z);
+            a.sx = f.x; a.sy = f.y; a.hw = a.r * 0.75; // retângulo do sprite na tela: pés em (sx, sy), altura a.h
+          }
+          for (const a of actors) {
+            const pcx = Math.floor(a.x / VOX + HALF_GRID), pcy = Math.floor(a.y / VOX + HALF_GRID);
+            const RW = Math.ceil(a.r / VOX) + 2;
+            for (let my = Math.max(1, pcy - RW); my <= Math.min(mh - 2, pcy + RW); my++) {
+              for (let mx = Math.max(1, pcx - RW); mx <= Math.min(mw - 2, pcx + RW); mx++) {
+                const wx = (mx - HALF_GRID + 0.5) * VOX, wy = (my - HALF_GRID + 0.5) * VOX;
+                const cd = depthOf(wx, wy);
+                if (cd <= a.depth + 0.6) continue;
+                const h = Math.round(hmap[my * mw + mx]);
+                // não redesenha por cima de outro ator que está À FRENTE desta célula e cujo sprite as pontas cruzam na tela
+                let covered = false;
+                const pb = project(wx, wy, h + 1), pt = project(wx, wy, h + 13);
+                for (const o of actors) {
+                  if (o === a || o.depth <= cd) continue;
+                  if (Math.abs(pb.x - o.sx) < o.hw + 2 && pt.y < o.sy + 1 && pb.y > o.sy - o.h) { covered = true; break; }
+                }
+                if (covered) continue;
+                if (h + 1 < a.z - 1 || h > a.z + Math.min(14, a.h * 0.6)) continue;
+                const t0 = terrainSlices[h + 1];
+                if (t0 && mx >= t0.offX && my >= t0.offY && mx < t0.offX + t0.w && my < t0.offY + t0.h) {
+                  drawBoundedSliceTo(lowCtx, t0, h + 1, mx, my, mx + 1, my + 1);
+                }
+                for (let z = h + 2; z <= Math.min(Z_GRASS_MAX, h + 13); z++) {
+                  const g = grassTipSlices[z];
+                  if (!g || mx < g.offX || my < g.offY || mx >= g.offX + g.w || my >= g.offY + g.h) continue;
+                  const off = Math.round(Math.sin(animTime * 4.5 + (z * 0.7)) * grassAmp + grassLean);
+                  drawBoundedSliceTo(lowCtx, g, z, mx, my, mx + 1, my + 1, off);
+                }
               }
             }
           }
