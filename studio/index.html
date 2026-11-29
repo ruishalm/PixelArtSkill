@@ -8,47 +8,79 @@
  <link rel="stylesheet" href="studio.css" />
 </head>
 <body>
- <header class="topbar">
-  <button id="btnHome" class="brand" title="Início: projetos, novo mundo, novo asset">🍽️ 3Dish Studio</button>
-  <div class="mode-switch">
+ <header class="topbar topbar-main">
+  <button id="btnHome" class="brand" title="Início: projetos, novo mundo, novo asset">🍽️ 3Dish</button>
+  <button id="projTitle" class="proj-title" title="Renomear projeto"><span id="projName">Sem título</span><small id="projCloud">não salvo</small></button>
+  <div class="mode-switch ws-tabs">
    <button id="btnTabWorld" class="mode-btn active-edit">🌍 Mundo</button>
-   <button id="btnTabModeler" class="mode-btn">🧱 Modelador</button>
-  </div>
-  <div class="top-group world-only-top">
-   <div class="mode-switch">
-    <button id="btnModeEdit" class="mode-btn active-edit">✏️ Editar</button>
-    <button id="btnModeTest" class="mode-btn">🐱 Testar</button>
-   </div>
-   <select id="gridSizeSelect" class="seed-input" style="width:98px;" title="Tamanho do mapa (recarrega o Studio)">
-    <option value="128">128 · Micro</option>
-    <option value="256">256 · Diorama</option>
-    <option value="512">512 · Médio</option>
-    <option value="1080">1080 · Grande</option>
-   </select>
-   <select id="baseKindSelect" class="seed-input" style="width:104px;" title="Base inicial ao regenerar">
-    <option value="island" selected>🏝️ Ilha Proc.</option>
-    <option value="continental">🏔️ Continental</option>
-    <option value="flat">🟩 Plano Vazio</option>
-   </select>
-   <input id="seedInput" class="seed-input" type="number" value="1337" placeholder="Seed" title="Seed procedural do mundo" style="width:54px;" />
-   <button id="btnRandSeed" class="btn" title="Nova seed aleatória">🎲 Nova</button>
-   <button id="btnNewFlat" class="btn" title="Começar mapa plano vazio do zero">🆕 Plano</button>
-   <button id="btnRegenAll" class="btn accent" title="Regenerar mundo inteiro">🔄 Regenerar</button>
-   <button id="btnRegenUnpinned" class="btn pin" title="Mantém terreno e props fixos e regenera o resto">📌 Resto</button>
-   <button id="btnUndo" class="btn" title="Desfazer última pincelada (Ctrl+Z)">↩️</button>
-   <button id="btnRedo" class="btn" title="Refazer última ação (Ctrl+Y)">↪️</button>
+   <button id="btnTabModeler" class="mode-btn">🧱 Assets</button>
   </div>
   <div class="top-group top-group-right">
-   <button id="btnCloudProjects" class="btn pin" title="Gerenciar seus 3 projetos salvos na nuvem (Firebase)">☁️ Projetos</button>
-   <button id="btnExportJson" class="btn" title="Exportar cena e modelos (.json)">💾 Exportar</button>
-   <button id="btnExportZip" class="btn accent" title="Baixar projeto completo (.zip) com index.html, pastas de assets separadas por tipo e scripts">📦 .zip</button>
-   <button id="btnPublishHtml" class="btn accent" title="Gera um .html autocontido que abre direto em modo Testar">🚀 Publicar</button>
-   <button id="btnImportJson" class="btn" title="Importar cena (.json)">📂 Importar</button>
-   <span id="authUserBadge" class="auth-badge" style="display:none;"></span>
-   <button id="btnAuthLogout" class="btn" style="display:none;" title="Sair da conta Google">🚪 Sair</button>
+   <button id="btnSaveCloud" class="btn accent" title="Salvar na nuvem (Ctrl+S)">💾 Salvar</button>
+   <div class="menu">
+    <button class="btn" data-menu="fileMenu">📁 Arquivo ▾</button>
+    <div class="menu-pop" id="fileMenu" hidden>
+     <button id="btnCloudProjects" class="menu-item">☁️ Projetos na nuvem…</button>
+     <button id="btnImportJson" class="menu-item">📂 Importar .json</button>
+     <hr />
+     <button id="btnExportJson" class="menu-item" title="Exportar cena e modelos (.json)">💾 Exportar .json</button>
+     <button id="btnExportZip" class="menu-item" title="Projeto completo (.zip) com assets separados por tipo">📦 Baixar .zip</button>
+     <button id="btnPublishHtml" class="menu-item" title="Gera um .html autocontido que abre direto em modo Testar">🚀 Publicar .html</button>
+    </div>
+   </div>
+   <div class="menu">
+    <button id="authUserBadge" class="auth-badge" data-menu="userMenu" style="display:none;"></button>
+    <div class="menu-pop menu-right" id="userMenu" hidden>
+     <button class="menu-item" data-go-home>🏠 Início</button>
+     <button id="btnAuthLogout" class="menu-item">🚪 Sair</button>
+    </div>
+   </div>
    <input id="fileImportInput" type="file" accept=".json" style="display:none" />
   </div>
  </header>
+ <div class="topbar topbar-sub world-only-top">
+  <button id="btnUndo" class="btn" title="Desfazer (Ctrl+Z)">↩️</button>
+  <button id="btnRedo" class="btn" title="Refazer (Ctrl+Y)">↪️</button>
+  <div class="menu">
+   <button class="btn" data-menu="genMenu" title="Tamanho, base, seed e regeneração">🌱 Gerar ▾</button>
+   <div class="menu-pop gen-pop" id="genMenu" hidden>
+    <label>Tamanho do mapa <small>(recarrega)</small>
+     <select id="gridSizeSelect" class="seed-input">
+      <option value="128">128 · Micro</option>
+      <option value="256">256 · Diorama</option>
+      <option value="512">512 · Médio</option>
+      <option value="1080">1080 · Grande</option>
+     </select>
+    </label>
+    <label>Base
+     <select id="baseKindSelect" class="seed-input">
+      <option value="island" selected>🏝️ Ilha procedural</option>
+      <option value="continental">🏔️ Continental</option>
+      <option value="flat">🟩 Plano vazio</option>
+     </select>
+    </label>
+    <label>Seed
+     <span class="gen-row"><input id="seedInput" class="seed-input" type="number" value="1337" /><button id="btnRandSeed" class="btn" title="Seed aleatória">🎲</button></span>
+    </label>
+    <hr />
+    <button id="btnRegenAll" class="menu-item" title="Regenerar mundo inteiro">🔄 Regenerar tudo</button>
+    <button id="btnRegenUnpinned" class="menu-item" title="Mantém terreno e props fixos">📌 Regenerar o que não está fixo</button>
+    <button id="btnNewFlat" class="menu-item" title="Mapa plano vazio">🆕 Limpar para plano vazio</button>
+   </div>
+  </div>
+  <div class="sub-center">
+   <button id="btnPlay" class="play-btn" title="Testar a cena (P)">▶️ Testar</button>
+   <span class="hidden-compat"><button id="btnModeEdit" class="mode-btn active-edit">✏️ Editar</button><button id="btnModeTest" class="mode-btn">🐱 Testar</button></span>
+  </div>
+ </div>
+ <div class="topbar topbar-sub modeler-only-top">
+  <div class="menu">
+   <button class="btn" data-menu="libMenu">📚 Biblioteca ▾</button>
+   <div class="menu-pop lib-pop" id="libMenu" hidden></div>
+  </div>
+  <button id="btnLibUse" class="btn" title="Salvar e ir para o Mundo com este asset selecionado">🌍 Usar no Mundo →</button>
+  <span class="sub-hint">Assets salvos na biblioteca aparecem no Mundo em “Meus Modelos”.</span>
+ </div>
  <div class="workspace">
   <aside class="sidebar sidebar-left">
    <div>
@@ -143,10 +175,10 @@
     </div>
    </div>
    <div>
-    <div class="sec-title">Meus Modelos (do Modelador)</div>
-    <button id="btnOpenModelerSide" class="btn accent" style="width:100%;margin-bottom:6px;">🧱 Abrir Criador de Modelos / Chars</button>
+    <div class="sec-title">Meus Modelos (aba Assets)</div>
+    <button id="btnOpenModelerSide" class="btn accent" style="width:100%;margin-bottom:6px;">🧱 Criar asset (aba Assets)</button>
     <div class="tool-grid" id="customAssetGrid"></div>
-    <div id="customAssetEmpty" style="font-size:10px;color:#78716C;">Nenhum ainda — crie acima ou na aba 🧱 Modelador.</div>
+    <div id="customAssetEmpty" style="font-size:10px;color:#78716C;">Nenhum ainda — crie na aba 🧱 Assets.</div>
    </div>
    <div>
     <div class="sec-title">Avatar de Teste</div>
@@ -662,5 +694,6 @@
  <script src="../src/studio/02-studio-regen-undo.js"></script>
  <script src="../src/studio/03-studio-ui-io.js"></script>
  <script src="../src/studio/04-studio-home.js"></script>
+ <script src="../src/studio/05-studio-topbars.js"></script>
 </body>
 </html>

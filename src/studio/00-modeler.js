@@ -2936,6 +2936,34 @@
         say('Modelo exportado.');
       });
 
+      // Carrega um modelo ({slices, palette|pal, name, kind, hp, dropKey}) no editor para edição.
+      function loadModelIntoEditor(d) {
+        const slices = d.slices;
+        if (!Array.isArray(slices) || !slices.length) throw new Error('arquivo sem "slices"');
+        const firstRow = typeof decodeRLERow === 'function' ? decodeRLERow(slices[0][0]) : slices[0][0];
+        const size = slices[0].length;
+        if (![16, 24, 32].includes(size) || firstRow.length !== size) throw new Error(`grade ${size} não suportada (use 16, 24 ou 32 quadrada)`);
+        newVolume(size);
+        document.getElementById('mSize').value = String(size);
+        pal = (d.palette || d.pal || DEFAULT_PAL).slice(0, 36);
+        for (let z = 0; z < Math.min(N, slices.length); z++)
+          for (let y = 0; y < N; y++) {
+            const rawRow = (slices[z] && slices[z][y]) || '';
+            const row = typeof decodeRLERow === 'function' ? decodeRLERow(rawRow) : rawRow;
+            for (let x = 0; x < N; x++) vol[z][y * N + x] = parseInt(row[x], 36) || 0;
+          }
+        if (d.name) document.getElementById('mName').value = d.name;
+        const impKind = d.kind || d.category || (d.solid ? 'solid' : 'decor');
+        kindSel.value = impKind;
+        if (destrOptsEl) destrOptsEl.style.display = impKind === 'destructible' ? 'flex' : 'none';
+        if (d.hp && document.getElementById('mHp')) document.getElementById('mHp').value = String(d.hp);
+        if (d.dropKey && document.getElementById('mDropKey')) document.getElementById('mDropKey').value = d.dropKey;
+        curColor = Math.min(curColor, pal.length - 1) || 1;
+        renderPalette();
+        drawEdit();
+        drawAll2d();
+      }
+
       document.getElementById('mBtnImport').addEventListener('click', () => document.getElementById('mFileImport').click());
       document.getElementById('mFileImport').addEventListener('change', (e) => {
         const f = e.target.files[0];
@@ -2944,30 +2972,7 @@
         reader.onload = () => {
           try {
             const d = JSON.parse(reader.result);
-            const slices = d.slices;
-            if (!Array.isArray(slices) || !slices.length) throw new Error('arquivo sem "slices"');
-            const firstRow = typeof decodeRLERow === 'function' ? decodeRLERow(slices[0][0]) : slices[0][0];
-            const size = slices[0].length;
-            if (![16, 24, 32].includes(size) || firstRow.length !== size) throw new Error(`grade ${size} não suportada (use 16, 24 ou 32 quadrada)`);
-            newVolume(size);
-            document.getElementById('mSize').value = String(size);
-            pal = (d.palette || d.pal || DEFAULT_PAL).slice(0, 36);
-            for (let z = 0; z < Math.min(N, slices.length); z++)
-              for (let y = 0; y < N; y++) {
-                const rawRow = (slices[z] && slices[z][y]) || '';
-                const row = typeof decodeRLERow === 'function' ? decodeRLERow(rawRow) : rawRow;
-                for (let x = 0; x < N; x++) vol[z][y * N + x] = parseInt(row[x], 36) || 0;
-              }
-            if (d.name) document.getElementById('mName').value = d.name;
-            const impKind = d.kind || d.category || (d.solid ? 'solid' : 'decor');
-            kindSel.value = impKind;
-            if (destrOptsEl) destrOptsEl.style.display = impKind === 'destructible' ? 'flex' : 'none';
-            if (d.hp && document.getElementById('mHp')) document.getElementById('mHp').value = String(d.hp);
-            if (d.dropKey && document.getElementById('mDropKey')) document.getElementById('mDropKey').value = d.dropKey;
-            curColor = Math.min(curColor, pal.length - 1) || 1;
-            renderPalette();
-            drawEdit();
-            drawAll2d();
+            loadModelIntoEditor(d);
             say('Modelo importado para edição.');
           } catch (err) {
             say('Falha ao importar: ' + err.message, false);
@@ -3002,6 +3007,8 @@
       // ---------- API para o Studio de Mundo ----------
       window.StudioModeler = {
         exportAssets: () => customAssets.map((a) => ({ ...a })),
+        loadModelIntoEditor,
+        currentKey: () => 'custom_' + slug((document.getElementById('mName').value || '').trim() || 'modelo'),
         importAssets: (list) => { (list || []).forEach((a) => { try { registerAsset(a); } catch (e) { console.error(e); } }); },
         registerAsset,
         generateCharacter,

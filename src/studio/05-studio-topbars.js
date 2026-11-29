@@ -1,0 +1,144 @@
+    // =========================================================================
+    // 3DISH STUDIO — BARRAS (global + contextual Mundo/Assets)
+    // Barra 1: início, projeto, abas, salvar, arquivo, conta.
+    // Barra 2 Mundo: desfazer/refazer, Gerar ▾, ▶️ Testar. Barra 2 Assets: biblioteca.
+    // Abas com endereço próprio: #mundo / #assets.
+    // =========================================================================
+    (function initStudioTopbars() {
+      const S = window.__STUDIO__;
+      if (!S || !S.cloud || !document.querySelector('.topbar-main') || window.__STUDIO_BOOT__) return;
+      const cloud = S.cloud;
+      const $ = (id) => document.getElementById(id);
+      const KIND_ICONS = { decor: '🌸', solid: '🪨', destructible: '💥', pickable: '✋', foliage: '🌿', fire: '🔥', avatar: '🧍' };
+
+      // ---------- Menus suspensos ----------
+      function closeMenus(except) {
+        document.querySelectorAll('.menu-pop').forEach(m => { if (m !== except) m.hidden = true; });
+      }
+      document.addEventListener('click', (e) => {
+        const trigger = e.target.closest('[data-menu]');
+        if (trigger) {
+          const pop = $(trigger.dataset.menu);
+          closeMenus(pop);
+          pop.hidden = !pop.hidden;
+          if (!pop.hidden && pop.id === 'libMenu') renderLibrary();
+          return;
+        }
+        if (e.target.closest('.menu-pop') && !e.target.closest('.menu-item')) return; // inputs do Gerar ▾
+        closeMenus(null);
+      });
+      window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(null); });
+      document.querySelectorAll('[data-go-home]').forEach(b => b.addEventListener('click', () => S.home && S.home.show()));
+
+      // ---------- Projeto + salvar ----------
+      const btnSave = $('btnSaveCloud');
+      function renderProject() {
+        const p = cloud.project;
+        const online = cloud.status === 'signed-in';
+        $('projName').textContent = p ? p.name : 'Sem projeto';
+        let status = 'local (offline)';
+        if (online) {
+          const d = p && p.slot ? cloud.slots[p.slot] : null;
+          status = d ? `☁️ Slot ${cloud.SLOT_IDS.indexOf(p.slot) + 1} · salvo ${new Date(d.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'não salvo';
+        }
+        $('projCloud').textContent = status;
+        btnSave.disabled = !online;
+        btnSave.title = online ? 'Salvar na nuvem (Ctrl+S)' : 'Nuvem indisponível — use Arquivo → Exportar .json';
+      }
+      async function saveProject() {
+        if (cloud.status !== 'signed-in') return;
+        const p = cloud.project;
+        if (!p || !p.slot) { $('btnCloudProjects').click(); return; } // escolher um slot
+        const label = btnSave.textContent;
+        btnSave.disabled = true; btnSave.textContent = '⏳ Salvando…';
+        try {
+          await cloud.save(p.slot, p.name);
+          btnSave.textContent = '✓ Salvo';
+        } catch (err) {
+          btnSave.textContent = label;
+          alert('Erro ao salvar: ' + err.message);
+        } finally {
+          setTimeout(() => { btnSave.textContent = label; renderProject(); }, 1400);
+        }
+      }
+      btnSave.addEventListener('click', saveProject);
+      $('projTitle').addEventListener('click', async () => {
+        const p = cloud.project;
+        if (!p) return;
+        const name = (prompt('Nome do projeto:', p.name) || '').trim().slice(0, 80);
+        if (!name || name === p.name) return;
+        p.name = name;
+        renderProject();
+        if (p.slot && cloud.status === 'signed-in') saveProject();
+      });
+      $('btnCloudProjects').textContent = '☁️ Salvar em outro slot…';
+
+      // ---------- Mundo: ▶️ Testar / ⏹ Parar ----------
+      const btnPlay = $('btnPlay');
+      function syncPlay() {
+        const testing = window.__STUDIO_EDIT_MODE__ === false;
+        btnPlay.textContent = testing ? '⏹ Parar' : '▶️ Testar';
+        btnPlay.classList.toggle('playing', testing);
+        document.body.classList.toggle('is-testing', testing);
+      }
+      btnPlay.addEventListener('click', () => {
+        (window.__STUDIO_EDIT_MODE__ === false ? $('btnModeEdit') : $('btnModeTest')).click();
+      });
+      $('btnModeEdit').addEventListener('click', syncPlay);
+      $('btnModeTest').addEventListener('click', syncPlay);
+
+      window.addEventListener('keydown', (e) => {
+        const t = e.target || {};
+        if (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return;
+        if (document.body.classList.contains('home-open')) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveProject(); return; }
+        if (e.key.toLowerCase() === 'p' && !e.ctrlKey && !e.metaKey && !document.body.classList.contains('in-modeler')) btnPlay.click();
+      });
+
+      // ---------- Assets: biblioteca ----------
+      const M = () => window.StudioModeler;
+      function renderLibrary() {
+        const pop = $('libMenu');
+        const list = M() ? M().exportAssets() : [];
+        if (!list.length) {
+          pop.innerHTML = '<div class="lib-empty">Nenhum asset neste projeto ainda.<br>Desenhe ou gere um modelo e clique em ➕ Salvar na Biblioteca (painel à esquerda).</div>';
+          return;
+        }
+        pop.innerHTML = '';
+        list.forEach((a) => {
+          const b = document.createElement('button');
+          b.className = 'menu-item';
+          const kind = a.kind || a.category || 'decor';
+          b.textContent = `${KIND_ICONS[kind] || '🧱'} ${a.name}`;
+          const meta = document.createElement('small');
+          meta.textContent = `${a.size}³ · ${kind}`;
+          b.appendChild(meta);
+          b.title = 'Abrir no editor';
+          b.addEventListener('click', () => {
+            try { M().loadModelIntoEditor({ ...a, palette: a.pal }); } catch (err) { alert(err.message); }
+          });
+          pop.appendChild(b);
+        });
+      }
+      $('btnLibUse').addEventListener('click', () => {
+        $('mBtnSave').click();
+        const key = M() && M().currentKey();
+        $('btnTabWorld').click();
+        const tool = key && document.querySelector(`#customAssetGrid [data-tool="prop_${key}"]`);
+        if (tool) tool.click();
+      });
+
+      // ---------- Abas com endereço (#mundo / #assets) ----------
+      const tabFor = (hash) => (hash === '#assets' ? $('btnTabModeler') : $('btnTabWorld'));
+      $('btnTabWorld').addEventListener('click', () => { history.replaceState(null, '', '#mundo'); closeMenus(null); });
+      $('btnTabModeler').addEventListener('click', () => {
+        if (window.__STUDIO_EDIT_MODE__ === false) $('btnModeEdit').click(); // sai do teste ao trocar de área
+        history.replaceState(null, '', '#assets');
+        closeMenus(null);
+      });
+      window.addEventListener('hashchange', () => tabFor(location.hash).click());
+      if (location.hash === '#assets') tabFor('#assets').click();
+
+      cloud.onChange(renderProject);
+      syncPlay();
+    })();
