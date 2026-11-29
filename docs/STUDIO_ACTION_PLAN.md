@@ -157,7 +157,7 @@ flowchart TD
 
 ## 7. Status de execução
 
-> Atualizado após a modularização completa do repositório e auditoria da suíte de testes (`tests/test_physics_invariants.py`, 8/8 testes passando com `node --check`, verificação de sincronismo dos HTMLs/CSS/JS gerados, integridade de links, redirecionamento de scripts legados e validação LF/UTF-8).
+> Atualizado após a modularização completa do repositório e auditoria da suíte de testes (`tests/test_physics_invariants.py`, 11/11 testes passando com `node --check`, verificação de sincronismo dos HTMLs/CSS/JS gerados, integridade de links, redirecionamento de scripts legados e validação LF/UTF-8).
 
 ### Feito (cada item na sua branch, mergeado em `dev-engine` / `dev-studio`)
 - **Grid configurável (parte da 1A):** `src/engine/00-world-config.js`; tamanhos 128 / 256 / 512 / 1080 escolhidos na carga (`?grid=N`), com seletor no Studio que recarrega a página. O Vale Felino continua em 1080.
@@ -190,6 +190,13 @@ Implementado em `src/studio/shell.html`, `src/studio/studio.css` e `src/studio/0
 3. *Interseção Ortogonal `Frente 2D × Lado 2D` (Visual Hull / Space Carving):* cruzamento de duas projeções ortogonais (`m2dFrontCanvas` × `m2dSideCanvas`) com seleção de cor pela superfície mais próxima e chanfro opcional nas 4 quinas extremas em seções `>= 4×4`, acompanhado de 3 silhuetas 2D de demonstração (`🗡️ Espada`, `🏺 Vaso/Poção`, `🧸 Bichinho Frente+Lado`).
 - **Redirecionamento de scripts legados (`chore/project-full-audit`):** `scripts/generate_room.py` e `scripts/generate_full_3d_room.py` redirecionados para `generate_mega_room.build_mega_room()` para evitar sobrescrita monolítica acidental de `examples/room-3d.html`.
 
+- **Studio 3Dish, export `.zip` & scripts (`feat/project-zip-and-script-injection`, `feat/3dish-branding`):** rebrand para *3Dish Studio*, API `window.ThreeDish`, exportação de projeto `.zip` com pastas de assets separadas e injeção de scripts de gameplay (preset *Blink 10u*).
+- **Projetos na nuvem (Firebase):** login Google obrigatório no Studio servido via `http(s)` (`authGateOverlay`), 3 slots por usuário em `users/{uid}/projects/{slot1..3}` com `firestore.rules` validando dono, slot e schema (`payloadJson` ≤ 600 KB). HTML publicado (`__STUDIO_BOOT__`) e `file://` não exigem login. Se o SDK do Firebase não carregar (offline / CDN bloqueado), o gate é fechado e só o botão ☁️ fica desabilitado (`fix/studio-offline-auth-gate`).
+- **Verificação em navegador (Chrome headless, 2026-11-28):** `index.html`, `studio/index.html` e os 4 `examples/*.html` carregam sem erros de console/rede; Studio percorrido (Mundo ↔ Modelador, Testar com WASD/pulo, Regenerar, Undo/Redo, Zoom, Projetos) sem erros, ~58 fps.
+
 ### Pendente / Observações
+- **Login obrigatório:** decidir se o Studio deve permitir "continuar sem login" (modo local) mesmo com o Firebase disponível; hoje só abre sem login offline ou via `file://`.
+- **Login Google não testado ponta a ponta:** depende de domínio autorizado em *Firebase Auth → Authorized domains* (`ruishalm.github.io`).
+- **Ícones emoji Unicode 13+ (🪣 🪵 🪨):** aparecem como quadrado vazio no Windows 10 (Segoe UI Emoji antiga) — trocar por emojis mais antigos ou ícones próprios.
 - **1A (resize em runtime sem reload) e desacoplamento completo de `generate_studio.py`:** `scripts/generate_studio.py` ainda inclui `src/terrain-world/*.js` para reaproveitar estruturas compartilhadas (`hmap`, `propModels`, `loop`), mas pula toda a inicialização do Vale Felino via `window.__IS_STUDIO__`.
 - **Verificação em navegador:** a suíte automatizada (`tests/test_physics_invariants.py`, 11/11) valida packs, builds, sintaxe JS combinada, links, invariantes matemáticos em Node e execução real do Modelador 8.1/8.2; inspeção visual manual interativa segue recomendada após alterações de UI.
