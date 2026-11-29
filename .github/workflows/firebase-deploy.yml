@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Deploy hosting + Firestore rules
+      - name: Deploy hosting
         env:
           GOOGLE_APPLICATION_CREDENTIALS_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STUDIO_3DISH }}
           TARGET: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
@@ -39,9 +39,9 @@ jobs:
           fi
           echo "$GOOGLE_APPLICATION_CREDENTIALS_JSON" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          # Firestore rules are shared by prod and dev (same database): deploy them
+          # manually with `firebase deploy --only firestore:rules`.
           ONLY="hosting:$TARGET"
-          # Firestore rules are shared by both sites: only production pushes them.
-          if [ "$TARGET" = "prod" ]; then ONLY="$ONLY,firestore:rules"; fi
           npx -y firebase-tools@latest deploy --project studio-3dish --only "$ONLY" --non-interactive \
             -m "${{ github.ref_name }} ${{ github.sha }}"
           rm -f "$RUNNER_TEMP/sa.json"
