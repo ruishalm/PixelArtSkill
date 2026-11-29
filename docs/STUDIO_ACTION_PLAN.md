@@ -200,3 +200,42 @@ Implementado em `src/studio/shell.html`, `src/studio/studio.css` e `src/studio/0
 - **Ícones emoji Unicode 13+ (🪣 🪵 🪨):** aparecem como quadrado vazio no Windows 10 (Segoe UI Emoji antiga) — trocar por emojis mais antigos ou ícones próprios.
 - **1A (resize em runtime sem reload) e desacoplamento completo de `generate_studio.py`:** `scripts/generate_studio.py` ainda inclui `src/terrain-world/*.js` para reaproveitar estruturas compartilhadas (`hmap`, `propModels`, `loop`), mas pula toda a inicialização do Vale Felino via `window.__IS_STUDIO__`.
 - **Verificação em navegador:** a suíte automatizada (`tests/test_physics_invariants.py`, 11/11) valida packs, builds, sintaxe JS combinada, links, invariantes matemáticos em Node e execução real do Modelador 8.1/8.2; inspeção visual manual interativa segue recomendada após alterações de UI.
+
+---
+
+## 9. Leva Studio 3Dish (nov/2026) — ✅ Implementado na `dev`
+
+Fluxo de branches a partir daqui: **cada feature num branch próprio → merge na `dev` → deploy manual em `studio-3dish-dev.web.app` → teste do dono → só então `dev` → `main` (prod `studio-3dish.web.app`), por comando explícito.**
+
+- **Projetos:** Home só com projetos (3 slots na nuvem); editor só abre com projeto aberto; projeto = mundo + biblioteca de assets. Novo projeto pede só nome + slot.
+- **Barras:** barra global (projeto, abas `#mundo` / `#assets`, Salvar Ctrl+S, Arquivo, conta) + barra contextual (Mundo: desfazer, 🌱 Gerar, ▶️ Testar/⏹ Parar com P; Assets: desfazer, 📚 Biblioteca, 🧥 Vestir, Usar no Mundo).
+- **Mundo elástico:** tamanho livre 64..2048 (presets são atalhos) e bordas ±32/+128, preservando o mundo centralizado (transferência por IndexedDB + reload). Mapa sempre quadrado.
+- **Salvamento binário:** mundo inteiro em gzip (`3DW1` + seções) em pedaços de 900 KB no Firestore (`projects/{slot}/chunks`); assets do projeto vão no mesmo binário (seção `assetsJson`). Sem Firebase Storage (exige plano Blaze).
+- **Modelador:** desfazer/refazer (limitado por memória), traço sem buracos (Bresenham), espelho também no balde, sliders regeram ao vivo só se não houve edição manual, rampas OKLab com hue-shift, colisor/sombra pelo tamanho real do modelo, mão direita em −X, grade livre 8..64, EDT exato O(N²) (Felzenszwalb).
+- **Personagens modulares + Vestir:** pipeline corpo → cabelo → chapéu → costas → mãos; assets gerados guardam a receita (`gen`); 🧥 Vestir regera um personagem base com peças soltas (rampas próprias de cabeça e costas).
+- **Biblioteca global:** `users/{uid}/library` (offline: localStorage); ⭐ guarda um asset do projeto, ↙ traz para outro projeto. Corrigido vazamento de assets entre projetos.
+- **Importar sprite / spritesheet (só cálculo):** detecção de grade (screenshots ampliados), remoção de fundo, quadros por componentes conexos, marcação Frente/Lado/Costas, casco visual ou inflação EDT, costas pela vista de costas ou por filtro de moda.
+
+## 10. Backlog / Ideias para o futuro
+
+### Decisões já tomadas
+- **IA:** evitar por enquanto. Quando entrar, **só um assistente geral** (mapa, assets, tudo) — não botões de IA por feature. Candidatos naturais quando chegar a hora: gerar vista lateral/costas de um sprite só de frente (alimenta o casco visual), separar partes do personagem (cabeça/braço/rabo) para dar profundidade própria a cada uma.
+- **Login obrigatório** no Studio online (sem "continuar sem login").
+- **Mapa quadrado:** formas livres virão pelo *void*, não por grid retangular (o motor usa um único `HALF_GRID` para os dois eixos em ~190 lugares).
+
+### Próximas features combinadas
+- **Void / ilhas flutuantes:** máscara `voidMask` (seção nova do binário) + ferramentas: pincel void, recortar forma (elipse/retângulo com borda orgânica por ruído), auto-ilha (oceano ligado à borda vira void), inverter (crateras). **Toggles por projeto:** borda (🏝️ ilha flutuante / ✂️ corte seco), cair no void (⬇️ cai e reaparece / 🧱 parede invisível), água na beira (💧 cachoeira no abismo / 🧱 segura), fundo (🌅 céu / 🌑 abismo / 🎨 cor livre).
+- **Spritesheet animada:** um modelo por quadro de animação + reprodução por quadros no motor (stepped animation); preset de layout "4 direções estilo RPG".
+
+### Melhorias técnicas conhecidas
+- **Casco visual não enxerga concavidades** (IoU ~0,72 no teste com gabarito): com 4+ vistas, refinar por *space carving* fotoconsistente (remover voxels cuja cor não bate com nenhuma vista).
+- **Vestir:** a cor de detalhe das duas mãos é compartilhada (paleta no limite de 36); peças editadas à mão não têm receita e não entram no Vestir.
+- **Grade do modelador > 64 (96/128):** atenção ao limite de largura de canvas (~16384 px) na folha de fatias (`N × camadas`).
+- **`studio/index.html` com 39 KB** para um limite de teste de 40 KB: o próximo crescimento do shell exige mover markup para JS (como a Home faz) ou rever o limite.
+- **Redimensionar o mundo sem recarregar** (1A) e desacoplar `generate_studio.py` de `src/terrain-world/`.
+
+### Infra
+- **Deploy automático:** o projeto Google Cloud proíbe chaves de conta de serviço; caminho recomendado é Workload Identity Federation (precisa `gcloud`). Hoje o deploy é manual (`firebase deploy --only hosting:dev` / `hosting:prod`).
+- **Prod e dev compartilham o mesmo Firestore:** testes no dev gravam nos dados reais; considerar um database separado para dev. Regras são publicadas à mão e valem para os dois.
+- **Emulador do Firebase** (precisa Java) para testar `firestore.rules` de verdade — hoje elas só são compiladas no deploy.
+- **Ícones emoji Unicode 13+ (🪣 🪵 🪨)** aparecem como quadrado no Windows 10.
