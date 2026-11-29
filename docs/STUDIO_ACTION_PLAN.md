@@ -250,7 +250,7 @@ Fluxo de branches a partir daqui: **cada feature num branch próprio → merge n
 - **Casco visual não enxerga concavidades** (IoU ~0,72 no teste com gabarito): com 4+ vistas, refinar por *space carving* fotoconsistente (remover voxels cuja cor não bate com nenhuma vista).
 - **Vestir:** a cor de detalhe das duas mãos é compartilhada (paleta no limite de 36); peças editadas à mão não têm receita e não entram no Vestir.
 - **Grade do modelador > 64 (96/128):** atenção ao limite de largura de canvas (~16384 px) na folha de fatias (`N × camadas`).
-- **`studio/index.html` com 39,6 KB** para um limite de teste de 40 KB: o próximo crescimento do shell exige mover markup para JS (como Home, Acervo e Void fazem) ou rever o limite.
+- **`studio/index.html`**: limite do teste subiu de 40 para 80 KB (o shell estava em ~39,8 KB). Interfaces dinâmicas continuam criadas por JS; markup estático pode ficar no shell.
 - **Redimensionar o mundo sem recarregar** (1A) e desacoplar `generate_studio.py` de `src/terrain-world/`.
 
 ### Infra
