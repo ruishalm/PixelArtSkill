@@ -824,6 +824,7 @@ ThreeDish.onKeyDown((code) => {
         SLOT_IDS,
         slots: cloudCache,
         currentSlot: null,
+        project: null, // { name, slot } do projeto aberto no editor
         slotsLoaded: false,
         onChange(fn) { cloudListeners.push(fn); fn(cloud); },
         emit() { cloudListeners.forEach(fn => { try { fn(cloud); } catch (e) { console.error(e); } }); },
@@ -910,6 +911,7 @@ ThreeDish.onKeyDown((code) => {
         await fbSdk.setDoc(fbSdk.doc(fbDb, 'users', cloud.user.uid, 'projects', slotId), record);
         cloudCache[slotId] = record;
         cloud.currentSlot = slotId;
+        cloud.project = { name: record.name, slot: slotId };
         renderCloudSlots();
         cloud.emit();
         return record;
