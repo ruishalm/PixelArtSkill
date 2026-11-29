@@ -220,6 +220,7 @@ Fluxo de branches a partir daqui: **cada feature num branch próprio → merge n
 - **Void / ilhas flutuantes (fase 1):** `voidMask` (seção do binário + `void.runs` no .json); seção Void & Ilhas na barra do Mundo: 🕳️ pincel void, 🧱 restaurar, 🏝️ auto-ilha (oceano ligado à borda vira void), ♻️ limpar. Toggles por projeto: borda (ilha flutuante com rocha embaixo em meia resolução / corte seco), cair (cai até z −70 e reaparece / parede invisível), água na beira (cachoeira com spray / face lisa), fundo (céu / abismo com estrelas / cor livre).
 - **Editor do Mundo enxuto:** à esquerda, coluna de 8 ícones (Relevo, Caverna, Pintar, Água, Void, Vento, Travar, Borracha; teclas 1–8) + painel de detalhes da ferramenta clicada (ações como toggle, inclusive as inversas; ações extras do grupo). **Shift troca para o par** (elevar↔rebaixar, escavar↔fechar, apagar↔restaurar chão, travar↔destravar, vento→limpar). **Pincel global** no pé do painel: slider (até 64) + campo numérico sem limite superior; `[ ]` em passos de ~10%. Barra direita com abas Objetos / Mundo (bordas & void, física, scripts) e botão de ocultar. Ícones SVG (`00a-icons.js`) no lugar de emojis nas barras do Mundo.
 - **Desempenho de props (impostores):** cada prop estático é desenhado como uma imagem pronta por (modelo, ângulo em 256 passos, escala), em vez de ~50 fatias; vento aplicado na hora em faixas horizontais (mesma curva quadrática); cache LRU de 48 MB e no máximo 10 imagens novas por quadro (girar a câmera cai no desenho por fatias). Entidades desenhadas de trás para frente por objeto (jogador = grupo com fatias intercaladas). Medido com 40 árvores perto: 43–50 ms → 5,4 ms/quadro (vento forte 8,8 ms; girando ≈ antes); exemplo do mundo 30 → 60 FPS.
+- **Acervo (fase 1):** painel grande sobre o mapa (botão Acervo na barra do Mundo e na aba Objetos): origens Projeto / Minha biblioteca / Padrões, tipos (Árvores, Construções, Pedras, Objetos, Itens, Personagens — pela receita do gerador ou pelo comportamento), busca por nome, miniaturas 3D, ações Usar no mundo (duplo clique), Adicionar ao projeto, Editar no modelador, Guardar/Remover na biblioteca; importar .json (asset, lista ou projeto exportado) e Sprite → 3D. "Criar família" aparece desabilitado (próxima fase).
 
 ## 10. Backlog / Ideias para o futuro
 
@@ -241,7 +242,7 @@ Fluxo de branches a partir daqui: **cada feature num branch próprio → merge n
 - **Casco visual não enxerga concavidades** (IoU ~0,72 no teste com gabarito): com 4+ vistas, refinar por *space carving* fotoconsistente (remover voxels cuja cor não bate com nenhuma vista).
 - **Vestir:** a cor de detalhe das duas mãos é compartilhada (paleta no limite de 36); peças editadas à mão não têm receita e não entram no Vestir.
 - **Grade do modelador > 64 (96/128):** atenção ao limite de largura de canvas (~16384 px) na folha de fatias (`N × camadas`).
-- **`studio/index.html` com 39 KB** para um limite de teste de 40 KB: o próximo crescimento do shell exige mover markup para JS (como a Home faz) ou rever o limite.
+- **`studio/index.html` com 39,6 KB** para um limite de teste de 40 KB: o próximo crescimento do shell exige mover markup para JS (como Home, Acervo e Void fazem) ou rever o limite.
 - **Redimensionar o mundo sem recarregar** (1A) e desacoplar `generate_studio.py` de `src/terrain-world/`.
 
 ### Infra
