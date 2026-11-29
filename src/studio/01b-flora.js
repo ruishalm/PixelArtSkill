@@ -128,16 +128,21 @@
           if (isBlocked(wx, wy)) continue;
           const c = getCellAt(wx, wy);
           if (!c || isWetMat(c.mat) || c.mat === MAT_SAND || c.mat === MAT_PATH || c.h > 52) continue;
-          let total = 0;
-          const ws = species.map((sp, si) => {
-            const region = Math.exp(3 * fbm2d(wx * 0.003 + 101.3 * (si + 1), wy * 0.003 - 57.1 * (si + 1)));
-            const w = sp.weight * zoneFactor(sp.zone, c.h) * region;
-            total += w;
-            return w;
-          });
-          let r = rng() * total, si = 0;
-          while (si < ws.length - 1 && r >= ws[si]) { r -= ws[si]; si++; }
-          const sp = species[si];
+          // espécie dominante da região vence (ruído por espécie + peso + altitude); borda com leve jitter.
+          // Espécies raras (peso < 0.3, ex.: árvore seca) aparecem soltas, sem formar bosque.
+          const rare = species.filter((s) => s.weight < 0.3);
+          let sp = null;
+          if (rare.length && rng() < rare.reduce((a, s) => a + s.weight, 0) * 0.25) sp = rare[Math.floor(rng() * rare.length)];
+          if (!sp) {
+            let best = -1e9;
+            species.forEach((s, si) => {
+              if (s.weight < 0.3) return;
+              const v = fbm2d(wx * 0.0022 + 101.3 * (si + 1), wy * 0.0022 - 57.1 * (si + 1))
+                + 0.12 * Math.log(s.weight) + 0.25 * Math.log(zoneFactor(s.zone, c.h)) + (rng() - 0.5) * 0.1;
+              if (v > best) { best = v; sp = s; }
+            });
+          }
+          if (!sp) sp = species[0];
           const v = Math.floor(rng() * VARIANTS);
           const before = props.length;
           addProp(keyOf(sp, v), wx, wy, { allowOnPath: false, angle: rng() * Math.PI * 2, scale: (sp.scale || 1) * (0.88 + rng() * 0.24) });
