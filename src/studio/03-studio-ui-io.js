@@ -449,6 +449,7 @@
           flora: S.flora ? S.flora.save() : undefined,
           groups: S.groups ? S.groups.save() : undefined,
           mixes: S.scatter ? S.scatter.save() : undefined,
+          vegMix: S.scatter ? S.scatter.saveVeg() : undefined,
           cover: S.cover ? S.cover.save() : undefined,
           void: S.voidTools ? S.voidTools.save() : undefined,
           customAssets: window.StudioModeler ? window.StudioModeler.exportAssets() : [],
@@ -494,7 +495,7 @@
         }
         if (S.flora) S.flora.load(data.flora);
         if (S.groups) S.groups.load(data.groups); // variantes precisam existir antes dos props fixos
-        if (S.scatter) S.scatter.load(data.mixes);
+        if (S.scatter) { S.scatter.load(data.mixes); S.scatter.loadVeg(data.vegMix); }
         if (S.cover) S.cover.load(data.cover);
         if (S.voidTools) S.voidTools.loadCfg(data.void);
         if (data.baseKind && baseKindSel) baseKindSel.value = data.baseKind;

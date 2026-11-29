@@ -3023,8 +3023,8 @@
 
         const baseR = 0.65 + thick * 0.48;
         const topR = Math.max(0.55, baseR * 0.54);
-        // Raizes radiais na base quando curvatura > 0
-        if (curve > 0) {
+        // Raizes radiais na base quando curvatura > 0 (arbusto não tem tronco nem raiz)
+        if (curve > 0 && crownType !== 'bush') {
           const numRoots = 2 + curve;
           const rAng0 = rng() * Math.PI * 2;
           for (let i = 0; i < numRoots; i++) {
@@ -3045,7 +3045,20 @@
         const trunkBendY = Math.sin(leanAng) * curve * 0.85;
         const crownAnchors = [];
 
-        if (branchCount === 1) {
+        if (crownType === 'bush') {
+          // Arbusto: tufo de bolotas no chão; galhos = quantidade de bolotas, espessura = largura do tufo
+          const lobes = 3 + branchCount;
+          const spread = 2.2 + thick * 0.7;
+          for (let i = 0; i < lobes; i++) {
+            const a = rng() * Math.PI * 2, r = spread * Math.sqrt(rng());
+            crownAnchors.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, z: 2.6 + rng() * 2.2 });
+          }
+          // galhinhos aparecendo embaixo
+          for (let i = 0; i < 3; i++) {
+            const a = rng() * Math.PI * 2;
+            drawSegment({ x: 0, y: 0, z: 0 }, { x: Math.cos(a) * spread * 0.6, y: Math.sin(a) * spread * 0.6, z: 2.4 }, 0.55, 0.42, 0, 0);
+          }
+        } else if (branchCount === 1) {
           const trunkTop = crownType === 'cones' ? 20.0 : 15.5;
           const tipX = trunkBendX * 0.55, tipY = trunkBendY * 0.55;
           drawSegment(
@@ -3129,7 +3142,12 @@
           }
         };
 
-        if (crownType === 'spheres') {
+        if (crownType === 'bush') {
+          crownAnchors.forEach((a, idx) => {
+            paintLeafLobe(a.x, a.y, a.z, 2.6 + rng() * 1.5, 2.6 + rng() * 1.5, 2.1 + rng() * 1.1, idx);
+          });
+          paintLeafLobe(0, 0, 5.6 + thick * 0.35, 2.8 + thick * 0.35, 2.8 + thick * 0.35, 2.2, 42);
+        } else if (crownType === 'spheres') {
           crownAnchors.forEach((a, idx) => {
             paintLeafLobe(a.x, a.y, a.z + 1.0, 3.8 + rng() * 1.3, 3.8 + rng() * 1.3, 2.9 + rng() * 1.0, idx);
             if (idx < 4) {
