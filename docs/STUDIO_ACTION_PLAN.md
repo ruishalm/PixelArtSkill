@@ -215,6 +215,8 @@ Fluxo de branches a partir daqui: **cada feature num branch próprio → merge n
 - **Personagens modulares + Vestir:** pipeline corpo → cabelo → chapéu → costas → mãos; assets gerados guardam a receita (`gen`); 🧥 Vestir regera um personagem base com peças soltas (rampas próprias de cabeça e costas).
 - **Biblioteca global:** `users/{uid}/library` (offline: localStorage); ⭐ guarda um asset do projeto, ↙ traz para outro projeto. Corrigido vazamento de assets entre projetos.
 - **Importar sprite / spritesheet (só cálculo):** detecção de grade (screenshots ampliados), remoção de fundo, quadros por componentes conexos, marcação Frente/Lado/Costas, casco visual ou inflação EDT, costas pela vista de costas ou por filtro de moda.
+- **Escala do relevo fixa:** o tamanho do mapa muda a quantidade de terreno, não o tamanho das formas (antes um mapa 256 espremia o relevo do 1080, 4,2× mais denso).
+- **Flora do projeto (fase 1):** 5 espécies padrão (uma por copa do gerador de árvores) × 3 variantes geradas uma vez cada; rotação/escala por instância; bosques por ruído de densidade + ruído de dominância por espécie + preferência de altitude; espaçamento mínimo por grade com jitter; teto de 400 árvores por 1080². Espécies salvas no projeto (`flora`); projeto antigo sem o campo mantém as árvores clássicas.
 
 ## 10. Backlog / Ideias para o futuro
 
@@ -224,6 +226,8 @@ Fluxo de branches a partir daqui: **cada feature num branch próprio → merge n
 - **Mapa quadrado:** formas livres virão pelo *void*, não por grid retangular (o motor usa um único `HALF_GRID` para os dois eixos em ~190 lugares).
 
 ### Próximas features combinadas
+- **Flora fase 2:** seção 🌳 Flora no popover Gerar (lista de espécies, peso, altitude, densidade, 🎲 rerolar variantes), espécie a partir de uma árvore do modelador (`gen`), 6ª copa **palmeira** (zona areia/praia).
+- **Desempenho de props:** cada árvore custa ~0,5–1 FPS no Chrome sem GPU; cachear o sprite de cada modelo por ângulo de câmera (re-render só ao girar).
 - **Void / ilhas flutuantes:** máscara `voidMask` (seção nova do binário) + ferramentas: pincel void, recortar forma (elipse/retângulo com borda orgânica por ruído), auto-ilha (oceano ligado à borda vira void), inverter (crateras). **Toggles por projeto:** borda (🏝️ ilha flutuante / ✂️ corte seco), cair no void (⬇️ cai e reaparece / 🧱 parede invisível), água na beira (💧 cachoeira no abismo / 🧱 segura), fundo (🌅 céu / 🌑 abismo / 🎨 cor livre).
 - **Spritesheet animada:** um modelo por quadro de animação + reprodução por quadros no motor (stepped animation); preset de layout "4 direções estilo RPG".
 
