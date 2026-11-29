@@ -496,3 +496,11 @@ button.auth-badge:hover { border-color: #78716C; }
 .gen-borders { align-items: center; }
 .gen-borders small { flex: 1; font-size: 11px; color: #A8A29E; }
 .gen-note { font-size: 10px; color: #78716C; }
+.dress-pop { min-width: 280px; padding: 10px; gap: 6px; }
+.dress-row { display: flex; flex-direction: column; gap: 4px; }
+.dress-row small, .dress-head { font-size: 11px; color: #A8A29E; }
+.dress-row .seed-input { width: 100%; padding: 6px 8px; font-size: 12px; }
+.dress-item { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.dress-item:hover { background: #3A3431; }
+.dress-item span { flex: 1; }
+.dress-item small { color: #78716C; font-size: 10px; }

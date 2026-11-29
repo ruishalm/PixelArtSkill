@@ -22,6 +22,7 @@
           closeMenus(pop);
           pop.hidden = !pop.hidden;
           if (!pop.hidden && pop.id === 'libMenu') renderLibrary();
+          if (!pop.hidden && pop.id === 'dressMenu') renderDress();
           return;
         }
         if (e.target.closest('.menu-pop') && !e.target.closest('.menu-item')) return; // inputs do Gerar ▾
@@ -120,6 +121,28 @@
           pop.appendChild(b);
         });
       }
+      // ---------- Assets: vestir personagem com peças soltas ----------
+      const SLOT_LABEL = { outfit_only: '👕 Roupa', headgear_only: '🎩 Cabeça', back_only: '🧥 Costas', rhand_only: '🗡️ Mão direita', lhand_only: '🛡️ Mão esquerda' };
+      function renderDress() {
+        const pop = $('dressMenu');
+        const all = M() ? M().exportAssets() : [];
+        const bases = all.filter((a) => M().isCharBase(a));
+        const equips = all.filter((a) => M().isCharEquip(a));
+        if (!bases.length) {
+          pop.innerHTML = '<div class="lib-empty">Nenhum personagem base ainda.<br>Gere um personagem (Completo ou Só corpo) e salve na biblioteca sem editar à mão.<br><br>Peças soltas: gere em modo "Só cabeça / roupa / costas / mão" e salve também.</div>';
+          return;
+        }
+        const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        pop.innerHTML = `<label class="dress-row"><small>Personagem base</small><select id="dressBase" class="seed-input">${bases.map((a) => `<option value="${esc(a.key)}">${esc(a.name)}</option>`).join('')}</select></label>
+          <small class="dress-head">Peças soltas</small>
+          ${equips.length ? equips.map((a) => `<label class="dress-item"><input type="checkbox" value="${esc(a.key)}"><span>${esc(a.name)}</span><small>${SLOT_LABEL[a.gen.opts.partMode] || ''}</small></label>`).join('') : '<div class="lib-empty">Nenhuma peça solta salva ainda.</div>'}
+          <hr><button class="menu-item" id="btnDressApply">🧥 Vestir no editor</button>`;
+        $('btnDressApply').addEventListener('click', () => {
+          const keys = [...pop.querySelectorAll('.dress-item input:checked')].map((i) => i.value);
+          try { M().dressCharacter($('dressBase').value, keys); } catch (err) { alert(err.message); }
+        });
+      }
+
       $('btnLibUse').addEventListener('click', () => {
         $('mBtnSave').click();
         const key = M() && M().currentKey();
