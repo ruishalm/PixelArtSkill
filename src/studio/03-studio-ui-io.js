@@ -792,6 +792,7 @@ ThreeDish.onKeyDown((code) => {
       }
 
       // Firebase Auth (Google) + Firestore 3 Slots (users/{uid}/projects/slot1..slot3)
+      // Exposed as S.cloud; the Home screen (04-studio-home.js) owns the login UI.
       const FIREBASE_CONFIG = {
         apiKey: 'AIzaSyDbpwPefMoOSplja9lr3y3IQXXgHt1wei0',
         authDomain: 'studio-3dish.firebaseapp.com',
@@ -801,8 +802,6 @@ ThreeDish.onKeyDown((code) => {
         appId: '1:213287230738:web:cae71b9155c68c236167cb'
       };
       const SLOT_IDS = ['slot1', 'slot2', 'slot3'];
-      const authGate = document.getElementById('authGateOverlay');
-      const authMsg = document.getElementById('authGateMsg');
       const userBadge = document.getElementById('authUserBadge');
       const btnLogout = document.getElementById('btnAuthLogout');
       const btnCloud = document.getElementById('btnCloudProjects');
@@ -812,9 +811,59 @@ ThreeDish.onKeyDown((code) => {
 
       let fbAuth = null;
       let fbDb = null;
-      let fbUser = null;
       let fbSdk = null;
+      let fbProvider = null;
       const cloudCache = { slot1: null, slot2: null, slot3: null };
+      const cloudListeners = [];
+
+      // status: 'loading' | 'signed-out' | 'signed-in' | 'unavailable'
+      const cloud = (S.cloud = {
+        status: 'loading',
+        error: null,
+        user: null,
+        SLOT_IDS,
+        slots: cloudCache,
+        currentSlot: null,
+        slotsLoaded: false,
+        onChange(fn) { cloudListeners.push(fn); fn(cloud); },
+        emit() { cloudListeners.forEach(fn => { try { fn(cloud); } catch (e) { console.error(e); } }); },
+        async signIn() {
+          if (!fbAuth) throw new Error('Firebase ainda não carregou.');
+          await fbSdk.signInWithPopup(fbAuth, fbProvider);
+        },
+        async signOut() { if (fbAuth) await fbSdk.signOut(fbAuth); },
+        refresh: refreshCloudSlots,
+        save: saveCloudSlot,
+        remove: deleteCloudSlot,
+        parse(slotId) {
+          const d = cloudCache[slotId];
+          return d ? JSON.parse(d.payloadJson) : null;
+        },
+        // Opens a slot; returns false when the page must reload at another grid size.
+        open(slotId) {
+          const parsed = cloud.parse(slotId);
+          if (!parsed) throw new Error('Slot vazio.');
+          if (parsed.gridW && parsed.gridW !== mw) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('grid', String(parsed.gridW));
+            url.searchParams.set('open', slotId);
+            window.location.href = url.toString();
+            return false;
+          }
+          loadProject(parsed);
+          cloud.currentSlot = slotId;
+          cloud.emit();
+          return true;
+        },
+        loadProject,
+        buildProjectPayload
+      });
+
+      function setCloudStatus(status, error = null) {
+        cloud.status = status;
+        cloud.error = error;
+        cloud.emit();
+      }
 
       function compactPayloadForCloud(payload) {
         let json = JSON.stringify(payload);
@@ -830,13 +879,77 @@ ThreeDish.onKeyDown((code) => {
         return json;
       }
 
+      // Small JPEG of the minimap (terrain overview) used as the project card thumbnail.
+      function captureThumb() {
+        try {
+          if (typeof mmBase === 'undefined' || !mmBase.width) return null;
+          const c = document.createElement('canvas');
+          c.width = 160; c.height = 160;
+          const cx = c.getContext('2d');
+          cx.imageSmoothingEnabled = false;
+          cx.drawImage(mmBase, 0, 0, 160, 160);
+          const url = c.toDataURL('image/jpeg', 0.7);
+          return url.length < 60000 ? url : null;
+        } catch (_) { return null; }
+      }
+
+      async function saveCloudSlot(slotId, name) {
+        if (!cloud.user || !fbDb) throw new Error('Faça login para salvar na nuvem.');
+        const idx = SLOT_IDS.indexOf(slotId);
+        if (idx < 0) throw new Error('Slot inválido.');
+        const record = {
+          uid: cloud.user.uid,
+          name: (name || `Projeto ${idx + 1}`).trim().slice(0, 80) || `Projeto ${idx + 1}`,
+          gridW: mw,
+          seed: WORLD_SEED,
+          updatedAt: Date.now(),
+          payloadJson: compactPayloadForCloud(buildProjectPayload())
+        };
+        const thumb = captureThumb();
+        if (thumb) record.thumb = thumb;
+        await fbSdk.setDoc(fbSdk.doc(fbDb, 'users', cloud.user.uid, 'projects', slotId), record);
+        cloudCache[slotId] = record;
+        cloud.currentSlot = slotId;
+        renderCloudSlots();
+        cloud.emit();
+        return record;
+      }
+
+      // users/{uid}: perfil criado no primeiro login e atualizado a cada login.
+      async function upsertUserProfile(user) {
+        const ref = fbSdk.doc(fbDb, 'users', user.uid);
+        const now = Date.now();
+        const profile = {
+          displayName: (user.displayName || '').slice(0, 120),
+          email: user.email || '',
+          photoURL: (user.photoURL || '').slice(0, 2048),
+          lastLoginAt: now
+        };
+        const snap = await fbSdk.getDoc(ref);
+        if (snap.exists()) await fbSdk.updateDoc(ref, profile);
+        else await fbSdk.setDoc(ref, { ...profile, createdAt: now });
+      }
+
+      async function deleteCloudSlot(slotId) {
+        if (!cloud.user || !fbDb) return;
+        await fbSdk.deleteDoc(fbSdk.doc(fbDb, 'users', cloud.user.uid, 'projects', slotId));
+        cloudCache[slotId] = null;
+        if (cloud.currentSlot === slotId) cloud.currentSlot = null;
+        renderCloudSlots();
+        cloud.emit();
+      }
+
+      function setCloudMsg(color, text) {
+        if (cloudMsg) { cloudMsg.style.color = color; cloudMsg.textContent = text; }
+      }
+
       function renderCloudSlots() {
         if (!cloudList) return;
         cloudList.innerHTML = '';
         SLOT_IDS.forEach((slotId, idx) => {
           const docData = cloudCache[slotId];
           const row = document.createElement('div');
-          row.className = 'cloud-slot-row';
+          row.className = 'cloud-slot-row' + (cloud.currentSlot === slotId ? ' current' : '');
           const nameInput = document.createElement('input');
           nameInput.type = 'text';
           nameInput.className = 'mtxt';
@@ -853,12 +966,9 @@ ThreeDish.onKeyDown((code) => {
 
           const meta = document.createElement('div');
           meta.className = 'cloud-slot-meta';
-          if (docData) {
-            const dt = new Date(docData.updatedAt || Date.now()).toLocaleString();
-            meta.textContent = `${docData.gridW}×${docData.gridW} • Seed ${docData.seed} • ${dt}`;
-          } else {
-            meta.textContent = 'Vazio';
-          }
+          meta.textContent = docData
+            ? `${docData.gridW}×${docData.gridW} • Seed ${docData.seed} • ${new Date(docData.updatedAt || Date.now()).toLocaleString()}`
+            : 'Vazio';
 
           const actions = document.createElement('div');
           actions.className = 'mrow';
@@ -866,26 +976,14 @@ ThreeDish.onKeyDown((code) => {
           bSave.className = 'btn accent';
           bSave.textContent = '☁️ Salvar aqui';
           bSave.onclick = async () => {
-            if (!fbUser || !fbDb || !fbSdk) return;
+            if (docData && cloud.currentSlot !== slotId && !confirm(`Sobrescrever "${docData.name}" no Slot ${idx + 1}?`)) return;
+            bSave.disabled = true;
             try {
-              const name = (nameInput.value || `Projeto ${idx + 1}`).trim().slice(0, 80);
-              const payload = buildProjectPayload();
-              const payloadJson = compactPayloadForCloud(payload);
-              const record = {
-                uid: fbUser.uid,
-                name,
-                gridW: mw,
-                seed: WORLD_SEED,
-                updatedAt: Date.now(),
-                payloadJson
-              };
-              await fbSdk.setDoc(fbSdk.doc(fbDb, 'users', fbUser.uid, 'projects', slotId), record);
-              cloudCache[slotId] = record;
-              renderCloudSlots();
-              if (cloudMsg) { cloudMsg.style.color = '#86EFAC'; cloudMsg.textContent = `✅ Salvo no Slot ${idx + 1}!`; }
+              await saveCloudSlot(slotId, nameInput.value);
+              setCloudMsg('#86EFAC', `✅ Salvo no Slot ${idx + 1}!`);
             } catch (err) {
-              if (cloudMsg) { cloudMsg.style.color = '#FCA5A5'; cloudMsg.textContent = '❌ ' + err.message; }
-            }
+              setCloudMsg('#FCA5A5', '❌ ' + err.message);
+            } finally { bSave.disabled = false; }
           };
 
           const bLoad = document.createElement('button');
@@ -893,18 +991,9 @@ ThreeDish.onKeyDown((code) => {
           bLoad.textContent = '📂 Carregar';
           bLoad.disabled = !docData;
           bLoad.onclick = () => {
-            if (!docData) return;
             try {
-              const parsed = JSON.parse(docData.payloadJson);
-              if (parsed.gridW && parsed.gridW !== mw) {
-                alert(`Este projeto é ${parsed.gridW}×${parsed.gridW}. Troque o seletor "Mapa" para ${parsed.gridW} e carregue novamente.`);
-                return;
-              }
-              loadProject(parsed);
-              if (cloudModal) cloudModal.style.display = 'none';
-            } catch (err) {
-              if (cloudMsg) { cloudMsg.style.color = '#FCA5A5'; cloudMsg.textContent = '❌ ' + err.message; }
-            }
+              if (cloud.open(slotId) && cloudModal) cloudModal.style.display = 'none';
+            } catch (err) { setCloudMsg('#FCA5A5', '❌ ' + err.message); }
           };
 
           const bDel = document.createElement('button');
@@ -912,16 +1001,11 @@ ThreeDish.onKeyDown((code) => {
           bDel.textContent = '🗑️ Apagar';
           bDel.disabled = !docData;
           bDel.onclick = async () => {
-            if (!fbUser || !fbDb || !fbSdk || !docData) return;
-            if (!confirm(`Apagar "${docData.name}" do Slot ${idx + 1}?`)) return;
+            if (!docData || !confirm(`Apagar "${docData.name}" do Slot ${idx + 1}?`)) return;
             try {
-              await fbSdk.deleteDoc(fbSdk.doc(fbDb, 'users', fbUser.uid, 'projects', slotId));
-              cloudCache[slotId] = null;
-              renderCloudSlots();
-              if (cloudMsg) { cloudMsg.style.color = '#FDE68A'; cloudMsg.textContent = `Slot ${idx + 1} apagado.`; }
-            } catch (err) {
-              if (cloudMsg) { cloudMsg.style.color = '#FCA5A5'; cloudMsg.textContent = '❌ ' + err.message; }
-            }
+              await deleteCloudSlot(slotId);
+              setCloudMsg('#FDE68A', `Slot ${idx + 1} apagado.`);
+            } catch (err) { setCloudMsg('#FCA5A5', '❌ ' + err.message); }
           };
 
           actions.append(bSave, bLoad, bDel);
@@ -931,33 +1015,33 @@ ThreeDish.onKeyDown((code) => {
       }
 
       async function refreshCloudSlots() {
-        if (!fbUser || !fbDb || !fbSdk) return;
+        if (!cloud.user || !fbDb) return;
         for (const s of SLOT_IDS) cloudCache[s] = null;
-        const snap = await fbSdk.getDocs(fbSdk.collection(fbDb, 'users', fbUser.uid, 'projects'));
+        const snap = await fbSdk.getDocs(fbSdk.collection(fbDb, 'users', cloud.user.uid, 'projects'));
         snap.forEach((d) => {
           if (SLOT_IDS.includes(d.id)) cloudCache[d.id] = d.data();
         });
+        cloud.slotsLoaded = true;
         renderCloudSlots();
+        cloud.emit();
       }
 
       btnCloud?.addEventListener('click', async () => {
-        if (!fbUser) {
-          if (authGate) authGate.style.display = 'flex';
-          return;
-        }
-        if (cloudMsg) cloudMsg.textContent = '';
+        if (!cloud.user) return;
+        setCloudMsg('#86EFAC', '');
         if (cloudModal) cloudModal.style.display = 'flex';
-        try { await refreshCloudSlots(); } catch (err) {
-          if (cloudMsg) { cloudMsg.style.color = '#FCA5A5'; cloudMsg.textContent = '❌ ' + err.message; }
-        }
+        try { await refreshCloudSlots(); } catch (err) { setCloudMsg('#FCA5A5', '❌ ' + err.message); }
       });
       document.getElementById('btnCloseCloudModal')?.addEventListener('click', () => {
         if (cloudModal) cloudModal.style.display = 'none';
       });
+      btnLogout?.addEventListener('click', () => { cloud.signOut(); });
 
       const canUseFirebase = !window.__STUDIO_BOOT__ && typeof window.location === 'object' && /^https?:$/.test(window.location.protocol);
-      if (canUseFirebase && authGate) {
-        authGate.style.display = 'flex';
+      if (!canUseFirebase) {
+        cloud.status = 'unavailable';
+        if (btnCloud) btnCloud.disabled = true;
+      } else {
         (async () => {
           try {
             const [appMod, authMod, fsMod] = await Promise.all([
@@ -969,48 +1053,43 @@ ThreeDish.onKeyDown((code) => {
             fbAuth = authMod.getAuth(fbApp);
             fbDb = fsMod.getFirestore(fbApp);
             fbSdk = { ...authMod, ...fsMod };
-            const provider = new authMod.GoogleAuthProvider();
+            fbProvider = new authMod.GoogleAuthProvider();
+            fbProvider.setCustomParameters({ prompt: 'select_account' });
 
             authMod.onAuthStateChanged(fbAuth, async (user) => {
-              fbUser = user;
-              if (user) {
-                authGate.style.display = 'none';
-                if (userBadge) {
-                  userBadge.textContent = user.displayName || user.email || 'Conectado';
-                  userBadge.style.display = '';
+              cloud.user = user;
+              if (userBadge) {
+                userBadge.innerHTML = '';
+                if (user) {
+                  if (user.photoURL) {
+                    const img = document.createElement('img');
+                    img.src = user.photoURL; img.alt = ''; img.referrerPolicy = 'no-referrer';
+                    userBadge.appendChild(img);
+                  }
+                  userBadge.appendChild(document.createTextNode((user.displayName || user.email || 'Conectado').split(' ')[0]));
                 }
-                if (btnLogout) btnLogout.style.display = '';
-                try { await refreshCloudSlots(); } catch (_) {}
-              } else {
-                authGate.style.display = 'flex';
-                if (userBadge) userBadge.style.display = 'none';
-                if (btnLogout) btnLogout.style.display = 'none';
+                userBadge.style.display = user ? '' : 'none';
               }
-            });
-
-            document.getElementById('btnGoogleLogin')?.addEventListener('click', async () => {
-              if (authMsg) { authMsg.style.color = '#FDE68A'; authMsg.textContent = 'Abrindo login Google...'; }
-              try {
-                await authMod.signInWithPopup(fbAuth, provider);
-              } catch (err) {
-                const hint = err.code === 'auth/unauthorized-domain'
-                  ? ` Domínio "${window.location.hostname}" não autorizado em Firebase Auth > Settings > Authorized domains.`
-                  : '';
-                if (authMsg) { authMsg.style.color = '#FCA5A5'; authMsg.textContent = (err.message || err.code) + hint; }
+              if (btnLogout) btnLogout.style.display = user ? '' : 'none';
+              if (!user) {
+                for (const s of SLOT_IDS) cloudCache[s] = null;
+                cloud.currentSlot = null;
+                cloud.slotsLoaded = false;
+                setCloudStatus('signed-out');
+                return;
               }
-            });
-
-            btnLogout?.addEventListener('click', async () => {
-              await authMod.signOut(fbAuth);
+              setCloudStatus('signed-in');
+              upsertUserProfile(user).catch(err => console.warn('[3Dish] perfil do usuário não salvo:', err));
+              try { await refreshCloudSlots(); } catch (err) { cloud.error = err; cloud.emit(); }
             });
           } catch (err) {
             // Offline / CDN blocked: never lock the editor; only cloud slots become unavailable.
-            authGate.style.display = 'none';
             if (btnCloud) {
               btnCloud.disabled = true;
               btnCloud.title = 'Nuvem indisponível (falha ao carregar Firebase): ' + err.message;
             }
             console.warn('[3Dish] Firebase indisponível, Studio segue offline:', err);
+            setCloudStatus('unavailable', err);
           }
         })();
       }
