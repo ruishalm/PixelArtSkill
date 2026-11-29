@@ -100,8 +100,8 @@
         const stream = new Blob([u8]).stream().pipeThrough(mode === 'gzip' ? new CompressionStream('gzip') : new DecompressionStream('gzip'));
         return new Uint8Array(await new Response(stream).arrayBuffer());
       }
-      async function encodeWorld() {
-        const secs = WORLD_SECTIONS();
+      async function encodeWorld(extra = {}) {
+        const secs = { ...WORLD_SECTIONS(), ...extra };
         const sections = Object.entries(secs).map(([k, a]) => ({ k, t: a.constructor.name, n: a.length }));
         const header = new TextEncoder().encode(JSON.stringify({ v: 1, N: mw, sections }));
         let total = 8 + header.length;
@@ -1011,6 +1011,9 @@ ThreeDish.onKeyDown((code) => {
             return false;
           }
           const world = cloudCache[slotId].format === 2 ? await fetchCloudWorld(slotId) : null;
+          if (world && world.arrays.assetsJson) {
+            parsed.customAssets = JSON.parse(new TextDecoder().decode(world.arrays.assetsJson));
+          }
           loadProject(parsed);
           if (world) applyWorld(world);
           cloud.currentSlot = slotId;
@@ -1079,7 +1082,10 @@ ThreeDish.onKeyDown((code) => {
         const payload = buildProjectPayload();
         delete payload.pinnedCells;
         delete payload.caveSparse;
-        const gz = await encodeWorld();
+        // assets (até 64³ cada) vão comprimidos no binário, não no JSON limitado a ~580 KB
+        const assetsBytes = new TextEncoder().encode(JSON.stringify(payload.customAssets || []));
+        delete payload.customAssets;
+        const gz = await encodeWorld({ assetsJson: assetsBytes });
         const chunks = Math.ceil(gz.length / CHUNK_BYTES);
         if (chunks > MAX_CHUNKS) throw new Error(`Mundo grande demais para a nuvem (${Math.round(gz.length / 1048576)} MB).`);
         const record = {
