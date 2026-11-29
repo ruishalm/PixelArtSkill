@@ -30,11 +30,10 @@
     }
 
     // apaga as colunas void das fatias de terreno/grama já assadas (buffers Uint32 recortados)
-    function clearVoidInTightBufs(bufs, minX, minY, wArr, hArr) {
+    function clearVoidInTightBufs(bufs, minX, minY, wArr, hArr, rx0 = 0, ry0 = 0, rx1 = mw - 1, ry1 = mh - 1) {
       if (typeof voidMask === 'undefined') return;
-      for (let idx = 0; idx < voidMask.length; idx++) {
-        if (!voidMask[idx]) continue;
-        const mx = idx % mw, my = (idx - mx) / mw;
+      for (let my = ry0; my <= ry1; my++) for (let mx = rx0; mx <= rx1; mx++) {
+        if (!voidMask[my * mw + mx]) continue;
         for (let i = 0; i < bufs.length; i++) {
           const buf = bufs[i];
           if (!buf) continue;

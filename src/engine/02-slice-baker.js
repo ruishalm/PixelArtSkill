@@ -838,8 +838,8 @@
       }
 
       if (typeof clearVoidInTightBufs === 'function') {
-        clearVoidInTightBufs(terrainBufs, tMinX, tMinY, tW, tH);
-        clearVoidInTightBufs(grassBufs, gMinX, gMinY, gW, gH);
+        clearVoidInTightBufs(terrainBufs, tMinX, tMinY, tW, tH, rx0, ry0, rx1, ry1);
+        clearVoidInTightBufs(grassBufs, gMinX, gMinY, gW, gH, rx0, ry0, rx1, ry1);
       }
       return { terrainBufs, tMinX, tMinY, tW, tH, grassBufs, gMinX, gMinY, gW, gH };
     }
@@ -865,47 +865,70 @@
     // espaço reservado no atlas além dos níveis com conteúdo: o pincel sobe/desce sem refazer o bloco
     const TILE_HEAD_UP = 16, TILE_HEAD_DOWN = 4;
     const TS = TILE + 1; // espaço de cada nível no atlas (bloco + 1 célula de sobreposição)
-    function bakeTile(tx, ty) {
+    // Monta o atlas de um bloco (puro, sem DOM: roda na página ou no Worker de blocos).
+    // meta: t/g = [z, sx, sy] (posição do nível no atlas), tb/gb = [z, x0, y0, x1, y1] (retângulo com conteúdo)
+    function buildTileAtlas(tx, ty) {
       const x0 = tx * TILE, y0 = ty * TILE;
       // +1 célula à direita/abaixo: os blocos se sobrepõem 1 célula e a borda suavizada do desenho rotacionado não abre fresta
       const x1 = Math.min(mw - 1, x0 + TILE), y1 = Math.min(mh - 1, y0 + TILE);
       const R = bakeRegion(x0, y0, x1, y1);
-      const tile = { tx, ty, x0, y0, t: new Map(), g: new Map(), tb: new Map(), gb: new Map(), canvas: null, bytes: 0, used: ++tileTick };
+      const meta = { t: [], g: [], tb: [], gb: [] };
       // níveis com conteúdo + folga contígua acima/abaixo
       const span = (bufs) => { let lo = 1e9, hi = -1e9; bufs.forEach((b, i) => { if (b) { lo = Math.min(lo, i + Z_MIN); hi = Math.max(hi, i + Z_MIN); } }); return lo <= hi ? [lo, hi] : null; };
       const sT = span(R.terrainBufs), sG = span(R.grassBufs);
       const slots = [];
       if (sT) for (let z = Math.max(Z_MIN, sT[0] - TILE_HEAD_DOWN); z <= Math.min(TERRAIN_Z_MAX, sT[1] + TILE_HEAD_UP); z++) slots.push(['t', z]);
       if (sG) for (let z = Math.max(Z_MIN, sG[0] - TILE_HEAD_DOWN); z <= Math.min(Z_GRASS_MAX, sG[1] + TILE_HEAD_UP); z++) slots.push(['g', z]);
-      if (slots.length) {
-        const cols = 8, W = cols * TS, H = Math.ceil(slots.length / cols) * TS;
-        const atlas = new Uint32Array(W * H);
-        slots.forEach(([kind, z], j) => {
-          const sx = (j % cols) * TS, sy = Math.floor(j / cols) * TS;
-          tile[kind].set(z, [sx, sy]);
-          const i = z - Z_MIN;
-          const isT = kind === 't';
-          const buf = (isT ? R.terrainBufs : R.grassBufs)[i];
-          if (!buf) return;
-          const ox = (isT ? R.tMinX : R.gMinX)[i], oy = (isT ? R.tMinY : R.gMinY)[i], w = (isT ? R.tW : R.gW)[i], h = (isT ? R.tH : R.gH)[i];
-          for (let yy = 0; yy < h; yy++) atlas.set(buf.subarray(yy * w, yy * w + w), (sy + oy - y0 + yy) * W + sx + ox - x0);
-          tile[isT ? 'tb' : 'gb'].set(z, [ox, oy, ox + w - 1, oy + h - 1]);
-        });
-        const cv = document.createElement('canvas');
-        cv.width = W; cv.height = H;
-        const cx = cv.getContext('2d');
-        const img = cx.createImageData(W, H);
-        new Uint32Array(img.data.buffer).set(atlas);
-        cx.putImageData(img, 0, 0);
-        tile.canvas = cv;
-        tile.bytes = W * H * 4;
-      }
+      if (!slots.length) return { tx, ty, meta, W: 0, H: 0, atlas: null };
+      const cols = 8, W = cols * TS, H = Math.ceil(slots.length / cols) * TS;
+      const atlas = new Uint32Array(W * H);
+      slots.forEach(([kind, z], j) => {
+        const sx = (j % cols) * TS, sy = Math.floor(j / cols) * TS;
+        meta[kind].push([z, sx, sy]);
+        const i = z - Z_MIN;
+        const isT = kind === 't';
+        const buf = (isT ? R.terrainBufs : R.grassBufs)[i];
+        if (!buf) return;
+        const ox = (isT ? R.tMinX : R.gMinX)[i], oy = (isT ? R.tMinY : R.gMinY)[i], w = (isT ? R.tW : R.gW)[i], h = (isT ? R.tH : R.gH)[i];
+        for (let yy = 0; yy < h; yy++) atlas.set(buf.subarray(yy * w, yy * w + w), (sy + oy - y0 + yy) * W + sx + ox - x0);
+        meta[isT ? 'tb' : 'gb'].push([z, ox, oy, ox + w - 1, oy + h - 1]);
+      });
+      return { tx, ty, meta, W, H, atlas };
+    }
+    function atlasToCanvas(atlas, W, H) {
+      const cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      const cx = cv.getContext('2d');
+      const img = cx.createImageData(W, H);
+      new Uint32Array(img.data.buffer).set(atlas);
+      cx.putImageData(img, 0, 0);
+      return cv;
+    }
+    // registra um bloco pronto no cache (image = canvas ou ImageBitmap vindo do Worker)
+    function installTile(tx, ty, meta, W, H, image) {
+      const toMap = (list) => new Map(list.map(([z, ...r]) => [z, r]));
+      const tile = { tx, ty, x0: tx * TILE, y0: ty * TILE, t: toMap(meta.t), g: toMap(meta.g), tb: toMap(meta.tb), gb: toMap(meta.gb), canvas: image, bytes: image ? W * H * 4 : 0, used: ++tileTick };
       const k = tileKey(tx, ty);
       const old = tileCache.get(k);
-      if (old) tileBytes -= old.bytes;
+      if (old) { tileBytes -= old.bytes; if (old.canvas && old.canvas.close) old.canvas.close(); }
       tileCache.set(k, tile);
       tileBytes += tile.bytes;
       return tile;
+    }
+    function bakeTile(tx, ty) {
+      const A = buildTileAtlas(tx, ty);
+      return installTile(tx, ty, A.meta, A.W, A.H, A.atlas ? atlasToCanvas(A.atlas, A.W, A.H) : null);
+    }
+    // o pincel cola pixels no atlas: um bloco vindo do Worker (ImageBitmap) vira canvas na primeira edição
+    function tileCanvas(tile) {
+      if (tile.canvas && !tile.canvas.getContext) {
+        const cv = document.createElement('canvas');
+        cv.width = tile.canvas.width; cv.height = tile.canvas.height;
+        cv.getContext('2d').drawImage(tile.canvas, 0, 0);
+        tile.canvas.close();
+        tile.canvas = cv;
+      }
+      return tile.canvas;
     }
     // o desenho só precisa dos níveis com conteúdo (os de folga ficam fora até receberem pixels)
     function tileAt(mx, my) {
@@ -930,19 +953,23 @@
       const t0 = performance.now();
       const firstFrame = list.length === 0;
       missing.sort((p, q) => p[2] - q[2]);
-      for (const [tx, ty] of missing) {
-        if (!firstFrame && list.length && performance.now() - t0 > TILE_MS_BUDGET) break;
-        list.push(bakeTile(tx, ty));
+      const ring = [];
+      for (let ty = Math.max(0, ty0 - 1); ty <= Math.min(maxTy, ty1 + 1); ty++) for (let tx = Math.max(0, tx0 - 1); tx <= Math.min(maxTx, tx1 + 1); tx++) {
+        if (tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) continue;
+        if (!tileCache.has(tileKey(tx, ty))) ring.push([tx, ty, (tx - ccx) ** 2 + (ty - ccy) ** 2]);
       }
-      // pré-carrega o anel em volta da tela com o tempo que sobrou
-      if (performance.now() - t0 < TILE_MS_BUDGET) {
-        const ring = [];
-        for (let ty = Math.max(0, ty0 - 1); ty <= Math.min(maxTy, ty1 + 1); ty++) for (let tx = Math.max(0, tx0 - 1); tx <= Math.min(maxTx, tx1 + 1); tx++) {
-          if (tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) continue;
-          if (!tileCache.has(tileKey(tx, ty))) ring.push([tx, ty, (tx - ccx) ** 2 + (ty - ccy) ** 2]);
+      ring.sort((p, q) => p[2] - q[2]);
+      const useWorker = !firstFrame && typeof tileWorkerRequest === 'function' && tileWorkerRequest(missing, ring, t0);
+      if (!useWorker) {
+        for (const [tx, ty] of missing) {
+          if (!firstFrame && list.length && performance.now() - t0 > TILE_MS_BUDGET) break;
+          list.push(bakeTile(tx, ty));
         }
-        ring.sort((p, q) => p[2] - q[2]);
+        // pré-carrega o anel em volta da tela com o tempo que sobrou
         for (const [tx, ty] of ring) { if (performance.now() - t0 > TILE_MS_BUDGET) break; bakeTile(tx, ty); }
+      } else {
+        // blocos visíveis que o Worker entregou neste meio tempo / que esperaram demais (gerados aqui)
+        for (const [tx, ty] of missing) { const t = tileCache.get(tileKey(tx, ty)); if (t) list.push(t); }
       }
       _visTiles = list;
       _visT = new Set(); _visG = new Set();
@@ -951,7 +978,7 @@
       if (tileBytes > TILE_BUDGET) {
         const vis = new Set(list);
         const old = [...tileCache.values()].filter((t) => !vis.has(t)).sort((a, b) => a.used - b.used);
-        for (const t of old) { if (tileBytes <= TILE_BUDGET * 0.8) break; tileCache.delete(tileKey(t.tx, t.ty)); tileBytes -= t.bytes; }
+        for (const t of old) { if (tileBytes <= TILE_BUDGET * 0.8) break; tileCache.delete(tileKey(t.tx, t.ty)); tileBytes -= t.bytes; if (t.canvas && t.canvas.close) t.canvas.close(); }
       }
       return list;
     }
@@ -996,9 +1023,10 @@
     function invalidateTiles(mx0, my0, mx1, my1) {
       const tx0 = Math.max(0, Math.floor((mx0 - 1) / TILE)), ty0 = Math.max(0, Math.floor((my0 - 1) / TILE));
       const tx1 = Math.floor(Math.min(mw - 1, mx1) / TILE), ty1 = Math.floor(Math.min(mh - 1, my1) / TILE);
+      if (typeof tileWorkerPatch === 'function') tileWorkerPatch(Math.max(0, mx0), Math.max(0, my0), Math.min(mw - 1, mx1), Math.min(mh - 1, my1));
       for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
         const k = tileKey(tx, ty), t = tileCache.get(k);
-        if (t) { tileCache.delete(k); tileBytes -= t.bytes; }
+        if (t) { tileCache.delete(k); tileBytes -= t.bytes; if (t.canvas && t.canvas.close) t.canvas.close(); }
       }
     }
     // faixa de alturas com terreno (renderer e picker usam isto, não o limite teórico)
@@ -1022,8 +1050,10 @@
     // Recalcula o terreno inteiro: invalida todos os blocos (o renderer gera os visíveis sob demanda)
     function bakeTerrainSlices() {
       computeWaterfallDrops();
+      for (const t of tileCache.values()) if (t.canvas && t.canvas.close) t.canvas.close();
       tileCache.clear();
       tileBytes = 0;
+      if (typeof tileWorkerSync === 'function') tileWorkerSync();
       recomputeTerrainRange();
       if (typeof bakeVoidLayers === 'function') bakeVoidLayers();
     }
@@ -1032,6 +1062,7 @@
     function rebakeTerrainDirtyRect(mx0, my0, mx1, my1) {
       const x0 = Math.max(0, mx0), y0 = Math.max(0, my0), x1 = Math.min(mw - 1, mx1), y1 = Math.min(mh - 1, my1);
       if (x1 < x0 || y1 < y0) return;
+      if (typeof tileWorkerPatch === 'function') tileWorkerPatch(x0, y0, x1, y1);
       recomputeTerrainRange(x0, y0, x1, y1, true);
       const R = bakeRegion(x0, y0, x1, y1);
       // inclui o bloco à esquerda/acima: a célula de sobreposição dele pode estar no retângulo
@@ -1060,7 +1091,7 @@
         for (const z of newT.keys()) if (!tile.t.has(z)) { full = true; break; }
         if (!full) for (const z of newG.keys()) if (!tile.g.has(z)) { full = true; break; }
         if (full) { bakeTile(tx, ty); continue; }
-        const ctx = tile.canvas.getContext('2d');
+        const ctx = tileCanvas(tile).getContext('2d');
         const w = ix1 - ix0 + 1, h = iy1 - iy0 + 1;
         const paste = (kind, bufs, minX, minY, W, Hh, fresh) => {
           const slots = tile[kind], boxes = kind === 't' ? tile.tb : tile.gb;
