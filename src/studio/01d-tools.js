@@ -38,6 +38,10 @@
           { tool: 'pin', label: 'Travar (pincel)', pair: 'unpin' }, { tool: 'unpin', label: 'Destravar (pincel)', pair: 'pin' },
           { tool: 'select_box', label: 'Selecionar retângulo', noBrush: true }] },
         erase: { name: 'Borracha', key: '8', hint: 'Zera relevo, props, vetores e trava', variants: [{ tool: 'eraser', label: 'Borracha' }] },
+        path: { name: 'Caminho', key: 'c', hint: 'Arraste para traçar. Largura = raio do pincel. Shift apaga o caminho', variants: [
+          { tool: 'path_dirt', label: 'Terra batida', swatch: '#DFB684', pair: 'path_erase' }, { tool: 'path_gravel', label: 'Cascalho', swatch: '#B0A696', pair: 'path_erase' },
+          { tool: 'path_cobble', label: 'Calçamento', swatch: '#9C9892', pair: 'path_erase' }, { tool: 'path_planks', label: 'Tábuas', swatch: '#9E6A40', pair: 'path_erase' },
+          { tool: 'path_erase', label: 'Apagar caminho', swatch: '#5FB84A', pair: 'path_dirt' }] },
         veg: { name: 'Vegetação', key: 'v', hint: 'Arraste para plantar árvores e arbustos. Shift apaga qualquer vegetação', variants: [
           { tool: 'veg', label: 'Plantar', pair: 'veg_erase' }, { tool: 'veg_erase', label: 'Apagar vegetação', pair: 'veg' }] },
         scatter: { name: 'Espalhar', key: '9', hint: 'Arraste para espalhar a mistura. Shift apaga só o que é dela', variants: [
@@ -45,6 +49,14 @@
       };
       // botão do Espalhar na coluna (criado aqui para não pesar o shell) + área de painel próprio por grupo
       const railNav = document.querySelector('.tool-rail');
+      if (railNav && !railNav.querySelector('[data-group="path"]')) {
+        const b = document.createElement('button');
+        b.className = 'rail-btn';
+        b.dataset.group = 'path';
+        b.title = 'Caminho (C) — Shift apaga';
+        b.innerHTML = window.studioIcon ? window.studioIcon('path') : 'C';
+        railNav.insertBefore(b, railNav.querySelector('[data-group="lock"]'));
+      }
       if (railNav && !railNav.querySelector('[data-group="veg"]')) {
         const b = document.createElement('button');
         b.className = 'rail-btn';
