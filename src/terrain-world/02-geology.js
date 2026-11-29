@@ -43,6 +43,14 @@
     const waterSprings = []; // nascentes persistentes: [{ wx, wy, z }]
     const biomeMap = new Uint8Array(mw * mh);
     const matMap = new Uint8Array(mw * mh);
+    // Void: 1 = célula removida do mapa (abismo). Opções por projeto:
+    // border 'island' (ilha flutuante com rocha embaixo) | 'cut' (corte seco);
+    // fall 'fall' (cai e reaparece) | 'wall' (parede invisível);
+    // water 'fall' (cachoeira no abismo) | 'hold' (água segura numa face plana);
+    // bg 'sky' | 'abyss' | 'color' (+ bgColor).
+    const voidMask = new Uint8Array(mw * mh);
+    const VOID_CFG = { border: 'island', fall: 'fall', water: 'fall', bg: 'sky', bgColor: '#1E1B4B' };
+    const VOID_FLOOR_Z = -6; // altura gravada no hmap de uma célula void (= Z_MIN): vizinhas desenham parede até o fundo
     const cliffMask = new Uint8Array(mw * mh);
     const shadowMask = new Uint8Array(mw * mh); // 0..100 escurecimento de sombra estática
     const noGrassMask = new Uint8Array(mw * mh);
@@ -558,6 +566,14 @@
       const my = Math.floor(wy / VOX + HALF_GRID);
       if (mx < 0 || my < 0 || mx >= mw || my >= mh) return null;
       const idx = my * mw + mx;
+      if (voidMask[idx]) {
+        if (VOID_CFG.fall === 'wall') return null;
+        return {
+          mx, my, idx, h: VOID_FLOOR_Z, mat: MAT_GRASS, waterDepth: 0, bedZ: VOID_FLOOR_Z,
+          hasCave: false, caveFloor: -32768, caveCeil: -32768, biomeId: 0, biomeKey: BIOME_KEYS[0], biome: 'Abismo',
+          isCliff: false, standable: false, cliffTop: VOID_FLOOR_Z, isVoid: true
+        };
+      }
       const b = biomeMap[idx];
       const mat = matMap[idx];
       const wd = waterDepth[idx];

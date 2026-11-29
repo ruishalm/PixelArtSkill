@@ -790,7 +790,9 @@
         cat.groundZ = -6;
         cat.onGround = false;
         const hitHighWater = !supInCave && sup.centerCell && sup.centerCell.mat === MAT_WATER && cat.z <= waterSurfZ(sup.centerCell) - 1.2;
-        if (cat.z < -2.5 || hitHighWater) {
+        const overVoid = !!(sup.centerCell && sup.centerCell.isVoid);
+        if ((overVoid ? cat.z < -70 : cat.z < -2.5) || hitHighWater) {
+          if (overVoid) { cat.hurtTimer = 1.0; catSpeak('Caí no abismo! 🌀', 110); }
           const inWater = !supInCave && sup.centerCell && sup.centerCell.mat === MAT_WATER;
           const splashX = cat.x;
           const splashY = cat.y;

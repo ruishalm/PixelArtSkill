@@ -374,6 +374,23 @@
               matMap[idx] = m;
               pinnedMask[idx] = 1;
               terrainDirty = true;
+            } else if (activeTool === 'void_paint') {
+              if (!voidMask[idx]) {
+                voidMask[idx] = 1;
+                hmap[idx] = VOID_FLOOR_Z; sculptH[idx] = VOID_FLOOR_Z;
+                matMap[idx] = MAT_GRASS; waterDepth[idx] = 0;
+                caveFloor[idx] = -32768; caveCeil[idx] = -32768;
+                pinnedMask[idx] = 1;
+                terrainDirty = true;
+              }
+            } else if (activeTool === 'void_restore') {
+              if (voidMask[idx]) {
+                voidMask[idx] = 0;
+                hmap[idx] = 1; sculptH[idx] = 1;
+                matMap[idx] = MAT_GRASS; waterDepth[idx] = 0;
+                pinnedMask[idx] = 1;
+                terrainDirty = true;
+              }
             } else if (activeTool === 'pin') {
               pinnedMask[idx] = 1;
             } else if (activeTool === 'unpin') {
@@ -392,6 +409,11 @@
           }
         }
 
+        if (activeTool === 'void_paint') {
+          for (let i = props.length - 1; i >= 0; i--) {
+            if (Math.hypot(props[i].wx - wx, props[i].wy - wy) <= brushRadius) removePropObj(props[i]);
+          }
+        }
         if (activeTool === 'eraser') {
           const gcx = (wx / VOX + HALF_GRID) / FLOW_GRID_STEP;
           const gcy = (wy / VOX + HALF_GRID) / FLOW_GRID_STEP;
@@ -425,6 +447,7 @@
         }
       }
       S.applyTerrainBrush = applyTerrainBrush;
+      S.removePropObj = removePropObj;
 
       function applyVectorBrush(wx, wy) {
         const activeTool = S.activeTool;
@@ -805,8 +828,9 @@
             if (i === 0) octx.moveTo(scr.x * pixelScale, scr.y * pixelScale);
             else octx.lineTo(scr.x * pixelScale, scr.y * pixelScale);
           }
+          const isVoidTool = activeTool === 'void_paint' || activeTool === 'void_restore';
           const isWaterTool = activeTool === 'pin' || activeTool === 'spring' || activeTool === 'mat_water' || activeTool === 'mat_shallow';
-          octx.strokeStyle = isWaterTool ? '#38BDF8' : (activeTool === 'wind' ? '#FACC15' : '#F59E0B');
+          octx.strokeStyle = isVoidTool ? '#A78BFA' : isWaterTool ? '#38BDF8' : (activeTool === 'wind' ? '#FACC15' : '#F59E0B');
           octx.lineWidth = 2;
           octx.stroke();
         }

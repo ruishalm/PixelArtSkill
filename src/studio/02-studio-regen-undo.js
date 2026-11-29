@@ -20,6 +20,7 @@
           m: new Uint8Array(matMap),
           wd: new Uint8Array(waterDepth),
           p: new Uint8Array(pinnedMask),
+          v: typeof voidMask !== 'undefined' ? new Uint8Array(voidMask) : null,
           springs: waterSprings.map(sp => ({ wx: sp.wx, wy: sp.wy, z: sp.z })),
           props: props.filter(p => !p.destroyed).map(p => ({
             modelKey: p.modelKey, wx: p.wx, wy: p.wy, liftZ: p.wz,
@@ -39,6 +40,7 @@
           caveCeil.fill(-32768);
         }
         matMap.set(snap.m);
+        if (typeof voidMask !== 'undefined') { if (snap.v) voidMask.set(snap.v); else voidMask.fill(0); }
         if (snap.wd) waterDepth.set(snap.wd);
         else waterDepth.fill(0);
         pinnedMask.set(snap.p);
@@ -150,6 +152,7 @@
           }));
         } else {
           pinnedMask.fill(0);
+          if (typeof voidMask !== 'undefined') voidMask.fill(0); // mundo novo: sem void (o híbrido mantém o void, que é sempre fixo)
           caveFloor.fill(-32768);
           caveCeil.fill(-32768);
           waterDepth.fill(0);

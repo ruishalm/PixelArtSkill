@@ -578,6 +578,7 @@
           const h0 = hmap[idx];
           const mat = matMap[idx];
           cliffTopMap[idx] = h0;
+          if (typeof voidMask !== 'undefined' && voidMask[idx]) { standableMap[idx] = 0; continue; }
 
           if (mat === MAT_WATER) {
             standableMap[idx] = 0;

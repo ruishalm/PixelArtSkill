@@ -94,7 +94,8 @@
       // Formato: "3DW1" + u32 tamanho do header JSON + header {v, N, sections:[{k,t,n}]} + bytes crus.
       // Seções extras (ex.: voidMask) entram sem quebrar arquivos antigos.
       const WORLD_SECTIONS = () => ({
-        hmap, caveFloor, caveCeil, matMap, waterDepth, pinnedMask
+        hmap, caveFloor, caveCeil, matMap, waterDepth, pinnedMask,
+        ...(typeof voidMask !== 'undefined' ? { voidMask } : {})
       });
       async function gzipBytes(u8, mode) {
         const stream = new Blob([u8]).stream().pipeThrough(mode === 'gzip' ? new CompressionStream('gzip') : new DecompressionStream('gzip'));
@@ -448,6 +449,7 @@
           tuning: { ...ENGINE_TUNING, gravity: GRAVITY },
           customScript: currentCustomScript,
           flora: S.flora ? S.flora.save() : undefined,
+          void: S.voidTools ? S.voidTools.save() : undefined,
           customAssets: window.StudioModeler ? window.StudioModeler.exportAssets() : [],
           pinnedCells,
           caveSparse,
@@ -489,6 +491,7 @@
           if (Array.isArray(data.customAssets)) window.StudioModeler.importAssets(data.customAssets);
         }
         if (S.flora) S.flora.load(data.flora);
+        if (S.voidTools) S.voidTools.loadCfg(data.void);
         if (data.baseKind && baseKindSel) baseKindSel.value = data.baseKind;
         if (data.generationMode && genModeSel) genModeSel.value = data.generationMode;
         S.regenWorld(data.seed || DEFAULT_WORLD_SEED, false, data.baseKind || null);
@@ -530,6 +533,7 @@
             customFlowVx[idx] = vx; customFlowVy[idx] = vy;
           }
         }
+        if (S.voidTools && data.void) S.voidTools.loadRuns(data.void.runs);
         if (Array.isArray(data.pinnedProps)) {
           for (const sp of data.pinnedProps) {
             const before = props.length;
@@ -1089,6 +1093,7 @@ ThreeDish.onKeyDown((code) => {
         // assets (até 64³ cada) vão comprimidos no binário, não no JSON limitado a ~580 KB
         const assetsBytes = new TextEncoder().encode(JSON.stringify(payload.customAssets || []));
         delete payload.customAssets;
+        if (payload.void) delete payload.void.runs; // o void vai no binário (seção voidMask)
         const gz = await encodeWorld({ assetsJson: assetsBytes });
         const chunks = Math.ceil(gz.length / CHUNK_BYTES);
         if (chunks > MAX_CHUNKS) throw new Error(`Mundo grande demais para a nuvem (${Math.round(gz.length / 1048576)} MB).`);
