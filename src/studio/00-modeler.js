@@ -66,8 +66,12 @@
       let editingKey = null;   // asset da biblioteca aberto no editor (salvar nele não pede confirmação)
       let lastGen = null;      // receita do último gerador ({ type, opts, seed }); vai junto no asset salvo
 
+      const GRID_MIN = 8, GRID_MAX = 64;
+      const clampGrid = (n) => Math.max(GRID_MIN, Math.min(GRID_MAX, Math.round(Number(n)) || 24));
       function newVolume(size) {
-        N = size;
+        N = clampGrid(size);
+        const sizeEl = document.getElementById('mSize');
+        if (sizeEl) sizeEl.value = String(N);
         vol = Array.from({ length: N }, () => new Uint8Array(N * N));
         front2D = new Uint8Array(N * N);
         side2D = new Uint8Array(N * N);
@@ -113,7 +117,8 @@
         const now = Date.now();
         if (tag && tag === lastUndoTag && now - lastUndoAt < 1500) { lastUndoAt = now; return; }
         undoStack.push(snapState());
-        if (undoStack.length > UNDO_MAX) undoStack.shift();
+        const maxSteps = Math.max(8, Math.min(UNDO_MAX, Math.floor(64e6 / (N * N * N + 2 * N * N + 64))));
+        while (undoStack.length > maxSteps) undoStack.shift();
         redoStack.length = 0;
         lastUndoTag = tag;
         lastUndoAt = now;
@@ -578,8 +583,8 @@
         if (typeof drawAll2d === 'function') drawAll2d();
       });
       document.getElementById('mSize').addEventListener('change', () => {
-        const s = parseInt(document.getElementById('mSize').value, 10);
-        if (s === N) return;
+        const s = clampGrid(parseInt(document.getElementById('mSize').value, 10));
+        if (s === N) { document.getElementById('mSize').value = String(N); return; }
         if (!confirm('Mudar o tamanho descarta o modelo atual. Continuar?')) {
           document.getElementById('mSize').value = String(N);
           return;
@@ -3051,7 +3056,43 @@
         });
       }
 
+      // Distância euclidiana exata de cada célula cheia até a célula vazia mais próxima (fora da grade conta como vazio).
+      // Felzenszwalb & Huttenlocher: duas passadas 1D de envelope inferior de parábolas, O(N²) no total.
       function computeEDT2D(buf) {
+        const P = N + 2;           // borda de 1 célula vazia em volta
+        const INF = 1e12;
+        const g = new Float64Array(P * P);
+        for (let z = 0; z < P; z++) for (let x = 0; x < P; x++) {
+          const inside = x > 0 && z > 0 && x <= N && z <= N && buf[(z - 1) * N + (x - 1)] > 0;
+          g[z * P + x] = inside ? INF : 0;
+        }
+        const f = new Float64Array(P), d1 = new Float64Array(P), v = new Int32Array(P), zz = new Float64Array(P + 1);
+        const pass = (get, set) => {
+          for (let q = 0; q < P; q++) f[q] = get(q);
+          let k = 0; v[0] = 0; zz[0] = -Infinity; zz[1] = Infinity;
+          for (let q = 1; q < P; q++) {
+            let sx = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+            while (sx <= zz[k]) { k--; sx = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
+            k++; v[k] = q; zz[k] = sx; zz[k + 1] = Infinity;
+          }
+          k = 0;
+          for (let q = 0; q < P; q++) { while (zz[k + 1] < q) k++; d1[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; }
+          for (let q = 0; q < P; q++) set(q, d1[q]);
+        };
+        for (let z = 0; z < P; z++) pass((q) => g[z * P + q], (q, val) => { g[z * P + q] = val; });
+        for (let x = 0; x < P; x++) pass((q) => g[q * P + x], (q, val) => { g[q * P + x] = val; });
+        const dist = new Float32Array(N * N);
+        let dMax = 0;
+        for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+          if (buf[z * N + x] === 0) continue;
+          const d = Math.sqrt(g[(z + 1) * P + (x + 1)]);
+          dist[z * N + x] = d;
+          if (d > dMax) dMax = d;
+        }
+        return { dist, dMax };
+      }
+      // (implementação antiga O(N²·borda), mantida só como referência de teste)
+      function computeEDT2DBrute(buf) {
         const dist = new Float32Array(N * N);
         const boundaryEmpty = [];
         for (let ez = -1; ez <= N; ez++) {
@@ -3243,7 +3284,7 @@
         if (!Array.isArray(slices) || !slices.length) throw new Error('arquivo sem "slices"');
         const firstRow = typeof decodeRLERow === 'function' ? decodeRLERow(slices[0][0]) : slices[0][0];
         const size = slices[0].length;
-        if (![16, 24, 32].includes(size) || firstRow.length !== size) throw new Error(`grade ${size} não suportada (use 16, 24 ou 32 quadrada)`);
+        if (size < GRID_MIN || size > GRID_MAX || firstRow.length !== size) throw new Error(`grade ${size}×${firstRow.length} não suportada (quadrada, de ${GRID_MIN} a ${GRID_MAX})`);
         pushUndo();
         newVolume(size);
         document.getElementById('mSize').value = String(size);
@@ -3314,6 +3355,10 @@
         exportAssets: () => customAssets.map((a) => ({ ...a })),
         loadModelIntoEditor,
         dressCharacter,
+        computeEDT2D: (buf) => computeEDT2D(buf),
+        computeEDT2DBrute: (buf) => computeEDT2DBrute(buf),
+        GRID_MIN,
+        GRID_MAX,
         isCharBase,
         isCharEquip,
         CHAR_PART_NAMES: ['body', 'hair', 'hat', 'back', 'hands'],

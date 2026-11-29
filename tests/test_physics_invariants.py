@@ -1836,6 +1836,34 @@ function runModelerTests() {
   assert.strictEqual(document.getElementById('mPropFamily').value, 'house');
   assert(countVoxels(vol).n > 80);
 
+  // 2d. Free grid 8..64 + exact linear-time EDT must match the brute-force reference
+  document.getElementById('mSize').value = '64';
+  document.getElementById('mSize')._emit('change');
+  assert.strictEqual(M.getSize(), 64, 'modeler grid must accept 64');
+  M.generateCharacter({ charType: 'humanoid', partMode: 'full' }, 1);
+  assert(countVoxels(M.getVol()).n > 400, 'character must generate at N=64');
+  document.getElementById('mSize').value = '200';
+  document.getElementById('mSize')._emit('change');
+  assert.strictEqual(M.getSize(), 64, 'grid above the max must clamp to 64');
+  let seedE = 7;
+  const rndE = () => ((seedE = (seedE * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  for (let trial = 0; trial < 6; trial++) {
+    const NN = M.getSize();
+    const buf = new Uint8Array(NN * NN);
+    for (let k = 0; k < 5; k++) {
+      const cx = rndE() * NN, cz = rndE() * NN, r = 3 + rndE() * NN * 0.3;
+      for (let z = 0; z < NN; z++) for (let x = 0; x < NN; x++) if ((x - cx) ** 2 + (z - cz) ** 2 <= r * r) buf[z * NN + x] = 1;
+    }
+    const fast = M.computeEDT2D(buf), brute = M.computeEDT2DBrute(buf);
+    for (let i = 0; i < buf.length; i++) {
+      assert(Math.abs(fast.dist[i] - brute.dist[i]) < 1e-4, `EDT mismatch at ${i}: ${fast.dist[i]} vs ${brute.dist[i]}`);
+    }
+    assert(Math.abs(fast.dMax - brute.dMax) < 1e-4, 'EDT dMax mismatch');
+  }
+  document.getElementById('mSize').value = '24';
+  document.getElementById('mSize')._emit('change');
+  vol = M.getVol();
+
   // 3. Section 8.2: Mathematical 2D -> 3D Converter
   document.getElementById('m2dClear')._emit('click');
   const emptyRes = M.convert2dTo3d('edt_blade', 10);

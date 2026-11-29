@@ -315,7 +315,7 @@
     </div>
     <div class="mrow">
      <span style="font-size:11px;color:#A8A29E;">Tamanho:</span>
-     <select id="mSize" class="mtxt"><option>16</option><option selected>24</option><option>32</option></select>
+     <input id="mSize" class="mtxt" type="number" min="8" max="64" step="1" value="24" list="mSizePresets" style="width:64px;" title="Grade quadrada de 8 a 64" /><datalist id="mSizePresets"><option value="16"></option><option value="24"></option><option value="32"></option><option value="48"></option><option value="64"></option></datalist>
      <button class="btn" id="mBtnNew">🆕 Novo</button>
      <button class="btn" id="mBtnClearLayer">🧹 Limpar</button>
     </div>
