@@ -731,9 +731,8 @@ function runTestsInVm() {
   matMap[32 * mw + 33] = MAT_GRASS;
   bakeTerrainSlices();
   assert.strictEqual(waterfallDropMask[aqIdx], 0, 'Dry drop next to lake must NOT trigger waterfall curtain');
-  const sl18 = terrainSlices[18];
-  assert(sl18 && sl18.canvas && sl18.canvas._buf, 'Slice 18 should be baked');
-  const px18 = sl18.canvas._buf[(32 - sl18.offY) * sl18.w + (32 - sl18.offX)];
+  const sl18z = 18;
+  const px18 = terrainPixel(sl18z, 32, 32);
   const r18 = px18 & 255, g18 = (px18 >>> 8) & 255, b18 = (px18 >>> 16) & 255;
   assert(r18 > 40 && b18 < 180 && Math.abs(r18 - b18) < 40, 'Exposed lake wall at z=18 must be solid rock, got rgb(' + r18 + ',' + g18 + ',' + b18 + ')');
 
@@ -1119,22 +1118,19 @@ function runCaveSuite() {
   // 1. Slice baker checks: hollow air at z=5, solid floor at z=0, roof at z=16, 4-conn wall at mx=39
   const caveMx = 34, caveMy = 32;
   const wallMx = 39, wallMy = 32;
-  const sl5 = terrainSlices[5];
-  assert(sl5 && sl5.canvas && sl5.canvas._buf, 'Slice 5 must exist for cave walls');
-  const pxHollow = sl5.canvas._buf[(caveMy - sl5.offY) * sl5.w + (caveMx - sl5.offX)];
+  const sl5z = 5;
+  const pxHollow = terrainPixel(sl5z, caveMx, caveMy);
   assert.strictEqual(pxHollow, 0, 'Interior cave slice z=5 must be hollow/transparent (0)');
 
-  const pxWall = sl5.canvas._buf[(wallMy - sl5.offY) * sl5.w + (wallMx - sl5.offX)];
+  const pxWall = terrainPixel(sl5z, wallMx, wallMy);
   assert.notStrictEqual(pxWall, 0, '4-connected solid wall at mx=39, z=5 must NOT be culled by min8');
 
-  const sl0 = terrainSlices[0];
-  assert(sl0 && sl0.canvas && sl0.canvas._buf, 'Slice 0 must exist for cave floor');
-  const pxFloor = sl0.canvas._buf[(caveMy - sl0.offY) * sl0.w + (caveMx - sl0.offX)];
+  const sl0z = 0;
+  const pxFloor = terrainPixel(sl0z, caveMx, caveMy);
   assert.notStrictEqual(pxFloor, 0, 'Cave floor at z=0 must be painted even when min8 >= 0');
 
-  const sl16 = terrainSlices[16];
-  assert(sl16 && sl16.canvas && sl16.canvas._buf, 'Slice 16 must exist for cave roof');
-  const pxRoof = sl16.canvas._buf[(caveMy - sl16.offY) * sl16.w + (caveMx - sl16.offX)];
+  const sl16z = 16;
+  const pxRoof = terrainPixel(sl16z, caveMx, caveMy);
   assert.notStrictEqual(pxRoof, 0, 'Cave roof at z=16 must be solid');
 
   // 2. 2-Floor physics: enter cave mouth at z=0, walk inside, jump hits ceiling, and walk on mountain roof z=26
@@ -1262,8 +1258,8 @@ function runCaveSuite() {
     }
   }
   bakeTerrainSlices();
-  const sl17 = terrainSlices[17];
-  const px17 = sl17.canvas._buf[(32 - sl17.offY) * sl17.w + (32 - sl17.offX)];
+  const sl17z = 17;
+  const px17 = terrainPixel(sl17z, 32, 32);
   assert((px17 >>> 16 & 255) > (px17 & 255) + 40, 'Water body above cave at z=17 must stay blue water, not rock');
   paintWetCell(32 * mw + 32, 13, 10, MAT_WATER);
   assert(caveCeil[32 * mw + 32] < 10, 'Water bed puncturing cave ceiling must clamp caveCeil below bedZ');

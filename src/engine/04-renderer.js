@@ -263,6 +263,8 @@
       const viewMinMy = Math.max(0, Math.floor(minGy) - 4);
       const viewMaxMx = Math.min(mw, Math.ceil(maxGx) + 4);
       const viewMaxMy = Math.min(mh, Math.ceil(maxGy) + 4);
+      // chunks de desenho: garante os blocos visíveis (gera os que faltam com orçamento por quadro)
+      prepareVisibleTiles(viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
 
       const minVisWx = (viewMinMx - HALF_GRID) * VOX - 72;
       const maxVisWx = (viewMaxMx - HALF_GRID) * VOX + 72;
@@ -694,14 +696,14 @@
       for (let z = zLoopMin; z <= maxEntityTopZ; z++) {
         const isCaveCutaway = activeCaveCeil !== null && z >= activeCaveCeil;
         // 4a. Fatia do terreno (Tight-Crop Bounded Slice + skip O(1))
-        const tSlice = z <= TERRAIN_Z_MAX ? terrainSlices[z] : null;
+        const tSlice = z <= TERRAIN_Z_MAX && levelVisible('t', z);
         // rocha embaixo da ilha flutuante / cortina de água na beira do void
         const vSlice = vLayers ? vLayers.slices[z] : null;
         const vBase = vLayers ? vLayers.base : Z_MIN;
         if (vSlice && (z < vBase || !tSlice)) drawVoidSlice(lowCtx, vSlice, z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
         if (tSlice && viewMaxMx > viewMinMx && viewMaxMy > viewMinMy) {
           if (isCaveCutaway) lowCtx.globalAlpha = 0.22;
-          drawBoundedSliceTo(lowCtx, tSlice, z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
+          drawTerrainLevel(lowCtx, 't', z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
           if (isCaveCutaway) lowCtx.globalAlpha = 1.0;
           if (vSlice && z >= vBase) drawVoidSlice(lowCtx, vSlice, z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
 
@@ -856,11 +858,11 @@
         }
 
         // 4c. Pontas de grama animadas pelo vento (8 FPS, Tight-Crop)
-        const gSlice = z <= Z_GRASS_MAX ? grassTipSlices[z] : null;
+        const gSlice = z <= Z_GRASS_MAX && levelVisible('g', z);
         if (gSlice && viewMaxMx > viewMinMx && viewMaxMy > viewMinMy) {
           const grassOff = Math.round(Math.sin(animTime * 4.5 + (z * 0.7)) * grassAmp + grassLean);
           if (isCaveCutaway) lowCtx.globalAlpha = 0.22;
-          drawBoundedSliceTo(lowCtx, gSlice, z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy, grassOff);
+          drawTerrainLevel(lowCtx, 'g', z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy, grassOff);
           if (isCaveCutaway) lowCtx.globalAlpha = 1.0;
         }
 
@@ -1033,8 +1035,7 @@
             for (const [key, list] of byLevel) {
               const bar = key.indexOf('|');
               const z = +key.slice(0, bar), isT = key.charCodeAt(bar + 1) === 116;
-              const sl = isT ? terrainSlices[z] : grassTipSlices[z];
-              if (!sl) continue;
+              const kind = isT ? 't' : 'g';
               const off = isT ? 0 : Math.round(Math.sin(animTime * 4.5 + (z * 0.7)) * grassAmp + grassLean);
               for (const c of [entityCtx, entitySilCtx]) {
                 c.save();
@@ -1046,8 +1047,9 @@
                 c.translate(-camX / VOX, -camY / VOX);
                 for (let i = 0; i < list.length; i += 2) {
                   const mx = list[i], my = list[i + 1];
-                  if (mx < sl.offX || my < sl.offY || mx >= sl.offX + sl.w || my >= sl.offY + sl.h) continue;
-                  c.drawImage(sl.canvas, mx - sl.offX, my - sl.offY, 1, 1, mx - HALF_GRID, my - HALF_GRID, 1, 1);
+                  const tl = tileAt(mx, my), slot = tl && tl[kind].get(z);
+                  if (!slot) continue;
+                  c.drawImage(tl.canvas, slot[0] + mx - tl.x0, slot[1] + my - tl.y0, 1, 1, mx - HALF_GRID, my - HALF_GRID, 1, 1);
                 }
                 c.restore();
               }
