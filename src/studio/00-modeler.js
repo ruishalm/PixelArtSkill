@@ -2051,6 +2051,24 @@
         cauldron: { base: 0.50, bellyPos: 0.42, neck: 0.84, neckPos: 0.90, mouth: 0.90, handles: 2, lid: 0, bands: 0, hMul: 0.62, mat: 'metal', legs: true },
         barrel:   { base: 0.84, bellyPos: 0.50, neck: 0.86, neckPos: 0.96, mouth: 0.84, handles: 0, lid: 1, bands: 3, hMul: 0.85, mat: 'wood', staves: true }
       };
+      // Escala real dos recipientes (altura em voxels; personagem ~27): o slider de altura escolhe dentro da faixa.
+      // Independe da grade — antes o modelo crescia junto com N (um barril em 64 ficava quase 3x maior que em 24).
+      const CONTAINER_REAL_H = {
+        vase: [7, 14], amphora: [11, 18], jug: [6, 11], pot: [5, 9], bottle: [4, 9], urn: [9, 16], cauldron: [8, 13],
+        barrel: [12, 17], chest_round: [9, 13], chest_flat: [8, 12], crate: [8, 14], basket: [6, 10], sack: [7, 12], table: [12, 16]
+      };
+      function containerRealScale(subtype, width, height) {
+        const R = CONTAINER_REAL_H[subtype] || [8, 14];
+        const target = R[0] + (R[1] - R[0]) * Math.max(0, Math.min(1, (height - 6) / 16));
+        let designH;
+        const L = LATHE[subtype];
+        if (L) designH = Math.max(5, height * L.hMul) + (L.legs ? 2.4 : 0) + (L.lid ? 1.6 : 0);
+        else designH = Math.min(18.0, Math.max(6.0, height * 0.82)) * (subtype === 'basket' ? 1.15 : 1);
+        const sReal = target / designH;
+        const footprint = (2 * Math.min(9.5, width * 0.9) + 5) * sReal; // largura + alças/tampa/arco
+        const Nreal = Math.max(12, Math.min(GRID_MAX, 2 * Math.ceil((Math.max(target + 4, footprint + 2)) / 2)));
+        return { sReal, N: Nreal };
+      }
       // controles de forma (só para recipientes de torno), criados aqui para não pesar o shell
       (function buildLatheUi() {
         const subField = document.getElementById('mPropSubtype');
@@ -2231,7 +2249,11 @@
         const rng = makeRng(seed);
         pushUndo('gen-prop');
         editingKey = null;
-        let houseLay = null, houseParams = null;
+        let houseLay = null, houseParams = null, realScale = null;
+        if (family === 'chest') {
+          realScale = containerRealScale(subtype, width, height);
+          if (N !== realScale.N) newVolume(realScale.N, GRID_HARD_MAX);
+        }
         if (family === 'house' && HOUSE_PLANS[subtype]) {
           houseParams = houseParamsFrom(o);
           houseLay = layoutModularHouse(HOUSE_PLANS[subtype], width, height, depth, houseParams, seed);
@@ -2259,7 +2281,7 @@
         const WHITE = 13, DARK = 14;
 
         for (let z = 0; z < N; z++) vol[z].fill(0);
-        const s = N / 24;
+        const s = realScale ? realScale.sReal : N / 24; // recipientes: escala real; demais: proporcional à grade
         const cx = (N - 1) / 2;
         const cy = (N - 1) / 2;
 
@@ -2631,7 +2653,7 @@
                   const d = Math.hypot(lx, ly);
                   if (d > rr + 0.05) continue;
                   // boca aberta: oco no topo, fundo escuro
-                  if (cavity && lz > z0 + H - cavity && d < rr - 0.9) { if (lz > z0 + H - cavity * 0.55) continue; vol[iz][iy * N + ix] = DARK; continue; }
+                  if (cavity && lz > z0 + H - cavity && d < rr - Math.max(0.9, 1.1 / s)) { if (lz > z0 + H - cavity * 0.55) continue; vol[iz][iy * N + ix] = DARK; continue; }
                   let c;
                   if (L.staves) c = (Math.floor((Math.atan2(ly, lx) + Math.PI) / (Math.PI / 8)) & 1) ? MAIN : MAIN_D;
                   else c = t > 0.96 ? MAIN_L : MAIN;
@@ -2658,7 +2680,8 @@
                   const u = k / 28;
                   const t = t1 + (t2 - t1) * u;
                   const px = R * prof(t) + Math.sin(u * Math.PI) * bulge;
-                  pEllip(sd * px, 0, z0 + t * H, 0.55, 0.55, 0.55, rim ? SEC : ACC);
+                  const hr = Math.max(0.55, 0.6 / s);
+                  pEllip(sd * px, 0, z0 + t * H, hr, hr, hr, rim ? SEC : ACC);
                 }
               }
             }
@@ -2675,15 +2698,17 @@
           } else if (subtype === 'basket') {
             // cesto: paredes trançadas, fundo escuro e alça em arco
             const bh = topZ * 0.62;
+            const wt = Math.max(0.9, 1.2 / s); // parede com pelo menos 1 voxel em qualquer escala
             pBox(-hw, hw, -hd, hd, 0, bh, (lx, ly, lz) => {
-              const wall = Math.abs(lx) >= hw - 0.9 || Math.abs(ly) >= hd - 0.9 || lz < 0.9;
-              if (!wall) return lz < 1.6 ? DARK : 0;
+              const wall = Math.abs(lx) >= hw - wt || Math.abs(ly) >= hd - wt || lz < wt;
+              if (!wall) return lz < wt * 1.8 ? DARK : 0;
               return ((Math.round(lx + ly) + Math.round(lz * 1.5)) & 1) ? MAIN : MAIN_L;
             });
             if (detail >= 1) {
               for (let k = 0; k <= 32; k++) {
                 const a = (k / 32) * Math.PI;
-                pEllip(-Math.cos(a) * (hw - 0.4), 0, bh + Math.sin(a) * Math.min(hw, topZ * 0.55), 0.5, 0.5, 0.5, MAIN_D);
+                const hr = Math.max(0.5, 0.6 / s);
+                pEllip(-Math.cos(a) * (hw - 0.4), 0, bh + Math.sin(a) * Math.min(hw, topZ * 0.55), hr, hr, hr, MAIN_D);
               }
             }
           } else if (subtype === 'sack') {
