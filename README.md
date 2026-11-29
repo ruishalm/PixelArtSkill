@@ -13,8 +13,16 @@
 ## ⚡ Installation & Usage
 
 ### Skill Path
-- **Global (Antigravity):** `~/.gemini/config/skills/pixel-art-3d/SKILL.md`
-- **Local (this repository):** [`./SKILL.md`](./SKILL.md)
+- **Global (Antigravity):** `~/.gemini/config/skills/pixel-art-3d/`
+- **Global (Claude Code):** `~/.claude/skills/pixel-art-3d/` (or `.claude/skills/pixel-art-3d/` inside a project)
+- **Local (this repository):** [`./SKILL.md`](./SKILL.md) + [`./references/`](./references/)
+
+Copy **both** `SKILL.md` and the `references/` folder into the skill directory. `SKILL.md` holds the mandatory rules (~25 KB); the detailed specs in `references/*.md` are loaded on demand, so the agent only pays context for what the task needs.
+
+```bash
+# Claude Code (Git Bash / macOS / Linux)
+mkdir -p ~/.claude/skills/pixel-art-3d && cp -r SKILL.md references ~/.claude/skills/pixel-art-3d/
+```
 
 ### Standard 3-Step Workflow
 1. **Python Generator (`make_grid` / `fill_box` / `to_strings`)**: models each asset in horizontal slices `slices[z][y][x]` with a Base-36 palette (`'0'..'9'`, `'a'..'z'`).
@@ -217,7 +225,9 @@ PixelArtSkill/
 ├── .gitignore
 ├── LICENSE
 ├── README.md                      # Official documentation, math formulas, and roadmap
-├── SKILL.md                       # Antigravity Skill specification (rules, formulas, prompt)
+├── SKILL.md                       # Agent skill core: mandatory rules + index of references (Antigravity / Claude Code)
+├── references/                    # On-demand skill specs (modeling, core math, taxonomy, terrain, physics, legacy)
+├── firebase.json / firestore.rules # 3Dish Studio cloud slots (Firebase Auth + Firestore, 3 projects per user)
 ├── index.html                     # Default entry point (modular Room 3D mirror for GitHub Pages)
 ├── docs/
 │   ├── STUDIO_ACTION_PLAN.md      # Architecture & execution plan for src/engine/ and Studio
