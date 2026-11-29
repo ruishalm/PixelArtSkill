@@ -44,14 +44,14 @@
   <div class="menu">
    <button class="btn" data-menu="genMenu" title="Tamanho, base, seed e regeneração">🌱 Gerar ▾</button>
    <div class="menu-pop gen-pop" id="genMenu" hidden>
-    <label>Tamanho do mapa <small>(recarrega)</small>
-     <select id="gridSizeSelect" class="seed-input">
-      <option value="128">128 · Micro</option>
-      <option value="256">256 · Diorama</option>
-      <option value="512">512 · Médio</option>
-      <option value="1080">1080 · Grande</option>
-     </select>
-    </label>
+    <div class="gen-size">
+     <div class="gen-head"><span>Tamanho do mundo</span><b id="worldSizeNow"></b></div>
+     <div class="gen-chips"><button data-size-preset="128">128</button><button data-size-preset="256">256</button><button data-size-preset="512">512</button><button data-size-preset="1080">1080</button></div>
+     <span class="gen-row"><input id="gridSizeSelect" class="seed-input" type="number" min="64" max="2048" step="2" title="Qualquer tamanho de 64 a 2048" /><button id="btnApplySize" class="btn accent">Aplicar</button></span>
+     <span class="gen-row gen-borders"><small>Bordas</small><button class="btn" data-border="-32" title="Recorta 32 de cada lado">− 32</button><button class="btn" data-border="32" title="Adiciona 32 de cada lado">+ 32</button><button class="btn" data-border="128" title="Adiciona 128 de cada lado">+ 128</button></span>
+     <small class="gen-note">Mantém o mundo centralizado. Recarrega o Studio.</small>
+    </div>
+    <hr />
     <label>Base
      <select id="baseKindSelect" class="seed-input">
       <option value="island" selected>🏝️ Ilha procedural</option>

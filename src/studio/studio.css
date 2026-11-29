@@ -486,3 +486,13 @@ button.auth-badge:hover { border-color: #78716C; }
 .home-or::before, .home-or::after { content: ''; flex: 1; border-top: 1px solid #44403C; }
 .home-seed { max-width: 260px; }
 @media (max-width: 900px) { .sub-center { position: static; transform: none; margin-left: auto; } .sub-hint { display: none; } .proj-title { max-width: 130px; } }
+.gen-size { display: flex; flex-direction: column; gap: 6px; }
+.gen-head { display: flex; justify-content: space-between; font-size: 11px; color: #A8A29E; }
+.gen-head b { color: #FDE68A; }
+.gen-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.gen-chips button { background: #1C1917; border: 1px solid #44403C; color: #E7E5E4; border-radius: 6px; padding: 5px 0; font: inherit; font-size: 11px; cursor: pointer; }
+.gen-chips button:hover { border-color: #78716C; }
+.gen-chips button.on { border-color: #F59E0B; color: #FDE68A; }
+.gen-borders { align-items: center; }
+.gen-borders small { flex: 1; font-size: 11px; color: #A8A29E; }
+.gen-note { font-size: 10px; color: #78716C; }

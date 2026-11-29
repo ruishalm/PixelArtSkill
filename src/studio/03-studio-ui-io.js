@@ -90,16 +90,119 @@
         const s = 1000 + Math.floor(Math.random() * 90000);
         document.getElementById('seedInput').value = s;
       });
+      // ---------- Tamanho do mundo (quadrado, livre 64..2048; presets são só atalhos) ----------
+      // Trocar o tamanho preserva o mundo inteiro, centralizado: crescer estende a beirada
+      // (oceano continua oceano), encolher recorta. O estado atravessa o reload via IndexedDB.
+      const RESIZE_DB = '3dish-transfer';
+      function transferDb() {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open(RESIZE_DB, 1);
+          req.onupgradeneeded = () => req.result.createObjectStore('kv');
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+      async function transferPut(value) {
+        const db = await transferDb();
+        await new Promise((res, rej) => {
+          const tx = db.transaction('kv', 'readwrite');
+          tx.objectStore('kv').put(value, 'resize');
+          tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+        });
+        db.close();
+      }
+      async function transferTake() {
+        const db = await transferDb();
+        const value = await new Promise((res, rej) => {
+          const tx = db.transaction('kv', 'readwrite');
+          const st = tx.objectStore('kv');
+          const g = st.get('resize');
+          g.onsuccess = () => { st.delete('resize'); res(g.result); };
+          g.onerror = () => rej(g.error);
+        });
+        db.close();
+        return value;
+      }
+      const normSize = (n) => Math.max(64, Math.min(2048, Math.round((parseInt(n, 10) || mw) / 2) * 2));
+
+      async function resizeWorld(newSize) {
+        const M = normSize(newSize);
+        if (M === mw) return false;
+        const payload = buildProjectPayload();
+        delete payload.pinnedCells; // o terreno vai inteiro nos arrays abaixo
+        await transferPut({
+          N: mw, M, payload,
+          project: S.cloud ? S.cloud.project : null,
+          hmap: hmap.slice(), matMap: matMap.slice(), waterDepth: waterDepth.slice(),
+          caveFloor: caveFloor.slice(), caveCeil: caveCeil.slice()
+        });
+        const url = new URL(window.location.href);
+        url.searchParams.set('grid', String(M));
+        url.searchParams.set('resize', '1');
+        window.location.href = url.toString();
+        return true;
+      }
+
+      // Chamado após o reload: aplica o mundo antigo centralizado no grid novo.
+      async function finishResize() {
+        const t = await transferTake();
+        if (!t || t.M !== mw) return null;
+        const { N, M } = t;
+        const off = (M - N) / 2;
+        const p = t.payload;
+        const remapSparse = (list, size, newSize, step) => (list || []).map(([i, ...rest]) => {
+          const o = Math.round(off / step);
+          const x = (i % size) + o, y = Math.floor(i / size) + o;
+          return (x < 0 || y < 0 || x >= newSize || y >= newSize) ? null : [y * newSize + x, ...rest];
+        }).filter(Boolean);
+        const fN = Math.ceil(N / FLOW_GRID_STEP), fM = Math.ceil(M / FLOW_GRID_STEP);
+        p.windSparse = remapSparse(p.windSparse, fN, fM, FLOW_GRID_STEP);
+        p.flowSparse = remapSparse(p.flowSparse, fN, fM, FLOW_GRID_STEP);
+        p.caveSparse = [];
+        p.gridW = M; p.gridH = M;
+        loadProject(p); // configs, assets, props (coordenadas de mundo já são centralizadas)
+        for (let y = 0; y < M; y++) {
+          const sy = Math.min(N - 1, Math.max(0, y - off)); // fora do mundo antigo: repete a beirada
+          for (let x = 0; x < M; x++) {
+            const sx = Math.min(N - 1, Math.max(0, x - off));
+            const si = sy * N + sx, di = y * M + x;
+            const inside = x - off === sx && y - off === sy;
+            hmap[di] = t.hmap[si];
+            matMap[di] = t.matMap[si];
+            waterDepth[di] = t.waterDepth[si];
+            caveFloor[di] = inside ? t.caveFloor[si] : -32768;
+            caveCeil[di] = inside ? t.caveCeil[si] : -32768;
+            pinnedMask[di] = 1; // o terreno agora é do usuário, não da seed
+          }
+        }
+        syncSculptFromHmap();
+        if (typeof buildStandableMap === 'function') buildStandableMap();
+        if (typeof initFlowStreaks === 'function') initFlowStreaks();
+        bakeTerrainSlices();
+        bakeMinimapBase();
+        return { project: t.project || null };
+      }
+      S.resizeWorld = resizeWorld;
+      S.finishResize = finishResize;
+      S.isResizeBoot = new URLSearchParams(window.location.search).get('resize') === '1';
+
       const gridSel = document.getElementById('gridSizeSelect');
       gridSel.value = String(WORLD_CFG.gridW);
-      gridSel.addEventListener('change', () => {
-        if (!confirm('Trocar o tamanho do mapa recarrega o Studio e descarta a cena atual. Continuar?')) {
-          gridSel.value = String(WORLD_CFG.gridW);
-          return;
-        }
-        const url = new URL(window.location.href);
-        url.searchParams.set('grid', gridSel.value);
-        window.location.href = url.toString();
+      const sizeLabel = document.getElementById('worldSizeNow');
+      if (sizeLabel) sizeLabel.textContent = `${mw}×${mh}`;
+      document.querySelectorAll('[data-size-preset]').forEach((b) => {
+        b.classList.toggle('on', parseInt(b.dataset.sizePreset, 10) === mw);
+        b.addEventListener('click', () => { gridSel.value = b.dataset.sizePreset; });
+      });
+      const applySize = (n) => {
+        const M = normSize(n);
+        if (M === mw) return;
+        if (!confirm(`Mudar o mundo de ${mw}×${mh} para ${M}×${M}? ${M > mw ? 'As bordas novas continuam a beirada atual.' : 'As bordas serão recortadas.'} O Studio recarrega.`)) return;
+        resizeWorld(M).catch(err => alert('Não foi possível redimensionar: ' + err.message));
+      };
+      document.getElementById('btnApplySize')?.addEventListener('click', () => applySize(gridSel.value));
+      document.querySelectorAll('[data-border]').forEach((b) => {
+        b.addEventListener('click', () => applySize(mw + 2 * parseInt(b.dataset.border, 10)));
       });
       document.getElementById('btnNewFlat').addEventListener('click', () => {
         S.pushUndoSnapshot();
