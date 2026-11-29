@@ -1004,7 +1004,13 @@ ThreeDish.onKeyDown((code) => {
               await authMod.signOut(fbAuth);
             });
           } catch (err) {
-            if (authMsg) { authMsg.style.color = '#FCA5A5'; authMsg.textContent = 'Falha ao carregar Firebase: ' + err.message; }
+            // Offline / CDN blocked: never lock the editor; only cloud slots become unavailable.
+            authGate.style.display = 'none';
+            if (btnCloud) {
+              btnCloud.disabled = true;
+              btnCloud.title = 'Nuvem indisponível (falha ao carregar Firebase): ' + err.message;
+            }
+            console.warn('[3Dish] Firebase indisponível, Studio segue offline:', err);
           }
         })();
       }
