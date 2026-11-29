@@ -24,6 +24,7 @@
           { tool: 'cover_reed', label: 'Capim / matagal', swatch: '#8AA33F', pair: 'cover_none' },
           { tool: 'cover_flowers', label: 'Flores', swatch: '#F472B6', pair: 'cover_none' },
           { tool: 'cover_pebbles', label: 'Seixos', swatch: '#96928C', pair: 'cover_none' },
+          { tool: 'cover_litter', label: 'Folhiço (chão de mata)', swatch: '#6E542E', pair: 'cover_none' },
           { tool: 'cover_none', label: 'Chão limpo', swatch: '#7C5A3A', pair: 'cover_short' },
           { tool: 'cover_auto', label: 'Automática', swatch: '#6BBF59' }] },
         water: { name: 'Água', key: '4', hint: 'Nascente: clique; a água escoa até o mar', variants: [

@@ -10,25 +10,28 @@
 
       // cobertura: [tipo, peso] (2 grama baixa, 3 alta, 4 capim, 5 flores, 6 seixos, 1 limpo)
       const DEFS = {
-        floresta: { name: 'Floresta', mat: () => MAT_GRASS, covers: [[2, 0.72], [3, 0.22], [5, 0.06]], flowers: 4, swatch: '#2F6B2F',
-          mix: () => ({ density: 2.2, spacing: 2, clump: 0.45, entries: floraEntries(1, 0.5) }) },
-        campina: { name: 'Campina', mat: () => MAT_GRASS, covers: [[3, 0.5], [5, 0.38], [2, 0.12]], flowers: 0, swatch: '#9BD45A',
-          mix: () => ({ density: 0.25, spacing: 12, clump: 0.2, entries: floraEntries(0.3, 1) }) },
+        // densidade = cópias por 1000 u² (alvo; o pincel não acumula)
+        floresta: { name: 'Floresta', mat: () => MAT_GRASS, covers: [[11, 0.55], [2, 0.3], [3, 0.15]], flowers: 4, swatch: '#2F6B2F',
+          mix: () => ({ density: 0.7, spacing: 4, clump: 0.35, entries: floraEntries(1, 0.45) }) },
+        campina: { name: 'Campina', mat: () => MAT_GRASS, covers: [[5, 0.6], [3, 0.4]], flowers: 0, swatch: '#9BD45A',
+          mix: () => ({ density: 0.08, spacing: 20, clump: 0.2, entries: floraEntries(0.4, 1) }) },
         matagal: { name: 'Matagal', mat: () => MAT_GRASS, covers: [[4, 0.7], [3, 0.3]], flowers: 5, swatch: '#7D8F3A',
-          mix: () => ({ density: 2.4, spacing: 1, clump: 0.5, entries: floraEntries(0, 1) }) },
+          mix: () => ({ density: 1.6, spacing: 1, clump: 0.5, entries: floraEntries(0, 1) }) },
         pedregal: { name: 'Pedregal', mat: () => MAT_STONE, covers: [[6, 0.6], [4, 0.12], [1, 0.28]], flowers: 0, swatch: '#8A8F98',
-          mix: () => ({ density: 0.5, spacing: 6, clump: 0.4, entries: [{ ref: 'asset:boulder_large', weight: 1 }], mats: { grass: true, sand: true, peak: true, path: false } }) },
-        praia: { name: 'Praia', mat: () => MAT_SAND, covers: [[1, 0.72], [6, 0.28]], flowers: 0, swatch: '#F3DDA9',
-          mix: () => ({ density: 0.12, spacing: 14, clump: 0.2, entries: [{ ref: 'asset:wood_log', weight: 1 }], mats: { grass: false, sand: true, peak: false, path: false } }) }
+          mix: () => ({ density: 0.3, spacing: 8, clump: 0.4, entries: [{ ref: 'asset:boulder_large', weight: 1 }], mats: { grass: true, sand: true, peak: true, path: false } }) },
+        praia: { name: 'Praia', mat: () => MAT_SAND, covers: [[1, 0.55], [6, 0.45]], flowers: 0, swatch: '#F3DDA9',
+          mix: () => ({ density: 0.025, spacing: 30, clump: 0, entries: [{ ref: 'asset:wood_log', weight: 1 }], mats: { grass: false, sand: true, peak: false, path: false } }) }
       };
       const ORDER = ['floresta', 'campina', 'matagal', 'pedregal', 'praia'];
       function floraEntries(treeW, bushW) {
         const out = [];
-        if (!S.flora) return out;
-        for (const sp of S.flora.species) {
+        const species = S.flora ? S.flora.species : [];
+        for (const sp of species) {
           if (sp.kind === 'bush') { if (bushW > 0) out.push({ ref: 'flora:' + sp.id, weight: bushW }); }
           else if (sp.weight >= 0.3 && treeW > 0) out.push({ ref: 'flora:' + sp.id, weight: treeW * sp.weight });
         }
+        // projeto com árvores clássicas (sem espécies): usa as árvores padrão do motor
+        if (!out.length && treeW > 0) out.push({ ref: 'asset:pine_tree', weight: treeW }, { ref: 'asset:sakura_oak', weight: treeW * 0.6 });
         return out;
       }
       // mistura do bioma (criada na primeira vez; depois é editável no Espalhar)
@@ -38,7 +41,12 @@
         if (!m && S.scatter) {
           const d = DEFS[id].mix();
           m = S.scatter.addMix({ id: mid, name: `Bioma: ${DEFS[id].name}`, ...d });
+        } else if (m) {
+          const d = DEFS[id].mix();
+          if (!m.v) { m.density = d.density; m.spacing = d.spacing; m.clump = d.clump; } // misturas da 1ª versão: densidade nova (alvo por área)
+          if (!m.entries.length) m.entries = d.entries; // mistura do bioma ficou vazia: volta aos itens padrão
         }
+        if (m) m.v = 2;
         return m;
       }
       // cobertura estável por célula (hash), sorteada pelos pesos do bioma

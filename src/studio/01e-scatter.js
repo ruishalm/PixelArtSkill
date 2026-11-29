@@ -60,7 +60,9 @@
         const meta = PROP_COLLIDER_META[key] || {};
         const m = propModels[key];
         const r = meta.mode === 'box' ? Math.max(meta.halfW || 0, meta.halfD || 0) : (meta.r || 3);
-        return Math.max(r, building && m ? m.w * 0.45 : 0) * scale;
+        // árvores (folhagem grande): espaço pela copa, para dar para andar entre elas
+        const canopy = m && m.w >= 40 && typeof FOLIAGE_META !== 'undefined' && FOLIAGE_META[key] ? m.w * 0.24 : 0;
+        return Math.max(r, canopy, building && m ? m.w * 0.45 : 0) * scale;
       }
 
       // vegetação = espécies da flora, árvores clássicas, folhagem e tudo que a mistura de vegetação pôs
@@ -73,7 +75,7 @@
       let veg = null;
       function vegDefault() {
         const m = newMix('Vegetação');
-        m.id = 'veg'; m.density = 1.2; m.spacing = 4; m.clump = 0.4; m.eraseAnyFoliage = true; m.flatten = false;
+        m.id = 'veg'; m.density = 0.6; m.spacing = 4; m.clump = 0.4; m.eraseAnyFoliage = true; m.flatten = false;
         if (S.flora) {
           for (const sp of S.flora.species) {
             if (sp.kind === 'bush') m.entries.push({ ref: 'flora:' + sp.id, weight: 1 });
@@ -164,10 +166,15 @@
         if (!entries.length) { if (typeof catSpeak === 'function') catSpeak('Adicione itens à mistura no painel ao lado.', 90); return; }
         const total = entries.reduce((a, e) => a + e.weight, 0);
         const area = Math.PI * R * R;
-        const want = Math.max(1, mix.density * area / 1000 * (S.brushStrength || 1.2) / 1.2);
+        // densidade = alvo de cópias por 1000 u² dentro do pincel: passar de novo só completa, não acumula
+        const target = mix.density * area / 1000 * (S.brushStrength || 1.2) / 1.2;
+        let existing = 0;
+        for (const p of props) if (p.mix === mix.id && !p.destroyed && Math.hypot(p.wx - wx, p.wy - wy) <= R) existing++;
+        const want = target - existing;
+        if (want < 0.5 && !(isInitial && existing === 0 && Math.random() < target)) return;
         // cota de cada item pelo peso; grandes primeiro (construções, depois o resto) — os pequenos preenchem os vãos
         const plan = entries.map((e) => {
-          const exact = want * e.weight / total;
+          const exact = Math.max(0, want) * e.weight / total;
           return { e, n: Math.floor(exact) + (Math.random() < exact % 1 ? 1 : 0), big: isBuilding(e.ref) };
         }).sort((x, y) => (y.big - x.big));
         for (const it of plan) {

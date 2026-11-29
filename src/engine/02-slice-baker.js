@@ -241,6 +241,8 @@
     const COL_TALL = [packRGBA(38, 104, 36, 255), packRGBA(56, 140, 50, 255), packRGBA(82, 176, 70, 255), packRGBA(122, 214, 94, 255)];
     const COL_REED = [packRGBA(78, 102, 40, 255), packRGBA(112, 138, 54, 255), packRGBA(146, 166, 72, 255)];
     const COL_SEED = [packRGBA(217, 194, 122, 255), packRGBA(200, 169, 90, 255)];
+    const COL_LITTER = [packRGBA(110, 84, 46, 255), packRGBA(86, 70, 40, 255), packRGBA(62, 96, 44, 255), packRGBA(44, 82, 40, 255)];
+    const COL_FERN = [packRGBA(34, 92, 40, 255), packRGBA(50, 120, 52, 255)];
     const COL_PEBBLE = [packRGBA(150, 146, 140, 255), packRGBA(120, 116, 112, 255), packRGBA(178, 172, 162, 255)];
     // devolve as cores de z = h+1, h+2, ... (ou null = nada nesta célula)
     function coverTips(mx, my, cov) {
@@ -272,7 +274,7 @@
       }
       if (type === 5) {
         const fl = flowerColors((cov >> 4) & 15);
-        if (f > 0.62) {
+        if (f > 0.48) {
           const stem = (nh >>> 9) % 3 === 0 ? [COL_GRASS_TIP_BASE, COL_GRASS_TIP_MID, COL_GRASS_TIP_MID] : [COL_GRASS_TIP_BASE, COL_GRASS_TIP_MID];
           stem.push(fl[(nh >>> 11) % fl.length]);
           return stem;
@@ -280,6 +282,11 @@
         return f > 0.2 ? [COL_GRASS_TIP_BASE, COL_GRASS_TIP_MID] : null;
       }
       if (type === 6) return f > 0.55 ? [COL_PEBBLE[(nh >>> 4) % 3]] : null;
+      if (type === 11) {
+        // folhiço: folhas secas rentes ao chão + samambaias baixas aqui e ali
+        if (f > 0.9) return [COL_FERN[0], COL_FERN[1], COL_FERN[1]];
+        return f > 0.25 ? [COL_LITTER[(nh >>> 6) % 4]] : null;
+      }
       return null;
     }
 
