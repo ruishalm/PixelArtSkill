@@ -447,7 +447,12 @@
           st.pendingOrigin = info && Number.isFinite(info.ox) ? [info.ox, info.oy] : null;
           st.pendingGen = info && info.gen && Number.isFinite(info.gen.relief) ? { relief: info.gen.relief, sea: info.gen.sea } : null;
         },
-        payload() { return st.on ? { v: 1, ox: WORLD_OX, oy: WORLD_OY, gen: { relief: st.gen.relief, sea: st.gen.sea } } : undefined; },
+        payload() {
+          if (!st.on) return undefined;
+          // salvar: termina os chunks que ainda esperam zonas/flora (o que está na tela é o que vai)
+          if (pendingPop.size) finishPending(Infinity, MID, MID);
+          return { v: 1, ox: WORLD_OX, oy: WORLD_OY, gen: { relief: st.gen.relief, sea: st.gen.sea } };
+        },
         packStore, unpackStore: (u8) => { unpackStore(u8); updateHud(); },
         isEdited, absKey
       };
