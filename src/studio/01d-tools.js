@@ -38,6 +38,12 @@
           { tool: 'pin', label: 'Travar (pincel)', pair: 'unpin' }, { tool: 'unpin', label: 'Destravar (pincel)', pair: 'pin' },
           { tool: 'select_box', label: 'Selecionar retângulo', noBrush: true }] },
         erase: { name: 'Borracha', key: '8', hint: 'Zera relevo, props, vetores e trava', variants: [{ tool: 'eraser', label: 'Borracha' }] },
+        biome: { name: 'Bioma', key: 'b', hint: 'Arraste para pintar o bioma inteiro. Shift apaga só os objetos dele', variants: [
+          { tool: 'biome_floresta', label: 'Floresta', swatch: '#2F6B2F', pair: 'biome_erase_floresta' },
+          { tool: 'biome_campina', label: 'Campina', swatch: '#9BD45A', pair: 'biome_erase_campina' },
+          { tool: 'biome_matagal', label: 'Matagal', swatch: '#7D8F3A', pair: 'biome_erase_matagal' },
+          { tool: 'biome_pedregal', label: 'Pedregal', swatch: '#8A8F98', pair: 'biome_erase_pedregal' },
+          { tool: 'biome_praia', label: 'Praia', swatch: '#F3DDA9', pair: 'biome_erase_praia' }] },
         path: { name: 'Caminho', key: 'c', hint: 'Arraste para traçar. Largura = raio do pincel. Shift apaga o caminho', variants: [
           { tool: 'path_dirt', label: 'Terra batida', swatch: '#DFB684', pair: 'path_erase' }, { tool: 'path_gravel', label: 'Cascalho', swatch: '#B0A696', pair: 'path_erase' },
           { tool: 'path_cobble', label: 'Calçamento', swatch: '#9C9892', pair: 'path_erase' }, { tool: 'path_planks', label: 'Tábuas', swatch: '#9E6A40', pair: 'path_erase' },
@@ -49,6 +55,14 @@
       };
       // botão do Espalhar na coluna (criado aqui para não pesar o shell) + área de painel próprio por grupo
       const railNav = document.querySelector('.tool-rail');
+      if (railNav && !railNav.querySelector('[data-group="biome"]')) {
+        const b = document.createElement('button');
+        b.className = 'rail-btn';
+        b.dataset.group = 'biome';
+        b.title = 'Bioma: chão + cobertura + objetos (B) — Shift apaga os objetos';
+        b.innerHTML = window.studioIcon ? window.studioIcon('biome') : 'B';
+        railNav.insertBefore(b, railNav.querySelector('[data-group="lock"]'));
+      }
       if (railNav && !railNav.querySelector('[data-group="path"]')) {
         const b = document.createElement('button');
         b.className = 'rail-btn';
@@ -120,7 +134,7 @@
             b.dataset.tool = v.tool;
             if (v.swatch) { const sw = document.createElement('span'); sw.className = 'swatch'; sw.style.background = v.swatch; b.appendChild(sw); }
             b.appendChild(document.createTextNode(v.label));
-            b.addEventListener('click', () => { variant = v; lastVariant[group] = v; applyActive(); });
+            b.addEventListener('click', () => { variant = v; lastVariant[group] = v; applyActive(); if (group === 'biome') render(); });
             list.appendChild(b);
           }
         }

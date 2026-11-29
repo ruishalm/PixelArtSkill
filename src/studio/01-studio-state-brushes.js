@@ -630,6 +630,14 @@
           }
           return;
         }
+        if (activeTool.startsWith('biome_')) {
+          if (S.biomes) {
+            if (isInitialClick) S.pushUndoSnapshot();
+            const erase = activeTool.startsWith('biome_erase_');
+            S.biomes.apply(activeTool.replace(/^biome_(erase_)?/, ''), hit.wx, hit.wy, isInitialClick, erase);
+          }
+          return;
+        }
         if (activeTool === 'veg' || activeTool === 'veg_erase') {
           if (S.scatter) {
             if (isInitialClick) S.pushUndoSnapshot();
@@ -717,6 +725,7 @@
           bakeMinimapBase();
         }
         if (S.scatter && /^(scatter|veg)/.test(S.activeTool)) S.scatter.finish();
+        if (S.biomes && /^biome_/.test(S.activeTool)) S.biomes.finish();
         if (S.coverDirty) scheduleCoverBake(true);
         lastWaterCellKey = -1;
         isPainting = false;

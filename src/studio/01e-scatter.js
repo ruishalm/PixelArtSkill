@@ -325,6 +325,7 @@
         get mixes() { return mixes; },
         get current() { return current; },
         select(id) { current = mixes.find((m) => m.id === id) || current; },
+        addMix(partial) { const m = { ...newMix(partial.name || 'Mistura'), ...partial }; m.mats = { ...newMix('').mats, ...(partial.mats || {}) }; mixes.push(m); return m; },
         save: () => mixes.map((m) => JSON.parse(JSON.stringify(m))),
         load(list) { mixes = Array.isArray(list) ? list.filter((m) => m && m.id && Array.isArray(m.entries)) : []; current = null; },
         reset() { this.load([]); }
