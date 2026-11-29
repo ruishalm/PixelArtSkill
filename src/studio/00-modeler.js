@@ -948,7 +948,7 @@
         if (!grid) return;
         document.getElementById('customAssetEmpty').style.display = 'none';
         const kind = a.kind || a.category || (a.solid ? 'solid' : 'decor');
-        const label = `${KIND_ICONS[kind] || '🧱'} ${a.name}`;
+        const label = a.name;
         const existing = grid.querySelector(`[data-tool="prop_${a.key}"]`);
         if (existing) {
           existing.textContent = label;
