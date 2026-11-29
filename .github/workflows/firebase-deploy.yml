@@ -1,0 +1,47 @@
+name: Deploy Firebase (main -> prod, dev -> dev)
+
+on:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+concurrency:
+  group: firebase-${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install pytest
+      - run: python -m pytest -q
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy hosting + Firestore rules
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_STUDIO_3DISH }}
+          TARGET: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+        run: |
+          if [ -z "$GOOGLE_APPLICATION_CREDENTIALS_JSON" ]; then
+            echo "::warning::Secret FIREBASE_SERVICE_ACCOUNT_STUDIO_3DISH missing — skipping Firebase deploy."
+            exit 0
+          fi
+          echo "$GOOGLE_APPLICATION_CREDENTIALS_JSON" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          ONLY="hosting:$TARGET"
+          # Firestore rules are shared by both sites: only production pushes them.
+          if [ "$TARGET" = "prod" ]; then ONLY="$ONLY,firestore:rules"; fi
+          npx -y firebase-tools@latest deploy --project studio-3dish --only "$ONLY" --non-interactive \
+            -m "${{ github.ref_name }} ${{ github.sha }}"
+          rm -f "$RUNNER_TEMP/sa.json"

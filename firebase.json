@@ -1,5 +1,21 @@
 {
   "firestore": {
     "rules": "firestore.rules"
-  }
+  },
+  "hosting": [
+    {
+      "target": "prod",
+      "public": ".",
+      "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "**/__pycache__/**", "tests/**", "scripts/**", "docs/**", "references/**", "*.md", "LICENSE", "firestore.rules"],
+      "redirects": [{ "source": "/", "destination": "/studio/", "type": 302 }],
+      "headers": [{ "source": "**/*.@(js|css|html)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }]
+    },
+    {
+      "target": "dev",
+      "public": ".",
+      "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "**/__pycache__/**", "tests/**", "scripts/**", "docs/**", "references/**", "*.md", "LICENSE", "firestore.rules"],
+      "redirects": [{ "source": "/", "destination": "/studio/", "type": 302 }],
+      "headers": [{ "source": "**/*.@(js|css|html)", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }]
+    }
+  ]
 }
