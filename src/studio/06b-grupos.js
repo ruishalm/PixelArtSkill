@@ -34,6 +34,16 @@
           { k: 'height', label: 'Altura', type: 'int', min: 6, max: 22 },
           { k: 'depth', label: 'Profundidade', type: 'int', min: 2, max: 10 },
           { k: 'detail', label: 'Detalhe', type: 'int', min: 0, max: 2 },
+          // casas modulares
+          { k: 'floors', label: 'Andares', type: 'int', min: 1, max: 3, when: (b) => b.opts.roofType !== undefined },
+          { k: 'roofType', label: 'Telhado', type: 'enum', options: () => (M() ? M().HOUSE_ROOFS : []), when: (b) => b.opts.roofType !== undefined },
+          { k: 'wallMat', label: 'Paredes', type: 'enum', options: () => (M() ? M().HOUSE_WALLS : []), when: (b) => b.opts.roofType !== undefined },
+          { k: 'roofMat', label: 'Cobertura', type: 'enum', options: () => (M() ? M().HOUSE_ROOFMATS : []), when: (b) => b.opts.roofType !== undefined },
+          { k: 'towerPct', label: 'Torre %', type: 'int', min: 0, max: 100, step: 10, when: (b) => b.opts.roofType !== undefined },
+          { k: 'towerRoof', label: 'Topo da torre', type: 'enum', options: () => (M() ? M().HOUSE_TOWER_ROOFS : []), when: (b) => b.opts.roofType !== undefined },
+          { k: 'chimneyPct', label: 'Chaminé %', type: 'int', min: 0, max: 100, step: 10, when: (b) => b.opts.roofType !== undefined },
+          { k: 'porchPct', label: 'Varanda %', type: 'int', min: 0, max: 100, step: 10, when: (b) => b.opts.roofType !== undefined },
+          { k: 'balconyPct', label: 'Sacada %', type: 'int', min: 0, max: 100, step: 10, when: (b) => b.opts.roofType !== undefined },
           // recipientes de torno (relativos ao tipo: 100% = forma padrão do vaso/ânfora/...)
           { k: 'bellyShift', label: 'Barriga ±', type: 'int', min: -20, max: 20, when: (b) => b.opts.neckMul !== undefined },
           { k: 'neckMul', label: 'Gargalo %', type: 'int', min: 40, max: 180, step: 5, when: (b) => b.opts.neckMul !== undefined },
