@@ -1,5 +1,18 @@
 {
   "projects": {
     "default": "studio-3dish"
-  }
+  },
+  "targets": {
+    "studio-3dish": {
+      "hosting": {
+        "prod": [
+          "studio-3dish"
+        ],
+        "dev": [
+          "studio-3dish-dev"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }
