@@ -116,6 +116,7 @@
         };
       }
 
+      const PATH_STYLES = { path_dirt: 7, path_gravel: 8, path_cobble: 9, path_planks: 10 };
       const COVER_TYPES = { cover_auto: 0, cover_none: 1, cover_short: 2, cover_tall: 3, cover_reed: 4, cover_flowers: 5, cover_pebbles: 6 };
       // cobertura: re-assa a grama com atraso curto durante a pincelada (mapas até 512) ou ao soltar
       let coverTimer = null;
@@ -387,6 +388,24 @@
               matMap[idx] = m;
               pinnedMask[idx] = 1;
               terrainDirty = true;
+            } else if (activeTool.startsWith('path_')) {
+              if (isWetMat(matMap[idx]) || (typeof voidMask !== 'undefined' && voidMask[idx])) continue;
+              // borda irregular: corta parte das células da beira por hash (estável entre pinceladas)
+              const eh = (((mx * 73856093) ^ (my * 19349663)) >>> 0) % 100 / 100;
+              if (w < 0.35 && eh > w * 2.6) continue;
+              if (activeTool === 'path_erase') {
+                if (matMap[idx] === MAT_PATH) { matMap[idx] = MAT_GRASS; coverMap[idx] = 0; terrainDirty = true; pinnedMask[idx] = 1; }
+                continue;
+              }
+              const style = PATH_STYLES[activeTool];
+              // leve aplainamento: puxa para a média dos vizinhos
+              const avg = (hmap[idx - 1] + hmap[idx + 1] + hmap[idx - mw] + hmap[idx + mw]) * 0.25;
+              sculptH[idx] += (avg - sculptH[idx]) * 0.35 * w;
+              hmap[idx] = Math.round(sculptH[idx]);
+              matMap[idx] = MAT_PATH;
+              coverMap[idx] = style;
+              pinnedMask[idx] = 1;
+              terrainDirty = true;
             } else if (activeTool.startsWith('cover_')) {
               // cobertura: borda irregular (probabilidade pela distância) para não ficar um disco perfeito
               if (w < 0.25 && Math.random() > w * 4) continue;
@@ -429,6 +448,15 @@
         }
 
         if (activeTool.startsWith('cover_')) scheduleCoverBake(false);
+        // caminho: tira props pequenos do traço (arbustos, barris, pedrinhas); árvores e casas ficam
+        if (activeTool.startsWith('path_') && activeTool !== 'path_erase') {
+          for (let i = props.length - 1; i >= 0; i--) {
+            const pr = props[i];
+            if (Math.hypot(pr.wx - wx, pr.wy - wy) > brushRadius * 0.85) continue;
+            const m = pr.model || propModels[pr.modelKey];
+            if (m && m.w * (pr.scale || 1) <= 34 && (m.count || 0) * (pr.scale || 1) <= 22) removePropObj(pr);
+          }
+        }
         if (activeTool === 'void_paint') {
           for (let i = props.length - 1; i >= 0; i--) {
             if (Math.hypot(props[i].wx - wx, props[i].wy - wy) <= brushRadius) removePropObj(props[i]);

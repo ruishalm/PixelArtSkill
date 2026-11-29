@@ -27,6 +27,26 @@
       [88, 178, 78], [80, 168, 72], [96, 188, 84], [108, 198, 90]
     ];
     const PAL_PATH = [[223, 182, 132], [211, 166, 115]];
+    // Estilo do caminho (coverMap 7..10 em células de caminho): terra, cascalho, calçamento, tábuas
+    const PAL_GRAVEL = [[176, 166, 150], [146, 139, 128], [196, 188, 172]];
+    const PAL_COBBLE = [[156, 152, 146], [134, 130, 124], [170, 164, 152]];
+    const PAL_MORTAR = [98, 92, 86];
+    const PAL_PLANK = [[158, 106, 64], [142, 94, 56], [170, 116, 70]];
+    function pathRGB(mx, my, idx, nHash) {
+      const style = typeof coverMap !== 'undefined' ? (coverMap[idx] & 15) : 0;
+      if (style === 8) return PAL_GRAVEL[nHash % 3];
+      if (style === 9) {
+        const row = Math.floor(my / 3), off = (row & 1) * 2;
+        if (my % 3 === 0 || (mx + off) % 4 === 0) return PAL_MORTAR;
+        const stone = ((Math.floor((mx + off) / 4) * 7349) ^ (row * 1931)) >>> 0;
+        return PAL_COBBLE[stone % 3];
+      }
+      if (style === 10) {
+        if (my % 3 === 0) return PAL_MORTAR;
+        return PAL_PLANK[(Math.floor(my / 3) * 5 + ((nHash >>> 5) & 1)) % 3];
+      }
+      return PAL_PATH[nHash & 1];
+    }
     const PAL_SAND = [[243, 221, 169], [234, 208, 148]];
     const PAL_STONE = [[180, 186, 196], [163, 170, 181]];
     const PAL_BRIDGE = [[185, 122, 74], [166, 106, 62]];
@@ -659,7 +679,7 @@
             let col;
             if (z === h) {
               let baseRGB;
-              if (mat === MAT_PATH) baseRGB = PAL_PATH[nHash & 1];
+              if (mat === MAT_PATH) baseRGB = pathRGB(mx, my, idx, nHash);
               else if (mat === MAT_SAND) baseRGB = PAL_SAND[nHash & 1];
               else if (mat === MAT_STONE) baseRGB = PAL_STONE[nHash & 1];
               else if (mat === MAT_BRIDGE) {
@@ -993,7 +1013,7 @@
             if (ci.mat === MAT_SAND) baseRGB = PAL_SAND[nHash & 1];
             else if (ci.mat === MAT_STONE) baseRGB = PAL_STONE[nHash & 1];
             else if (ci.mat === MAT_PEAK) baseRGB = PAL_PEAK[nHash & 1];
-            else if (ci.mat === MAT_PATH) baseRGB = PAL_PATH[nHash & 1];
+            else if (ci.mat === MAT_PATH) baseRGB = pathRGB(ci.mx, ci.my, ci.idx, nHash);
             else {
               const tier = ci.h >= 42 ? 3 : (ci.h >= 24 ? 2 : (ci.h >= 10 ? 1 : 0));
               baseRGB = PAL_GRASS_BASE[tier];
