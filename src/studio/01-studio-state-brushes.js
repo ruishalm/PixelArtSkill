@@ -124,10 +124,12 @@
         const cx = Math.floor(wx / VOX + HALF_GRID);
         const cy = Math.floor(wy / VOX + HALF_GRID);
         const rCells = Math.max(1, Math.round(brushRadius / VOX));
-        const mx0 = Math.max(1, cx - rCells - 1);
-        const mx1 = Math.min(mw - 2, cx + rCells + 1);
-        const my0 = Math.max(1, cy - rCells - 1);
-        const my1 = Math.min(mh - 2, cy + rCells + 1);
+        // o void alcança a borda do mapa; os demais pincéis leem vizinhos e ficam 1 célula para dentro
+        const edgeOk = activeTool === 'void_paint' || activeTool === 'void_restore';
+        const mx0 = Math.max(edgeOk ? 0 : 1, cx - rCells - 1);
+        const mx1 = Math.min(edgeOk ? mw - 1 : mw - 2, cx + rCells + 1);
+        const my0 = Math.max(edgeOk ? 0 : 1, cy - rCells - 1);
+        const my1 = Math.min(edgeOk ? mh - 1 : mh - 2, cy + rCells + 1);
 
         if (activeTool === 'flatten' && isInitialClick) {
           const c = getCellAt(wx, wy);
@@ -751,7 +753,7 @@
         octx.fillStyle = 'rgba(56, 189, 248, 0.45)';
         for (let my = cMinMy; my <= cMaxMy; my += 6) {
           for (let mx = cMinMx; mx <= cMaxMx; mx += 6) {
-            if (pinnedMask[my * mw + mx] !== 1) continue;
+            if (pinnedMask[my * mw + mx] !== 1 || voidMask[my * mw + mx]) continue;
             const wx = (mx - HALF_GRID) * VOX;
             const wy = (my - HALF_GRID) * VOX;
             const scr = project(wx, wy, hmap[my * mw + mx] + 1);
