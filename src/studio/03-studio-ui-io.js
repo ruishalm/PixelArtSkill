@@ -90,6 +90,60 @@
         const s = 1000 + Math.floor(Math.random() * 90000);
         document.getElementById('seedInput').value = s;
       });
+      // ---------- Mundo binário (terreno completo, gzip) ----------
+      // Formato: "3DW1" + u32 tamanho do header JSON + header {v, N, sections:[{k,t,n}]} + bytes crus.
+      // Seções extras (ex.: voidMask) entram sem quebrar arquivos antigos.
+      const WORLD_SECTIONS = () => ({
+        hmap, caveFloor, caveCeil, matMap, waterDepth, pinnedMask
+      });
+      async function gzipBytes(u8, mode) {
+        const stream = new Blob([u8]).stream().pipeThrough(mode === 'gzip' ? new CompressionStream('gzip') : new DecompressionStream('gzip'));
+        return new Uint8Array(await new Response(stream).arrayBuffer());
+      }
+      async function encodeWorld() {
+        const secs = WORLD_SECTIONS();
+        const sections = Object.entries(secs).map(([k, a]) => ({ k, t: a.constructor.name, n: a.length }));
+        const header = new TextEncoder().encode(JSON.stringify({ v: 1, N: mw, sections }));
+        let total = 8 + header.length;
+        for (const a of Object.values(secs)) total += a.byteLength;
+        const out = new Uint8Array(total);
+        out.set([0x33, 0x44, 0x57, 0x31], 0); // "3DW1"
+        new DataView(out.buffer).setUint32(4, header.length, true);
+        out.set(header, 8);
+        let o = 8 + header.length;
+        for (const a of Object.values(secs)) { out.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), o); o += a.byteLength; }
+        return gzipBytes(out, 'gzip');
+      }
+      async function decodeWorld(gz) {
+        const raw = await gzipBytes(gz, 'gunzip');
+        if (raw[0] !== 0x33 || raw[1] !== 0x44 || raw[2] !== 0x57 || raw[3] !== 0x31) throw new Error('Mundo salvo em formato desconhecido.');
+        const hl = new DataView(raw.buffer).getUint32(4, true);
+        const head = JSON.parse(new TextDecoder().decode(raw.subarray(8, 8 + hl)));
+        const arrays = {};
+        let o = 8 + hl;
+        for (const s of head.sections) {
+          const Ctor = { Int16Array, Uint8Array, Float32Array, Int8Array, Uint16Array }[s.t];
+          if (!Ctor) throw new Error('Seção inválida: ' + s.t);
+          const bytes = s.n * Ctor.BYTES_PER_ELEMENT;
+          arrays[s.k] = new Ctor(raw.slice(o, o + bytes).buffer);
+          o += bytes;
+        }
+        return { N: head.N, arrays };
+      }
+      function applyWorld(w) {
+        if (w.N !== mw) throw new Error(`Mundo ${w.N}×${w.N} não cabe no grid ${mw}×${mh}.`);
+        const secs = WORLD_SECTIONS();
+        for (const [k, a] of Object.entries(w.arrays)) {
+          if (secs[k] && secs[k].length === a.length) secs[k].set(a);
+        }
+        syncSculptFromHmap();
+        if (typeof buildStandableMap === 'function') buildStandableMap();
+        if (typeof initFlowStreaks === 'function') initFlowStreaks();
+        bakeTerrainSlices();
+        bakeMinimapBase();
+      }
+      S.world = { encode: encodeWorld, decode: decodeWorld, apply: applyWorld };
+
       // ---------- Tamanho do mundo (quadrado, livre 64..2048; presets são só atalhos) ----------
       // Trocar o tamanho preserva o mundo inteiro, centralizado: crescer estende a beirada
       // (oceano continua oceano), encolher recorta. O estado atravessa o reload via IndexedDB.
@@ -944,7 +998,7 @@ ThreeDish.onKeyDown((code) => {
           return d ? JSON.parse(d.payloadJson) : null;
         },
         // Opens a slot; returns false when the page must reload at another grid size.
-        open(slotId) {
+        async open(slotId) {
           const parsed = cloud.parse(slotId);
           if (!parsed) throw new Error('Slot vazio.');
           if (parsed.gridW && parsed.gridW !== mw) {
@@ -954,7 +1008,9 @@ ThreeDish.onKeyDown((code) => {
             window.location.href = url.toString();
             return false;
           }
+          const world = cloudCache[slotId].format === 2 ? await fetchCloudWorld(slotId) : null;
           loadProject(parsed);
+          if (world) applyWorld(world);
           cloud.currentSlot = slotId;
           cloud.emit();
           return true;
@@ -997,21 +1053,55 @@ ThreeDish.onKeyDown((code) => {
         } catch (_) { return null; }
       }
 
+      const CHUNK_BYTES = 900000;
+      const MAX_CHUNKS = 40;
+      async function fetchCloudWorld(slotId) {
+        const d = cloudCache[slotId];
+        const projRef = fbSdk.doc(fbDb, 'users', cloud.user.uid, 'projects', slotId);
+        const parts = await Promise.all(Array.from({ length: d.chunks }, async (_, i) => {
+          const snap = await fbSdk.getDoc(fbSdk.doc(projRef, 'chunks', 'c' + i));
+          if (!snap.exists()) throw new Error('Projeto incompleto na nuvem (pedaço ' + i + ' faltando).');
+          return snap.data().data.toUint8Array();
+        }));
+        const gz = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+        let o = 0;
+        for (const p of parts) { gz.set(p, o); o += p.length; }
+        return decodeWorld(gz);
+      }
+
       async function saveCloudSlot(slotId, name) {
         if (!cloud.user || !fbDb) throw new Error('Faça login para salvar na nuvem.');
         const idx = SLOT_IDS.indexOf(slotId);
         if (idx < 0) throw new Error('Slot inválido.');
+        // Configs/props/assets em JSON; o terreno inteiro vai em binário gzip, em pedaços.
+        const payload = buildProjectPayload();
+        delete payload.pinnedCells;
+        delete payload.caveSparse;
+        const gz = await encodeWorld();
+        const chunks = Math.ceil(gz.length / CHUNK_BYTES);
+        if (chunks > MAX_CHUNKS) throw new Error(`Mundo grande demais para a nuvem (${Math.round(gz.length / 1048576)} MB).`);
         const record = {
           uid: cloud.user.uid,
           name: (name || `Projeto ${idx + 1}`).trim().slice(0, 80) || `Projeto ${idx + 1}`,
           gridW: mw,
           seed: WORLD_SEED,
           updatedAt: Date.now(),
-          payloadJson: compactPayloadForCloud(buildProjectPayload())
+          payloadJson: compactPayloadForCloud(payload),
+          format: 2,
+          chunks,
+          worldBytes: gz.length
         };
         const thumb = captureThumb();
         if (thumb) record.thumb = thumb;
-        await fbSdk.setDoc(fbSdk.doc(fbDb, 'users', cloud.user.uid, 'projects', slotId), record);
+        const projRef = fbSdk.doc(fbDb, 'users', cloud.user.uid, 'projects', slotId);
+        // pedaços primeiro; o documento do projeto só aponta para eles depois que todos subiram
+        await Promise.all(Array.from({ length: chunks }, (_, i) => fbSdk.setDoc(
+          fbSdk.doc(projRef, 'chunks', 'c' + i),
+          { i, data: fbSdk.Bytes.fromUint8Array(gz.subarray(i * CHUNK_BYTES, (i + 1) * CHUNK_BYTES)) }
+        )));
+        await fbSdk.setDoc(projRef, record);
+        const oldChunks = (cloudCache[slotId] && cloudCache[slotId].chunks) || 0;
+        for (let i = chunks; i < oldChunks; i++) fbSdk.deleteDoc(fbSdk.doc(projRef, 'chunks', 'c' + i)).catch(() => {});
         cloudCache[slotId] = record;
         cloud.currentSlot = slotId;
         cloud.project = { name: record.name, slot: slotId };
@@ -1037,7 +1127,10 @@ ThreeDish.onKeyDown((code) => {
 
       async function deleteCloudSlot(slotId) {
         if (!cloud.user || !fbDb) return;
-        await fbSdk.deleteDoc(fbSdk.doc(fbDb, 'users', cloud.user.uid, 'projects', slotId));
+        const projRef = fbSdk.doc(fbDb, 'users', cloud.user.uid, 'projects', slotId);
+        const n = (cloudCache[slotId] && cloudCache[slotId].chunks) || 0;
+        await Promise.all(Array.from({ length: n }, (_, i) => fbSdk.deleteDoc(fbSdk.doc(projRef, 'chunks', 'c' + i))));
+        await fbSdk.deleteDoc(projRef);
         cloudCache[slotId] = null;
         if (cloud.currentSlot === slotId) cloud.currentSlot = null;
         renderCloudSlots();
@@ -1095,9 +1188,9 @@ ThreeDish.onKeyDown((code) => {
           bLoad.className = 'btn pin';
           bLoad.textContent = '📂 Carregar';
           bLoad.disabled = !docData;
-          bLoad.onclick = () => {
+          bLoad.onclick = async () => {
             try {
-              if (cloud.open(slotId) && cloudModal) cloudModal.style.display = 'none';
+              if ((await cloud.open(slotId)) && cloudModal) cloudModal.style.display = 'none';
             } catch (err) { setCloudMsg('#FCA5A5', '❌ ' + err.message); }
           };
 
