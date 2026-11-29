@@ -9,40 +9,40 @@
 </head>
 <body>
  <header class="topbar topbar-main">
-  <button id="btnHome" class="brand" title="Início: projetos, novo mundo, novo asset">🍽️ 3Dish</button>
+  <button id="btnHome" class="brand" title="Início: projetos">3Dish</button>
   <button id="projTitle" class="proj-title" title="Renomear projeto"><span id="projName">Sem título</span><small id="projCloud">não salvo</small></button>
   <div class="mode-switch ws-tabs">
-   <button id="btnTabWorld" class="mode-btn active-edit">🌍 Mundo</button>
-   <button id="btnTabModeler" class="mode-btn">🧱 Assets</button>
+   <button id="btnTabWorld" class="mode-btn active-edit"><i data-icon="globe"></i>Mundo</button>
+   <button id="btnTabModeler" class="mode-btn"><i data-icon="cube"></i>Assets</button>
   </div>
   <div class="top-group top-group-right">
-   <button id="btnSaveCloud" class="btn accent" title="Salvar na nuvem (Ctrl+S)">💾 Salvar</button>
+   <button id="btnSaveCloud" class="btn accent" title="Salvar na nuvem (Ctrl+S)"><i data-icon="save"></i><span class="lbl">Salvar</span></button>
    <div class="menu">
-    <button class="btn" data-menu="fileMenu">📁 Arquivo ▾</button>
+    <button class="btn" data-menu="fileMenu"><i data-icon="folder"></i>Arquivo<i data-icon="down"></i></button>
     <div class="menu-pop" id="fileMenu" hidden>
-     <button id="btnCloudProjects" class="menu-item">☁️ Projetos na nuvem…</button>
-     <button id="btnImportJson" class="menu-item">📂 Importar .json</button>
+     <button id="btnCloudProjects" class="menu-item">Projetos na nuvem…</button>
+     <button id="btnImportJson" class="menu-item">Importar .json</button>
      <hr />
-     <button id="btnExportJson" class="menu-item" title="Exportar cena e modelos (.json)">💾 Exportar .json</button>
-     <button id="btnExportZip" class="menu-item" title="Projeto completo (.zip) com assets separados por tipo">📦 Baixar .zip</button>
-     <button id="btnPublishHtml" class="menu-item" title="Gera um .html autocontido que abre direto em modo Testar">🚀 Publicar .html</button>
+     <button id="btnExportJson" class="menu-item" title="Exportar cena e modelos (.json)">Exportar .json</button>
+     <button id="btnExportZip" class="menu-item" title="Projeto completo (.zip) com assets separados por tipo">Baixar .zip</button>
+     <button id="btnPublishHtml" class="menu-item" title="Gera um .html autocontido que abre direto em modo Testar">Publicar .html</button>
     </div>
    </div>
    <div class="menu">
     <button id="authUserBadge" class="auth-badge" data-menu="userMenu" style="display:none;"></button>
     <div class="menu-pop menu-right" id="userMenu" hidden>
-     <button class="menu-item" data-go-home>🏠 Início</button>
-     <button id="btnAuthLogout" class="menu-item">🚪 Sair</button>
+     <button class="menu-item" data-go-home>Início</button>
+     <button id="btnAuthLogout" class="menu-item">Sair</button>
     </div>
    </div>
    <input id="fileImportInput" type="file" accept=".json" style="display:none" />
   </div>
  </header>
  <div class="topbar topbar-sub world-only-top">
-  <button id="btnUndo" class="btn" title="Desfazer (Ctrl+Z)">↩️</button>
-  <button id="btnRedo" class="btn" title="Refazer (Ctrl+Y)">↪️</button>
+  <button id="btnUndo" class="btn icon-btn" title="Desfazer (Ctrl+Z)"><i data-icon="undo"></i></button>
+  <button id="btnRedo" class="btn icon-btn" title="Refazer (Ctrl+Y)"><i data-icon="redo"></i></button>
   <div class="menu">
-   <button class="btn" data-menu="genMenu" title="Tamanho, base, seed e regeneração">🌱 Gerar ▾</button>
+   <button class="btn" data-menu="genMenu" title="Tamanho, base, seed e regeneração"><i data-icon="sprout"></i>Gerar<i data-icon="down"></i></button>
    <div class="menu-pop gen-pop" id="genMenu" hidden>
     <div class="gen-size">
      <div class="gen-head"><span>Tamanho do mundo</span><b id="worldSizeNow"></b></div>
@@ -54,110 +54,72 @@
     <hr />
     <label>Base
      <select id="baseKindSelect" class="seed-input">
-      <option value="island" selected>🏝️ Ilha procedural</option>
-      <option value="continental">🏔️ Continental</option>
-      <option value="flat">🟩 Plano vazio</option>
+      <option value="island" selected>Ilha procedural</option>
+      <option value="continental">Continental</option>
+      <option value="flat">Plano vazio</option>
      </select>
     </label>
     <label>Seed
-     <span class="gen-row"><input id="seedInput" class="seed-input" type="number" value="1337" /><button id="btnRandSeed" class="btn" title="Seed aleatória">🎲</button></span>
+     <span class="gen-row"><input id="seedInput" class="seed-input" type="number" value="1337" /><button id="btnRandSeed" class="btn icon-btn" title="Seed aleatória"><i data-icon="dice"></i></button></span>
+    </label>
+    <label>Áreas travadas
+     <select id="genModeSelect" class="seed-input" title="Como a regeneração trata o que você travou">
+      <option value="procedural">Tudo procedural</option>
+      <option value="hybrid" selected>Híbrido (travado + procedural)</option>
+      <option value="manual">Tudo travado (manual)</option>
+     </select>
     </label>
     <hr />
-    <button id="btnRegenAll" class="menu-item" title="Regenerar mundo inteiro">🔄 Regenerar tudo</button>
-    <button id="btnRegenUnpinned" class="menu-item" title="Mantém terreno e props fixos">📌 Regenerar o que não está fixo</button>
-    <button id="btnNewFlat" class="menu-item" title="Mapa plano vazio">🆕 Limpar para plano vazio</button>
+    <button id="btnRegenAll" class="menu-item" title="Regenerar mundo inteiro">Regenerar tudo</button>
+    <button id="btnRegenUnpinned" class="menu-item" title="Mantém terreno e props travados">Regenerar o que não está travado</button>
+    <button id="btnNewFlat" class="menu-item" title="Mapa plano vazio">Limpar para plano vazio</button>
    </div>
   </div>
-  <div class="sub-center">
-   <button id="btnPlay" class="play-btn" title="Testar a cena (P)">▶️ Testar</button>
-   <span class="hidden-compat"><button id="btnModeEdit" class="mode-btn active-edit">✏️ Editar</button><button id="btnModeTest" class="mode-btn">🐱 Testar</button></span>
+  <div class="tool-opts" id="toolOpts">
+   <b id="toolName">Relevo</b>
+   <div class="seg" id="toolVariants"></div>
+   <label class="opt-slider" data-opt="radius">Raio<input id="slRadius" type="range" min="4" max="48" step="2" value="16" /><span id="valRadius">16</span></label>
+   <label class="opt-slider" data-opt="strength">Força<input id="slStrength" type="range" min="0.2" max="3.0" step="0.1" value="1.2" /><span id="valStrength">1.2</span></label>
+   <span class="opt-acts" data-grp="void"><button id="btnAutoIsland" class="btn" title="Todo o oceano ligado à borda vira void">Auto-ilha</button><button id="btnClearVoid" class="btn" title="O void volta a ser oceano">Limpar void</button></span>
+   <span class="opt-acts" data-grp="lock"><button id="btnPinSel" class="btn">Travar seleção</button><button id="btnUnpinSel" class="btn">Destravar seleção</button><button id="btnClearSel" class="btn">Limpar área</button><button id="btnPinAll" class="btn">Travar tudo</button><button id="btnUnpinAll" class="btn">Destravar tudo</button></span>
+   <small id="toolHint"></small>
   </div>
+  <button id="btnPlay" class="play-btn" title="Testar a cena (P)"><i data-icon="play"></i><span class="lbl">Testar</span></button>
+  <button id="btnToggleRight" class="btn icon-btn" title="Mostrar/ocultar painel direito"><i data-icon="panel"></i></button>
+  <span class="hidden-compat"><button id="btnModeEdit" class="mode-btn active-edit">Editar</button><button id="btnModeTest" class="mode-btn">Testar</button></span>
  </div>
  <div class="topbar topbar-sub modeler-only-top">
-  <button id="btnMUndo" class="btn" title="Desfazer no modelo (Ctrl+Z)">↩️</button>
-  <button id="btnMRedo" class="btn" title="Refazer no modelo (Ctrl+Y)">↪️</button>
+  <button id="btnMUndo" class="btn icon-btn" title="Desfazer no modelo (Ctrl+Z)"><i data-icon="undo"></i></button>
+  <button id="btnMRedo" class="btn icon-btn" title="Refazer no modelo (Ctrl+Y)"><i data-icon="redo"></i></button>
   <div class="menu">
-   <button class="btn" data-menu="libMenu">📚 Biblioteca ▾</button>
+   <button class="btn" data-menu="libMenu"><i data-icon="library"></i>Biblioteca<i data-icon="down"></i></button>
    <div class="menu-pop lib-pop" id="libMenu" hidden></div>
   </div>
   <div class="menu">
-   <button class="btn" data-menu="dressMenu" title="Vestir um personagem com peças soltas da biblioteca">🧥 Vestir ▾</button>
+   <button class="btn" data-menu="dressMenu" title="Vestir um personagem com peças soltas da biblioteca"><i data-icon="shirt"></i>Vestir<i data-icon="down"></i></button>
    <div class="menu-pop lib-pop dress-pop" id="dressMenu" hidden></div>
   </div>
-  <button id="btnLibUse" class="btn" title="Salvar e ir para o Mundo com este asset selecionado">🌍 Usar no Mundo →</button>
-  <span class="sub-hint">Assets salvos na biblioteca aparecem no Mundo em “Meus Modelos”.</span>
+  <button id="btnLibUse" class="btn" title="Salvar e ir para o Mundo com este asset selecionado">Usar no Mundo<i data-icon="arrow"></i></button>
+  <span class="sub-hint">Assets salvos na biblioteca aparecem no Mundo em “Meus modelos”.</span>
  </div>
  <div class="workspace">
-  <aside class="sidebar sidebar-left">
-   <div>
-    <div class="sec-title">Relevo &amp; Cavernas</div>
-    <div class="tool-grid">
-     <button class="tool-btn active" data-tool="raise">⛰️ Subir</button>
-     <button class="tool-btn" data-tool="lower">🕳️ Descer</button>
-     <button class="tool-btn" data-tool="flatten">📐 Aplainar</button>
-     <button class="tool-btn" data-tool="smooth">〰️ Suavizar</button>
-     <button class="tool-btn" data-tool="cave_carve">⛏️ Caverna</button>
-     <button class="tool-btn" data-tool="cave_fill">🧱 Fechar Cav.</button>
-     <button class="tool-btn" data-tool="eraser" style="grid-column: span 2;">🧽 Borracha (Zera Relevo/Props/Pin)</button>
-    </div>
-   </div>
-   <div>
-    <div class="sec-title">Materiais &amp; Água</div>
-    <div class="tool-grid">
-     <button class="tool-btn" data-tool="mat_grass">🌿 Grama</button>
-     <button class="tool-btn" data-tool="mat_sand">🏖️ Areia</button>
-     <button class="tool-btn" data-tool="mat_peak">❄️ Neve/Pico</button>
-     <button class="tool-btn" data-tool="mat_path">🪨 Caminho</button>
-     <button class="tool-btn" data-tool="mat_water">💧 Água</button>
-     <button class="tool-btn" data-tool="mat_shallow">🌊 Raso</button>
-     <button class="tool-btn" data-tool="spring" style="grid-column: span 2;">⛲ Nascente (Escoa ao Mar)</button>
-    </div>
-   </div>
-   <div>
-    <div class="sec-title">Vento &amp; Correnteza</div>
-    <div class="tool-grid">
-     <button class="tool-btn" data-tool="wind">💨 Vento</button>
-     <button class="tool-btn" data-tool="flow">🌀 Correnteza</button>
-     <button class="tool-btn" data-tool="vec_erase" style="grid-column: span 2;">🧹 Limpar Vetores na Área</button>
-    </div>
-   </div>
-   <div>
-    <div class="sec-title">Camada Híbrida (Fixo vs Procedural)</div>
-    <div class="tool-grid">
-     <select id="genModeSelect" class="seed-input" style="width:100%;grid-column:span 2;" title="Modo de geração">
-      <option value="procedural">🎲 Tudo Procedural</option>
-      <option value="hybrid" selected>🔀 Híbrido (Fixo + Proc.)</option>
-      <option value="manual">📌 Tudo Fixo (Manual)</option>
-     </select>
-     <button class="tool-btn" data-tool="select_box" style="grid-column: span 2;">⬚ Selecionar Retângulo</button>
-     <button class="tool-btn" data-tool="pin">📌 Fixar Pincel</button>
-     <button class="tool-btn" data-tool="unpin">🔓 Destravar</button>
-     <button id="btnPinSel" class="btn pin" style="font-size:10px;">📌 Travar Seleção</button>
-     <button id="btnUnpinSel" class="btn" style="font-size:10px;">🔓 Destravar Sel.</button>
-     <button id="btnPinAll" class="btn pin" style="font-size:10px;">🔒 Travar Tudo</button>
-     <button id="btnUnpinAll" class="btn" style="font-size:10px;">🔓 Destravar Tudo</button>
-     <button id="btnClearSel" class="btn" style="grid-column: span 2; font-size:10px;">🧹 Limpar Seleção / Área</button>
-    </div>
-   </div>
-   <div>
-    <div class="sec-title">Pincel</div>
-    <div class="slider-row">
-     <div class="slider-head"><span>Raio</span><span id="valRadius">16</span></div>
-     <input id="slRadius" type="range" min="4" max="48" step="2" value="16" />
-    </div>
-    <div class="slider-row">
-     <div class="slider-head"><span>Força</span><span id="valStrength">1.2</span></div>
-     <input id="slStrength" type="range" min="0.2" max="3.0" step="0.1" value="1.2" />
-    </div>
-   </div>
+  <aside class="sidebar sidebar-left tool-rail">
+   <button class="rail-btn active" data-group="relief" title="Relevo (1) — Shift rebaixa"><i data-icon="mountain"></i></button>
+   <button class="rail-btn" data-group="cave" title="Caverna (2) — Shift fecha"><i data-icon="pickaxe"></i></button>
+   <button class="rail-btn" data-group="paint" title="Pintar material (3)"><i data-icon="brush"></i></button>
+   <button class="rail-btn" data-group="water" title="Água e nascente (4)"><i data-icon="droplet"></i></button>
+   <button class="rail-btn" data-group="void" title="Void (5) — Shift restaura"><i data-icon="void"></i></button>
+   <button class="rail-btn" data-group="wind" title="Vento e correnteza (6) — Shift limpa"><i data-icon="wind"></i></button>
+   <button class="rail-btn" data-group="lock" title="Travar áreas (7) — Shift destrava"><i data-icon="lock"></i></button>
+   <button class="rail-btn" data-group="erase" title="Borracha (8)"><i data-icon="eraser"></i></button>
   </aside>
   <main class="stage">
    <canvas id="viewport"></canvas>
    <canvas id="studioOverlay"></canvas>
-   <div class="help-pill" id="helpPill">Editar: Clique/Arraste pincel • Scroll: Zoom • [ ] Raio • Ctrl+Z/Y • Dir. orbita • WASD câmera • Q/E gira</div>
+   <div class="help-pill" id="helpPill">Arraste: pincel • Shift: inverte • 1–8: ferramentas • Scroll: Zoom • [ ] raio • Dir.: orbita • WASD câmera • Q/E gira</div>
    <div class="zoom-pill" aria-label="Zoom do mapa 3D">
     <button id="btnZoomOut" class="zoom-btn" title="Afastar zoom (-)">−</button>
-    <button id="btnZoomReset" class="zoom-btn zoom-val" title="Resetar zoom para 100% (0)">🔍 100%</button>
+    <button id="btnZoomReset" class="zoom-btn zoom-val" title="Resetar zoom para 100% (0)">100%</button>
     <button id="btnZoomIn" class="zoom-btn" title="Aproximar zoom (+)">+</button>
    </div>
    <div class="coord-pill" id="coordPill">wx: 0, wy: 0, z: 0</div>
@@ -168,67 +130,75 @@
    </div>
   </main>
   <aside class="sidebar sidebar-right">
-   <div>
-    <div class="sec-title">Props &amp; Assets (Nascem Fixos)</div>
-    <div class="tool-grid">
-     <button class="tool-btn" data-tool="prop_pine_tree">🌲 Pinheiro</button>
-     <button class="tool-btn" data-tool="prop_sakura_oak">🌸 Cerejeira</button>
-     <button class="tool-btn" data-tool="prop_campfire">🔥 Fogueira</button>
-     <button class="tool-btn" data-tool="prop_wood_log">🪵 Tora</button>
-     <button class="tool-btn" data-tool="prop_boulder_large">🪨 Pedregulho</button>
-     <button class="tool-btn" data-tool="prop_cozy_cabin">🏡 Cabana</button>
-     <button class="tool-btn" data-tool="prop_erase" style="grid-column: span 2;">🗑️ Apagar Prop</button>
+   <div class="rtabs"><button class="rtab active" data-rtab="objects">Objetos</button><button class="rtab" data-rtab="world">Mundo</button></div>
+   <div class="rpanel" data-rpanel="objects">
+    <div>
+     <div class="sec-title">Props (nascem travados)</div>
+     <div class="tool-grid">
+      <button class="tool-btn" data-tool="prop_pine_tree">Pinheiro</button>
+      <button class="tool-btn" data-tool="prop_sakura_oak">Cerejeira</button>
+      <button class="tool-btn" data-tool="prop_campfire">Fogueira</button>
+      <button class="tool-btn" data-tool="prop_wood_log">Tora</button>
+      <button class="tool-btn" data-tool="prop_boulder_large">Pedregulho</button>
+      <button class="tool-btn" data-tool="prop_cozy_cabin">Cabana</button>
+      <button class="tool-btn" data-tool="prop_erase" style="grid-column: span 2;">Apagar prop</button>
+     </div>
+    </div>
+    <div>
+     <div class="sec-title">Meus modelos</div>
+     <button id="btnOpenModelerSide" class="btn accent" style="width:100%;margin-bottom:6px;">Criar asset</button>
+     <div class="tool-grid" id="customAssetGrid"></div>
+     <div id="customAssetEmpty" style="font-size:10px;color:#78716C;">Nenhum ainda — crie na aba Assets.</div>
+    </div>
+    <div>
+     <div class="sec-title">Avatar de teste</div>
+     <div class="slider-row">
+      <select id="avatarSelect" class="seed-input" style="width:100%;">
+       <option value="human">Humanoide cru</option>
+       <option value="cat">Gato</option>
+      </select>
+     </div>
+     <div class="slider-row">
+      <div class="slider-head"><span>Escala</span><span id="valAvatarScale">0.45x</span></div>
+      <input id="slAvatarScale" type="range" min="0.35" max="1.2" step="0.05" value="0.45" />
+     </div>
     </div>
    </div>
-   <div>
-    <div class="sec-title">Meus Modelos (aba Assets)</div>
-    <button id="btnOpenModelerSide" class="btn accent" style="width:100%;margin-bottom:6px;">🧱 Criar asset (aba Assets)</button>
-    <div class="tool-grid" id="customAssetGrid"></div>
-    <div id="customAssetEmpty" style="font-size:10px;color:#78716C;">Nenhum ainda — crie na aba 🧱 Assets.</div>
-   </div>
-   <div>
-    <div class="sec-title">Avatar de Teste</div>
-    <div class="slider-row">
-     <div class="slider-head"><span>Personagem</span></div>
-     <select id="avatarSelect" class="seed-input" style="width:100%;">
-      <option value="human">🧍 Humanoide Cru</option>
-      <option value="cat">🐱 Gato</option>
-     </select>
+   <div class="rpanel" data-rpanel="world" hidden>
+    <div>
+     <div class="sec-title">Bordas &amp; void</div>
+     <div id="cfgVoid"></div>
     </div>
-    <div class="slider-row">
-     <div class="slider-head"><span>Escala</span><span id="valAvatarScale">0.45x</span></div>
-     <input id="slAvatarScale" type="range" min="0.35" max="1.2" step="0.05" value="0.45" />
+    <div>
+     <div class="sec-title">Física</div>
+     <div class="slider-row">
+      <div class="slider-head"><span>Vento global</span><span id="valWind">1.0x</span></div>
+      <input id="slWind" type="range" min="0" max="2.5" step="0.1" value="1.0" />
+     </div>
+     <div class="slider-row">
+      <div class="slider-head"><span>Gravidade</span><span id="valGravity">1200</span></div>
+      <input id="slGravity" type="range" min="400" max="2000" step="50" value="1200" />
+     </div>
+     <div class="slider-row">
+      <div class="slider-head"><span>Resfriamento do fogo</span><span id="valCool">0.22</span></div>
+      <input id="slCool" type="range" min="0.05" max="0.80" step="0.01" value="0.22" />
+     </div>
+     <div class="slider-row">
+      <div class="slider-head"><span>Talus da areia</span><span id="valTalus">2</span></div>
+      <input id="slTalus" type="range" min="1" max="5" step="1" value="2" />
+     </div>
     </div>
-   </div>
-   <div>
-    <div class="sec-title">Física ao Vivo</div>
-    <div class="slider-row">
-     <div class="slider-head"><span>Vento Global</span><span id="valWind">1.0x</span></div>
-     <input id="slWind" type="range" min="0" max="2.5" step="0.1" value="1.0" />
+    <div>
+     <div class="sec-title">Scripts (mod / gameplay)</div>
+     <div class="mrow" style="margin-bottom:4px;">
+      <button id="btnPresetBlink" class="btn" style="flex:1;" title="Inserir exemplo de Blink (Mini-Teleport 10u na tecla B ou Shift)">Exemplo: Blink</button>
+      <button id="btnLoadScriptFile" class="btn" title="Carregar arquivo .js externo">.js</button>
+      <button id="btnRunScript" class="btn accent" title="Compilar e ativar script no modo Testar">Aplicar</button>
+      <input id="fileScriptInput" type="file" accept=".js,.txt" style="display:none" />
+     </div>
+     <textarea id="customScriptInput" class="mtxt" rows="4" style="width:100%;font-family:monospace;font-size:10px;resize:vertical;" placeholder="// Ex: ThreeDish.onKeyDown(code => { if (code==='KeyB') ThreeDish.teleportForward(10); });"></textarea>
+     <div id="scriptStatusMsg" style="font-size:10px;color:#86EFAC;min-height:13px;margin-top:2px;"></div>
     </div>
-    <div class="slider-row">
-     <div class="slider-head"><span>Gravidade</span><span id="valGravity">1200</span></div>
-     <input id="slGravity" type="range" min="400" max="2000" step="50" value="1200" />
-    </div>
-    <div class="slider-row">
-     <div class="slider-head"><span>Resfriamento Fogo</span><span id="valCool">0.22</span></div>
-     <input id="slCool" type="range" min="0.05" max="0.80" step="0.01" value="0.22" />
-    </div>
-    <div class="slider-row">
-     <div class="slider-head"><span>Talus Areia</span><span id="valTalus">2</span></div>
-     <input id="slTalus" type="range" min="1" max="5" step="1" value="2" />
-    </div>
-   </div>
-   <div>
-    <div class="sec-title">Scripts (Mod / Gameplay)</div>
-    <div class="mrow" style="margin-bottom:4px;">
-     <button id="btnPresetBlink" class="btn" style="flex:1;" title="Inserir exemplo de Blink (Mini-Teleport 10u na tecla B ou Shift)">⚡ Blink 10u</button>
-     <button id="btnLoadScriptFile" class="btn" title="Carregar arquivo .js externo">📂 .js</button>
-     <button id="btnRunScript" class="btn accent" title="Compilar e ativar script no modo Testar">▶️ Aplicar</button>
-     <input id="fileScriptInput" type="file" accept=".js,.txt" style="display:none" />
-    </div>
-    <textarea id="customScriptInput" class="mtxt" rows="4" style="width:100%;font-family:monospace;font-size:10px;resize:vertical;" placeholder="// Ex: ThreeDish.onKeyDown(code => { if (code==='KeyB') ThreeDish.teleportForward(10); });"></textarea>
-    <div id="scriptStatusMsg" style="font-size:10px;color:#86EFAC;min-height:13px;margin-top:2px;"></div>
    </div>
   </aside>
  </div>

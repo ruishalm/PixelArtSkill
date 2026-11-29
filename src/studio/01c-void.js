@@ -81,26 +81,16 @@
         return runs;
       }
 
-      // ---------- UI: seção "Void & Ilhas" logo abaixo de Materiais & Água ----------
+      // ---------- UI: opções do projeto na aba "Mundo" da barra direita (botões ficam na barra de opções) ----------
       const opt = (v, label) => `<option value="${v}">${label}</option>`;
-      const sec = document.createElement('div');
-      sec.innerHTML = `
-    <div class="sec-title">Void &amp; Ilhas</div>
-    <div class="tool-grid">
-     <button class="tool-btn" data-tool="void_paint" title="Apaga o chão: vira abismo">🕳️ Pincel Void</button>
-     <button class="tool-btn" data-tool="void_restore" title="Devolve chão às células void">🧱 Restaurar</button>
-     <button class="tool-btn" id="btnAutoIsland" title="Todo o oceano ligado à borda vira void">🏝️ Auto-ilha</button>
-     <button class="tool-btn" id="btnClearVoid" title="O void volta a ser oceano">♻️ Limpar Void</button>
-    </div>
-    <div class="void-opts" style="display:grid;grid-template-columns:auto 1fr;gap:4px 6px;align-items:center;margin-top:6px;font-size:11px;">
-     <span>Borda</span><select id="voidBorder" class="seed-input">${opt('island', '🏝️ Ilha flutuante')}${opt('cut', '✂️ Corte seco')}</select>
-     <span>Cair</span><select id="voidFall" class="seed-input">${opt('fall', '⬇️ Cai e reaparece')}${opt('wall', '🧱 Parede invisível')}</select>
-     <span>Água</span><select id="voidWater" class="seed-input">${opt('fall', '💧 Cachoeira')}${opt('hold', '🧊 Segura')}</select>
-     <span>Fundo</span><div style="display:flex;gap:4px;"><select id="voidBg" class="seed-input" style="flex:1;">${opt('sky', '🌅 Céu')}${opt('abyss', '🌑 Abismo')}${opt('color', '🎨 Cor')}</select><input type="color" id="voidBgColor" value="#1E1B4B" style="width:32px;height:26px;padding:0;border:0;background:none;"></div>
+      const cfgBox = document.getElementById('cfgVoid');
+      if (cfgBox) cfgBox.innerHTML = `
+    <div class="void-opts">
+     <span>Borda</span><select id="voidBorder" class="seed-input">${opt('island', 'Ilha flutuante')}${opt('cut', 'Corte seco')}</select>
+     <span>Cair</span><select id="voidFall" class="seed-input">${opt('fall', 'Cai e reaparece')}${opt('wall', 'Parede invisível')}</select>
+     <span>Água</span><select id="voidWater" class="seed-input">${opt('fall', 'Cachoeira')}${opt('hold', 'Segura na beira')}</select>
+     <span>Fundo</span><div class="void-bg"><select id="voidBg" class="seed-input">${opt('sky', 'Céu')}${opt('abyss', 'Abismo')}${opt('color', 'Cor livre')}</select><input type="color" id="voidBgColor" value="#1E1B4B"></div>
     </div>`;
-      const matTitle = [...document.querySelectorAll('.sidebar .sec-title')].find((el) => /^Materiais/.test(el.textContent));
-      const anchor = matTitle ? matTitle.parentElement : null;
-      if (anchor && anchor.parentElement) anchor.parentElement.insertBefore(sec, anchor.nextSibling);
 
       const ui = {
         border: document.getElementById('voidBorder'), fall: document.getElementById('voidFall'),

@@ -16,7 +16,7 @@
         window.__STUDIO_EDIT_MODE__ = true;
         document.getElementById('btnModeEdit').className = 'mode-btn active-edit';
         document.getElementById('btnModeTest').className = 'mode-btn';
-        document.getElementById('helpPill').textContent = 'Editar: Clique/Arraste pincel • Scroll: Zoom • [ ] Raio • Ctrl+Z/Y • Dir. orbita • WASD câmera • Q/E gira';
+        document.getElementById('helpPill').textContent = 'Arraste: pincel • Shift: inverte • 1–8: ferramentas • Scroll: Zoom • [ ] raio • Dir.: orbita • WASD câmera • Q/E gira';
       });
       document.getElementById('btnModeTest').addEventListener('click', () => {
         window.__STUDIO_EDIT_MODE__ = false;
@@ -623,7 +623,7 @@
           const cloneAssetEmpty = docClone.querySelector('#customAssetEmpty');
           if (cloneAssetEmpty) cloneAssetEmpty.style.display = '';
           const cloneZoomReset = docClone.querySelector('#btnZoomReset');
-          if (cloneZoomReset) cloneZoomReset.textContent = '🔍 100%';
+          if (cloneZoomReset) cloneZoomReset.textContent = '100%';
           docClone.querySelectorAll('#avatarSelect option[value^="custom_"]').forEach(el => el.remove());
           docClone.querySelectorAll('script[data-studio-boot]').forEach(el => el.remove());
 

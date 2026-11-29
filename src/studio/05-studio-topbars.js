@@ -50,16 +50,17 @@
         if (cloud.status !== 'signed-in') return;
         const p = cloud.project;
         if (!p || !p.slot) { $('btnCloudProjects').click(); return; } // escolher um slot
-        const label = btnSave.textContent;
-        btnSave.disabled = true; btnSave.textContent = '⏳ Salvando…';
+        const lbl = btnSave.querySelector('.lbl') || btnSave;
+        const label = lbl.textContent;
+        btnSave.disabled = true; lbl.textContent = 'Salvando…';
         try {
           await cloud.save(p.slot, p.name);
-          btnSave.textContent = '✓ Salvo';
+          lbl.textContent = 'Salvo';
         } catch (err) {
-          btnSave.textContent = label;
+          lbl.textContent = label;
           alert('Erro ao salvar: ' + err.message);
         } finally {
-          setTimeout(() => { btnSave.textContent = label; renderProject(); }, 1400);
+          setTimeout(() => { lbl.textContent = label; renderProject(); }, 1400);
         }
       }
       btnSave.addEventListener('click', saveProject);
@@ -72,13 +73,13 @@
         renderProject();
         if (p.slot && cloud.status === 'signed-in') saveProject();
       });
-      $('btnCloudProjects').textContent = '☁️ Salvar em outro slot…';
+      $('btnCloudProjects').textContent = 'Salvar em outro slot…';
 
       // ---------- Mundo: ▶️ Testar / ⏹ Parar ----------
       const btnPlay = $('btnPlay');
       function syncPlay() {
         const testing = window.__STUDIO_EDIT_MODE__ === false;
-        btnPlay.textContent = testing ? '⏹ Parar' : '▶️ Testar';
+        btnPlay.innerHTML = window.studioIcon(testing ? 'stop' : 'play') + `<span class="lbl">${testing ? 'Parar' : 'Testar'}</span>`;
         btnPlay.classList.toggle('playing', testing);
         document.body.classList.toggle('is-testing', testing);
       }
