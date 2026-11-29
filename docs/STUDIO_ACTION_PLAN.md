@@ -218,7 +218,7 @@ Fluxo de branches a partir daqui: **cada feature num branch próprio → merge n
 - **Escala do relevo fixa:** o tamanho do mapa muda a quantidade de terreno, não o tamanho das formas (antes um mapa 256 espremia o relevo do 1080, 4,2× mais denso).
 - **Flora do projeto (fase 1):** 5 espécies padrão (uma por copa do gerador de árvores) × 3 variantes geradas uma vez cada; rotação/escala por instância; bosques por ruído de densidade + ruído de dominância por espécie + preferência de altitude; espaçamento mínimo por grade com jitter; teto de 400 árvores por 1080². Espécies salvas no projeto (`flora`); projeto antigo sem o campo mantém as árvores clássicas.
 - **Void / ilhas flutuantes (fase 1):** `voidMask` (seção do binário + `void.runs` no .json); seção Void & Ilhas na barra do Mundo: 🕳️ pincel void, 🧱 restaurar, 🏝️ auto-ilha (oceano ligado à borda vira void), ♻️ limpar. Toggles por projeto: borda (ilha flutuante com rocha embaixo em meia resolução / corte seco), cair (cai até z −70 e reaparece / parede invisível), água na beira (cachoeira com spray / face lisa), fundo (céu / abismo com estrelas / cor livre).
-- **Editor do Mundo enxuto:** coluna de 8 ícones (Relevo, Caverna, Pintar, Água, Void, Vento, Travar, Borracha; teclas 1–8) + barra de opções contextual (variantes, raio/força, ações do grupo); **Shift inverte** (subir↔descer, escavar↔fechar, void↔restaurar, travar↔destravar, vento↔limpar). Barra direita com abas Objetos / Mundo (bordas & void, física, scripts) e botão de ocultar. Ícones SVG (`00a-icons.js`) no lugar de emojis nas barras do Mundo.
+- **Editor do Mundo enxuto:** à esquerda, coluna de 8 ícones (Relevo, Caverna, Pintar, Água, Void, Vento, Travar, Borracha; teclas 1–8) + painel de detalhes da ferramenta clicada (ações como toggle, inclusive as inversas; ações extras do grupo). **Shift troca para o par** (elevar↔rebaixar, escavar↔fechar, apagar↔restaurar chão, travar↔destravar, vento→limpar). **Pincel global** no pé do painel: slider (até 64) + campo numérico sem limite superior; `[ ]` em passos de ~10%. Barra direita com abas Objetos / Mundo (bordas & void, física, scripts) e botão de ocultar. Ícones SVG (`00a-icons.js`) no lugar de emojis nas barras do Mundo.
 
 ## 10. Backlog / Ideias para o futuro
 
@@ -235,6 +235,7 @@ Fluxo de branches a partir daqui: **cada feature num branch próprio → merge n
 - **Spritesheet animada:** um modelo por quadro de animação + reprodução por quadros no motor (stepped animation); preset de layout "4 direções estilo RPG".
 
 ### Melhorias técnicas conhecidas
+- **Pincel em escala global:** cada aplicação percorre todas as células do raio e re-assa o retângulo sujo; num mapa 1080 com raio que cobre tudo, ~1–5 s por pincelada. Se virar uso comum: aplicar por pincelada (não por movimento) acima de um raio, ou em blocos assíncronos.
 - **Casco visual não enxerga concavidades** (IoU ~0,72 no teste com gabarito): com 4+ vistas, refinar por *space carving* fotoconsistente (remover voxels cuja cor não bate com nenhuma vista).
 - **Vestir:** a cor de detalhe das duas mãos é compartilhada (paleta no limite de 36); peças editadas à mão não têm receita e não entram no Vestir.
 - **Grade do modelador > 64 (96/128):** atenção ao limite de largura de canvas (~16384 px) na folha de fatias (`N × camadas`).

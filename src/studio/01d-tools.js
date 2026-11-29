@@ -1,29 +1,36 @@
     // =========================================================================
-    // VOXEL 3D STUDIO — FERRAMENTAS DO MUNDO (coluna de ícones + barra de opções)
+    // VOXEL 3D STUDIO — FERRAMENTAS DO MUNDO (coluna de ícones + painel de detalhes)
     // =========================================================================
-    // 8 grupos na coluna da esquerda (teclas 1–8). A barra de cima mostra as variantes do grupo,
-    // raio/força e as ações do grupo. Shift inverte a ferramenta (subir→descer, void→restaurar…).
+    // 8 grupos na coluna (teclas 1–8). Clicar abre o detalhe do grupo no painel ao lado: as ações
+    // (inclusive as inversas, como toggle), as ações extras do grupo e o pincel GLOBAL (raio/força,
+    // arrastando ou digitando, sem limite superior). Shift troca para o par da ação enquanto pressionado.
     (function initStudioTools() {
       const S = window.__STUDIO__;
-      const opts = document.getElementById('toolOpts');
-      if (!S || !opts || typeof document.querySelectorAll !== 'function') return;
+      const panel = document.getElementById('toolOpts');
+      if (!S || !panel || typeof document.querySelectorAll !== 'function') return;
 
+      // pair: a ação inversa (Shift ou o próprio toggle)
       const GROUPS = {
-        relief: { name: 'Relevo', key: '1', hint: 'Shift: rebaixar', variants: [
-          { tool: 'raise', label: 'Elevar', shift: 'lower' }, { tool: 'flatten', label: 'Aplainar' }, { tool: 'smooth', label: 'Suavizar' }] },
-        cave: { name: 'Caverna', key: '2', hint: 'Shift: fechar', variants: [{ tool: 'cave_carve', label: 'Escavar', shift: 'cave_fill' }] },
-        paint: { name: 'Pintar', key: '3', variants: [
+        relief: { name: 'Relevo', key: '1', hint: 'Shift alterna Elevar ↔ Rebaixar', variants: [
+          { tool: 'raise', label: 'Elevar', pair: 'lower' }, { tool: 'lower', label: 'Rebaixar', pair: 'raise' },
+          { tool: 'flatten', label: 'Aplainar' }, { tool: 'smooth', label: 'Suavizar' }] },
+        cave: { name: 'Caverna', key: '2', hint: 'Shift alterna Escavar ↔ Fechar', variants: [
+          { tool: 'cave_carve', label: 'Escavar', pair: 'cave_fill' }, { tool: 'cave_fill', label: 'Fechar', pair: 'cave_carve' }] },
+        paint: { name: 'Pintar', key: '3', hint: 'Pinta o material da superfície', variants: [
           { tool: 'mat_grass', label: 'Grama', swatch: '#5FB84A' }, { tool: 'mat_sand', label: 'Areia', swatch: '#F3DDA9' },
           { tool: 'mat_peak', label: 'Neve', swatch: '#F1F5F9' }, { tool: 'mat_path', label: 'Caminho', swatch: '#DFB684' }] },
-        water: { name: 'Água', key: '4', variants: [
+        water: { name: 'Água', key: '4', hint: 'Nascente: clique; a água escoa até o mar', variants: [
           { tool: 'mat_water', label: 'Funda', swatch: '#38BDF8' }, { tool: 'mat_shallow', label: 'Rasa', swatch: '#67E8F9' },
           { tool: 'spring', label: 'Nascente', noBrush: true }] },
-        void: { name: 'Void', key: '5', hint: 'Shift: restaurar o chão', variants: [{ tool: 'void_paint', label: 'Apagar chão', shift: 'void_restore' }] },
-        wind: { name: 'Vento', key: '6', hint: 'Shift: limpar vetores', variants: [
-          { tool: 'wind', label: 'Vento', shift: 'vec_erase' }, { tool: 'flow', label: 'Correnteza', shift: 'vec_erase' }] },
-        lock: { name: 'Travar', key: '7', hint: 'Shift: destravar', variants: [
-          { tool: 'pin', label: 'Pincel', shift: 'unpin' }, { tool: 'select_box', label: 'Seleção', noBrush: true }] },
-        erase: { name: 'Borracha', key: '8', hint: 'Zera relevo, props e trava', variants: [{ tool: 'eraser', label: 'Borracha' }] }
+        void: { name: 'Void', key: '5', hint: 'Shift alterna Apagar ↔ Restaurar', variants: [
+          { tool: 'void_paint', label: 'Apagar chão', pair: 'void_restore' }, { tool: 'void_restore', label: 'Restaurar chão', pair: 'void_paint' }] },
+        wind: { name: 'Vento', key: '6', hint: 'Arraste na direção do vento. Shift limpa', variants: [
+          { tool: 'wind', label: 'Vento', pair: 'vec_erase' }, { tool: 'flow', label: 'Correnteza', pair: 'vec_erase' },
+          { tool: 'vec_erase', label: 'Limpar vetores' }] },
+        lock: { name: 'Travar', key: '7', hint: 'Travado não muda ao regenerar. Shift alterna', variants: [
+          { tool: 'pin', label: 'Travar (pincel)', pair: 'unpin' }, { tool: 'unpin', label: 'Destravar (pincel)', pair: 'pin' },
+          { tool: 'select_box', label: 'Selecionar retângulo', noBrush: true }] },
+        erase: { name: 'Borracha', key: '8', hint: 'Zera relevo, props, vetores e trava', variants: [{ tool: 'eraser', label: 'Borracha' }] }
       };
       const lastVariant = {};
       let group = 'relief';
@@ -33,32 +40,38 @@
       const $ = (id) => document.getElementById(id);
       const rail = [...document.querySelectorAll('.rail-btn')];
 
-      // ferramenta efetiva = variante escolhida, ou o inverso dela com Shift
       function applyActive() {
         if (!variant) return;
-        S.activeTool = shiftDown && variant.shift ? variant.shift : variant.tool;
+        S.activeTool = shiftDown && variant.pair ? variant.pair : variant.tool;
+        highlight();
+      }
+      // destaca a ação efetiva (com Shift, o par acende)
+      function highlight() {
+        const eff = S.activeTool;
+        $('toolVariants').querySelectorAll('.td-opt').forEach((b) => b.classList.toggle('active', b.dataset.tool === eff));
       }
 
       function render() {
         const g = GROUPS[group];
         rail.forEach((b) => b.classList.toggle('active', b.dataset.group === group));
         $('toolName').textContent = g ? g.name : 'Objeto';
-        const seg = $('toolVariants');
-        seg.innerHTML = '';
+        $('toolHint').textContent = g ? (g.hint || '') : 'Clique no mapa para colocar';
+        const list = $('toolVariants');
+        list.innerHTML = '';
         if (g && g.variants.length > 1) {
           for (const v of g.variants) {
             const b = document.createElement('button');
-            b.className = 'seg-btn' + (v === variant ? ' active' : '');
+            b.className = 'td-opt';
+            b.dataset.tool = v.tool;
             if (v.swatch) { const sw = document.createElement('span'); sw.className = 'swatch'; sw.style.background = v.swatch; b.appendChild(sw); }
             b.appendChild(document.createTextNode(v.label));
-            b.addEventListener('click', () => { variant = v; lastVariant[group] = v; applyActive(); render(); });
-            seg.appendChild(b);
+            b.addEventListener('click', () => { variant = v; lastVariant[group] = v; applyActive(); });
+            list.appendChild(b);
           }
         }
-        const brush = !!g && !(variant && variant.noBrush);
-        opts.querySelectorAll('[data-opt]').forEach((el) => { el.hidden = !brush; });
-        opts.querySelectorAll('[data-grp]').forEach((el) => { el.hidden = el.dataset.grp !== group; });
-        $('toolHint').textContent = g ? (g.hint || '') : 'Clique no mapa para colocar';
+        panel.querySelectorAll('[data-grp]').forEach((el) => { el.hidden = el.dataset.grp !== group; });
+        $('brushBox').classList.toggle('dim', !g || !!(variant && variant.noBrush));
+        highlight();
       }
 
       function selectGroup(id) {
@@ -67,8 +80,9 @@
         group = id;
         variant = lastVariant[id] || g.variants[0];
         document.querySelectorAll('.sidebar .tool-btn').forEach((b) => b.classList.remove('active'));
-        applyActive();
+        S.activeTool = variant.tool;
         render();
+        applyActive();
       }
 
       rail.forEach((b) => b.addEventListener('click', () => selectGroup(b.dataset.group)));
@@ -82,7 +96,7 @@
         $('toolName').textContent = btn.textContent.trim();
       }));
 
-      // Shift inverte enquanto estiver pressionado (também no clique, via e.shiftKey)
+      // Shift troca para o par enquanto pressionado (também no clique, via e.shiftKey)
       const setShift = (v) => { if (v !== shiftDown) { shiftDown = v; if (group) applyActive(); } };
       window.addEventListener('keydown', (e) => {
         if (e.key === 'Shift') setShift(true);
@@ -97,7 +111,33 @@
       const cv = $('viewport');
       if (cv) cv.addEventListener('pointerdown', (e) => setShift(!!e.shiftKey), true);
 
-      // barra direita: abas Objetos / Mundo e ocultar
+      // ---------- Pincel global: slider (faixa comum) + número (qualquer valor) ----------
+      const slR = $('slRadius'), nR = $('numRadius'), slF = $('slStrength'), nF = $('numStrength');
+      function setBrush({ radius, strength } = {}) {
+        if (Number.isFinite(radius)) {
+          S.brushRadius = Math.max(1, Math.round(radius));
+          if (slR) slR.value = String(Math.min(Number(slR.max), S.brushRadius));
+          if (nR && document.activeElement !== nR) nR.value = String(S.brushRadius);
+        }
+        if (Number.isFinite(strength)) {
+          S.brushStrength = Math.max(0.1, Math.round(strength * 10) / 10);
+          if (slF) slF.value = String(Math.min(Number(slF.max), S.brushStrength));
+          if (nF && document.activeElement !== nF) nF.value = String(S.brushStrength);
+        }
+      }
+      if (slR) slR.addEventListener('input', () => setBrush({ radius: parseFloat(slR.value) }));
+      if (slF) slF.addEventListener('input', () => setBrush({ strength: parseFloat(slF.value) }));
+      if (nR) {
+        nR.addEventListener('input', () => { const v = parseFloat(nR.value); if (v > 0) setBrush({ radius: v }); });
+        nR.addEventListener('change', () => { nR.value = String(S.brushRadius); });
+      }
+      if (nF) {
+        nF.addEventListener('input', () => { const v = parseFloat(nF.value); if (v > 0) setBrush({ strength: v }); });
+        nF.addEventListener('change', () => { nF.value = String(S.brushStrength); });
+      }
+      S.setBrush = setBrush;
+
+      // painel direito: abas Objetos / Mundo e ocultar
       document.querySelectorAll('.rtab').forEach((t) => t.addEventListener('click', () => {
         document.querySelectorAll('.rtab').forEach((o) => o.classList.toggle('active', o === t));
         document.querySelectorAll('.rpanel').forEach((p) => { p.hidden = p.dataset.rpanel !== t.dataset.rtab; });
@@ -109,5 +149,6 @@
       });
 
       S.tools = { selectGroup, get group() { return group; } };
+      setBrush({ radius: S.brushRadius || 16, strength: S.brushStrength || 1.2 });
       selectGroup('relief');
     })();
