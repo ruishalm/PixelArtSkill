@@ -75,15 +75,6 @@
     <button id="btnNewFlat" class="menu-item" title="Mapa plano vazio">Limpar para plano vazio</button>
    </div>
   </div>
-  <div class="tool-opts" id="toolOpts">
-   <b id="toolName">Relevo</b>
-   <div class="seg" id="toolVariants"></div>
-   <label class="opt-slider" data-opt="radius">Raio<input id="slRadius" type="range" min="4" max="48" step="2" value="16" /><span id="valRadius">16</span></label>
-   <label class="opt-slider" data-opt="strength">Força<input id="slStrength" type="range" min="0.2" max="3.0" step="0.1" value="1.2" /><span id="valStrength">1.2</span></label>
-   <span class="opt-acts" data-grp="void"><button id="btnAutoIsland" class="btn" title="Todo o oceano ligado à borda vira void">Auto-ilha</button><button id="btnClearVoid" class="btn" title="O void volta a ser oceano">Limpar void</button></span>
-   <span class="opt-acts" data-grp="lock"><button id="btnPinSel" class="btn">Travar seleção</button><button id="btnUnpinSel" class="btn">Destravar seleção</button><button id="btnClearSel" class="btn">Limpar área</button><button id="btnPinAll" class="btn">Travar tudo</button><button id="btnUnpinAll" class="btn">Destravar tudo</button></span>
-   <small id="toolHint"></small>
-  </div>
   <button id="btnPlay" class="play-btn" title="Testar a cena (P)"><i data-icon="play"></i><span class="lbl">Testar</span></button>
   <button id="btnToggleRight" class="btn icon-btn" title="Mostrar/ocultar painel direito"><i data-icon="panel"></i></button>
   <span class="hidden-compat"><button id="btnModeEdit" class="mode-btn active-edit">Editar</button><button id="btnModeTest" class="mode-btn">Testar</button></span>
@@ -103,15 +94,28 @@
   <span class="sub-hint">Assets salvos na biblioteca aparecem no Mundo em “Meus modelos”.</span>
  </div>
  <div class="workspace">
-  <aside class="sidebar sidebar-left tool-rail">
-   <button class="rail-btn active" data-group="relief" title="Relevo (1) — Shift rebaixa"><i data-icon="mountain"></i></button>
-   <button class="rail-btn" data-group="cave" title="Caverna (2) — Shift fecha"><i data-icon="pickaxe"></i></button>
-   <button class="rail-btn" data-group="paint" title="Pintar material (3)"><i data-icon="brush"></i></button>
-   <button class="rail-btn" data-group="water" title="Água e nascente (4)"><i data-icon="droplet"></i></button>
-   <button class="rail-btn" data-group="void" title="Void (5) — Shift restaura"><i data-icon="void"></i></button>
-   <button class="rail-btn" data-group="wind" title="Vento e correnteza (6) — Shift limpa"><i data-icon="wind"></i></button>
-   <button class="rail-btn" data-group="lock" title="Travar áreas (7) — Shift destrava"><i data-icon="lock"></i></button>
-   <button class="rail-btn" data-group="erase" title="Borracha (8)"><i data-icon="eraser"></i></button>
+  <aside class="sidebar sidebar-left tool-side">
+   <nav class="tool-rail">
+    <button class="rail-btn active" data-group="relief" title="Relevo (1) — Shift rebaixa"><i data-icon="mountain"></i></button>
+    <button class="rail-btn" data-group="cave" title="Caverna (2) — Shift fecha"><i data-icon="pickaxe"></i></button>
+    <button class="rail-btn" data-group="paint" title="Pintar material (3)"><i data-icon="brush"></i></button>
+    <button class="rail-btn" data-group="water" title="Água e nascente (4)"><i data-icon="droplet"></i></button>
+    <button class="rail-btn" data-group="void" title="Void (5) — Shift restaura"><i data-icon="void"></i></button>
+    <button class="rail-btn" data-group="wind" title="Vento e correnteza (6) — Shift limpa"><i data-icon="wind"></i></button>
+    <button class="rail-btn" data-group="lock" title="Travar áreas (7) — Shift destrava"><i data-icon="lock"></i></button>
+    <button class="rail-btn" data-group="erase" title="Borracha (8)"><i data-icon="eraser"></i></button>
+   </nav>
+   <div class="tool-detail" id="toolOpts">
+    <div class="td-head"><b id="toolName">Relevo</b><small id="toolHint"></small></div>
+    <div class="td-list" id="toolVariants"></div>
+    <div class="td-acts" data-grp="void"><button id="btnAutoIsland" class="btn" title="Todo o oceano ligado à borda vira void">Auto-ilha</button><button id="btnClearVoid" class="btn" title="O void volta a ser oceano">Limpar void</button></div>
+    <div class="td-acts" data-grp="lock"><button id="btnPinSel" class="btn">Travar seleção</button><button id="btnUnpinSel" class="btn">Destravar seleção</button><button id="btnClearSel" class="btn">Limpar área</button><button id="btnPinAll" class="btn">Travar tudo</button><button id="btnUnpinAll" class="btn">Destravar tudo</button></div>
+    <div class="td-brush" id="brushBox">
+     <div class="sec-title">Pincel <small>(vale para todas)</small></div>
+     <label class="brush-row">Raio<input id="slRadius" type="range" min="2" max="64" step="1" value="16" /><input id="numRadius" class="seed-input" type="number" min="1" step="1" value="16" title="Digite qualquer tamanho (sem limite)" /></label>
+     <label class="brush-row">Força<input id="slStrength" type="range" min="0.2" max="3.0" step="0.1" value="1.2" /><input id="numStrength" class="seed-input" type="number" min="0.1" step="0.1" value="1.2" title="Digite qualquer força" /></label>
+    </div>
+   </div>
   </aside>
   <main class="stage">
    <canvas id="viewport"></canvas>

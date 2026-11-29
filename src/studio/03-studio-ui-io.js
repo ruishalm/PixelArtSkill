@@ -62,7 +62,7 @@
           fn(v);
         });
       };
-      bindSlider('slRadius', 'valRadius', v => `${v}`, v => { S.brushRadius = v; });
+      // raio/força do pincel: 01d-tools.js (S.setBrush, slider + número sem limite)
 
       // Avatar de teste: humanoide (escala 1.0) ou gato em escala realista (0.45)
       const avatarSel = document.getElementById('avatarSelect');
@@ -77,7 +77,6 @@
       avatarSel.addEventListener('change', () => setAvatar(avatarSel.value));
       setAvatar('human');
       bindSlider('slAvatarScale', 'valAvatarScale', v => `${v.toFixed(2)}x`, v => { cat.scale = v; });
-      bindSlider('slStrength', 'valStrength', v => v.toFixed(1), v => { S.brushStrength = v; });
       bindSlider('slWind', 'valWind', v => `${v.toFixed(1)}x`, v => { ENGINE_TUNING.windMul = v; });
       bindSlider('slGravity', 'valGravity', v => `${v}`, v => {
         GRAVITY = v;
@@ -297,14 +296,12 @@
         } else if ((e.ctrlKey || e.metaKey) && key === 'y') {
           e.preventDefault();
           S.popRedoSnapshot();
-        } else if (e.key === '[' || (e.key !== ']' && e.code === 'BracketLeft')) {
-          S.brushRadius = Math.max(4, S.brushRadius - 2);
-          document.getElementById('slRadius').value = String(S.brushRadius);
-          document.getElementById('valRadius').textContent = String(S.brushRadius);
-        } else if (e.key === ']' || (e.key !== '[' && e.code === 'BracketRight')) {
-          S.brushRadius = Math.min(48, S.brushRadius + 2);
-          document.getElementById('slRadius').value = String(S.brushRadius);
-          document.getElementById('valRadius').textContent = String(S.brushRadius);
+        } else if (e.key === '[' || e.key === ']' || e.code === 'BracketLeft' || e.code === 'BracketRight') {
+          // passo proporcional (~10%): sem teto, pincel pode chegar à escala do mundo inteiro
+          const up = e.key === ']' || (e.key !== '[' && e.code === 'BracketRight');
+          const step = Math.max(1, Math.round(S.brushRadius * 0.1));
+          const r = Math.max(1, S.brushRadius + (up ? step : -step));
+          if (S.setBrush) S.setBrush({ radius: r }); else S.brushRadius = r;
         }
       });
 

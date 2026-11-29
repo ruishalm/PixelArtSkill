@@ -879,7 +879,8 @@ vm.runInContext(
             tools_js = f.read()
         for tool in ("'raise'", "'lower'", "'cave_carve'", "'cave_fill'", "'mat_water'", "'spring'", "'void_paint'", "'void_restore'"):
             self.assertIn(tool, tools_js, f'Missing {tool} in tool groups')
-        self.assertIn('id="slRadius"', studio_html[:idx_left], 'Raio deve ficar na barra de opções')
+        for item in ('id="slRadius"', 'id="numRadius"', 'id="numStrength"', 'id="toolOpts"'):
+            self.assertIn(item, left_html, f'Missing {item} in tool detail panel')
         for item in ('data-tool="prop_pine_tree"', 'id="customAssetGrid"', 'id="avatarSelect"', 'id="slWind"', 'id="slGravity"', 'id="slCool"', 'id="slTalus"'):
             self.assertIn(item, right_html, f'Missing {item} in right sidebar')
         self.assertNotIn('data-tool="prop_pine_tree"', left_html)
