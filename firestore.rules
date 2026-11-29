@@ -23,13 +23,32 @@ service cloud.firestore {
     function validateProjectData(userId) {
       let data = request.resource.data;
       return data.keys().hasAll(['name', 'gridW', 'seed', 'updatedAt', 'payloadJson']) &&
-             data.keys().hasOnly(['name', 'gridW', 'seed', 'updatedAt', 'payloadJson', 'uid']) &&
+             data.keys().hasOnly(['name', 'gridW', 'seed', 'updatedAt', 'payloadJson', 'uid', 'thumb']) &&
              data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
              data.gridW is int && data.gridW >= 64 && data.gridW <= 2048 &&
              data.seed is int &&
              data.updatedAt is int &&
              data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 600000 &&
-             (!('uid' in data) || data.uid == userId);
+             (!('uid' in data) || data.uid == userId) &&
+             (!('thumb' in data) || (data.thumb is string && data.thumb.size() <= 60000 && data.thumb.matches('^data:image/jpeg;base64,.*')));
+    }
+
+    // User profile (created on first login, refreshed on every login)
+    function validateProfile() {
+      let data = request.resource.data;
+      return data.keys().hasAll(['email', 'createdAt', 'lastLoginAt']) &&
+             data.keys().hasOnly(['displayName', 'email', 'photoURL', 'createdAt', 'lastLoginAt']) &&
+             data.email is string && data.email == request.auth.token.email &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2048)) &&
+             data.createdAt is int && data.lastLoginAt is int;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) && validateProfile();
+      allow update: if isOwner(userId) && validateProfile() &&
+                       request.resource.data.createdAt == resource.data.createdAt;
     }
 
     // User Projects Collection

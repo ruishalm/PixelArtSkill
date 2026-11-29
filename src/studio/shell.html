@@ -9,7 +9,7 @@
 </head>
 <body>
  <header class="topbar">
-  <div class="brand">🍽️ 3Dish Studio</div>
+  <button id="btnHome" class="brand" title="Início: projetos, novo mundo, novo asset">🍽️ 3Dish Studio</button>
   <div class="mode-switch">
    <button id="btnTabWorld" class="mode-btn active-edit">🌍 Mundo</button>
    <button id="btnTabModeler" class="mode-btn">🧱 Modelador</button>
@@ -627,16 +627,7 @@
   <span id="statObstacle"></span>
   <button id="btnTouchJump"></button>
  </div>
- <!-- Gate Obrigatório de Login Google -->
- <div id="authGateOverlay" class="studio-modal-bg" style="display:none;">
-  <div class="studio-modal-card" style="max-width:390px;text-align:center;">
-   <div style="font-size:28px;margin-bottom:6px;">🍽️</div>
-   <h2 style="font-size:18px;color:#FDE68A;margin-bottom:8px;">3Dish Studio</h2>
-   <p style="font-size:12px;color:#D6D3D1;line-height:1.45;margin-bottom:14px;">Faça login com sua conta Google para entrar no editor e salvar até <strong>3 projetos na nuvem</strong>.</p>
-   <button id="btnGoogleLogin" class="btn accent" style="width:100%;padding:9px 14px;font-size:13px;">🔑 Entrar com Google</button>
-   <div id="authGateMsg" style="font-size:11px;color:#FCA5A5;margin-top:10px;min-height:16px;line-height:1.35;"></div>
-  </div>
- </div>
+ <div id="homeView" class="home" hidden></div>
  <!-- Modal 3 Slots de Projetos na Nuvem (Firestore) -->
  <div id="cloudProjectsModal" class="studio-modal-bg" style="display:none;">
   <div class="studio-modal-card" style="max-width:460px;">
