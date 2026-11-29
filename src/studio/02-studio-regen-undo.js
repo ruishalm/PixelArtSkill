@@ -207,6 +207,12 @@
           const rng = mulberry32((WORLD_SEED ^ 0x9E3779B9) >>> 0);
           const propCount = Math.max(8, Math.round(140 * (mw / 1080) * (mh / 1080)));
           const spread = HALF_WORLD * 0.72;
+          const isPinnedAt = (wx, wy) => {
+            const mx = Math.floor(wx / VOX + HALF_GRID), my = Math.floor(wy / VOX + HALF_GRID);
+            return mx < 0 || my < 0 || mx >= mw || my >= mh || pinnedMask[my * mw + mx] === 1;
+          };
+          // Flora do projeto (espécies em bosques); sem ela (projeto antigo), as árvores clássicas
+          const flora = !!(S.flora && S.flora.scatter(rng, isPinnedAt));
           for (let i = 0; i < propCount; i++) {
             const wx = (rng() * 2 - 1) * spread;
             const wy = (rng() * 2 - 1) * spread;
@@ -216,7 +222,10 @@
             if (pinnedMask[my * mw + mx] === 1) continue;
             const c = getCellAt(wx, wy);
             if (!c || isWetMat(c.mat) || c.h > 38) continue;
-            const key = rng() < 0.55 ? 'pine_tree' : (rng() < 0.8 ? 'sakura_oak' : 'boulder_large');
+            const key = flora
+              ? (rng() < 0.2 ? 'boulder_large' : null)
+              : (rng() < 0.55 ? 'pine_tree' : (rng() < 0.8 ? 'sakura_oak' : 'boulder_large'));
+            if (!key) continue;
             const before = props.length;
             addProp(key, wx, wy, { allowOnPath: false });
             if (props.length > before) props[props.length - 1].pinned = false;

@@ -2773,6 +2773,40 @@
         say(`Árvore modular (${branchCount} galhos, copa "${crownType}") gerada (seed ${seed})!`);
       }
 
+      // Gera árvores "fora do editor" (flora do mundo): o modelo aberto, o desfazer e a UI voltam como estavam.
+      function bakeTrees(jobs) {
+        const nameEl = document.getElementById('mName');
+        const colEl = document.getElementById('mColor');
+        const keep = {
+          st: snapState(), undo: undoStack.slice(), redo: redoStack.slice(), tag: lastUndoTag,
+          gen: lastGen, key: editingKey, z: curZ, panX: editPanX, panY: editPanY, color: curColor,
+          name: nameEl ? nameEl.value : '', kind: kindSel ? kindSel.value : '',
+          destr: destrOptsEl ? destrOptsEl.style.display : '', msg: msgEl.textContent, msgColor: msgEl.style.color
+        };
+        const out = [];
+        try {
+          for (const j of jobs) {
+            if (N !== clampGrid(j.size)) newVolume(j.size);
+            generateModularTree(j.opts, j.seed);
+            out.push({ size: N, pal: pal.slice(), slices: currentSlices() || [] });
+          }
+        } finally {
+          if (keep.st.N !== N) newVolume(keep.st.N);
+          restoreState(keep.st);
+          undoStack.length = 0; undoStack.push(...keep.undo);
+          redoStack.length = 0; redoStack.push(...keep.redo);
+          lastUndoTag = keep.tag; lastGen = keep.gen; editingKey = keep.key;
+          editPanX = keep.panX; editPanY = keep.panY; curColor = keep.color;
+          if (nameEl) nameEl.value = keep.name;
+          if (kindSel && keep.kind) kindSel.value = keep.kind;
+          if (destrOptsEl) destrOptsEl.style.display = keep.destr;
+          if (colEl && pal[curColor]) colEl.value = pal[curColor];
+          msgEl.textContent = keep.msg; msgEl.style.color = keep.msgColor;
+          setZ(Math.min(keep.z, N - 1));
+        }
+        return out;
+      }
+
       const btnModTree = document.getElementById('mBtnGenModularTree');
       if (btnModTree) {
         btnModTree.addEventListener('click', () => {
@@ -3377,6 +3411,7 @@
         generateModularProp,
         generateProcProp,
         generateModularTree,
+        bakeTrees,
         PROP_SUBTYPES,
         convert2dTo3d,
         load2dPreset,

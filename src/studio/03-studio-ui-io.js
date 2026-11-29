@@ -445,6 +445,7 @@
           avatarScale: cat.scale,
           tuning: { ...ENGINE_TUNING, gravity: GRAVITY },
           customScript: currentCustomScript,
+          flora: S.flora ? S.flora.save() : undefined,
           customAssets: window.StudioModeler ? window.StudioModeler.exportAssets() : [],
           pinnedCells,
           caveSparse,
@@ -485,6 +486,7 @@
           if (typeof window.StudioModeler.clearAssets === 'function') window.StudioModeler.clearAssets();
           if (Array.isArray(data.customAssets)) window.StudioModeler.importAssets(data.customAssets);
         }
+        if (S.flora) S.flora.load(data.flora);
         if (data.baseKind && baseKindSel) baseKindSel.value = data.baseKind;
         if (data.generationMode && genModeSel) genModeSel.value = data.generationMode;
         S.regenWorld(data.seed || DEFAULT_WORLD_SEED, false, data.baseKind || null);
