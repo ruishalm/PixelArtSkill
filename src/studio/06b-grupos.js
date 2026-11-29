@@ -34,6 +34,13 @@
           { k: 'height', label: 'Altura', type: 'int', min: 6, max: 22 },
           { k: 'depth', label: 'Profundidade', type: 'int', min: 2, max: 10 },
           { k: 'detail', label: 'Detalhe', type: 'int', min: 0, max: 2 },
+          // recipientes de torno (relativos ao tipo: 100% = forma padrão do vaso/ânfora/...)
+          { k: 'bellyShift', label: 'Barriga ±', type: 'int', min: -20, max: 20, when: (b) => b.opts.neckMul !== undefined },
+          { k: 'neckMul', label: 'Gargalo %', type: 'int', min: 40, max: 180, step: 5, when: (b) => b.opts.neckMul !== undefined },
+          { k: 'mouthMul', label: 'Boca %', type: 'int', min: 40, max: 180, step: 5, when: (b) => b.opts.neckMul !== undefined },
+          { k: 'handles', label: 'Alças (-1 = do tipo)', type: 'int', min: -1, max: 2, when: (b) => b.opts.neckMul !== undefined },
+          { k: 'lid', label: 'Tampa (-1 = do tipo)', type: 'int', min: -1, max: 1, when: (b) => b.opts.neckMul !== undefined },
+          { k: 'bands', label: 'Faixas (-1 = do tipo)', type: 'int', min: -1, max: 3, when: (b) => b.opts.neckMul !== undefined },
           { k: 'colMain', label: 'Principal', type: 'color', vary: true },
           { k: 'colSec', label: 'Secundária', type: 'color', vary: true },
           { k: 'colAcc', label: 'Acento', type: 'color', vary: false },
@@ -181,8 +188,9 @@
         const base = gen ? { opts: { ...gen.opts }, seed: gen.seed } : { assetKey: a.key, pal: (a.pal || []).slice() };
         const ranges = {};
         for (const p of SCHEMA[type]) {
+          if (p.when && !p.when(base)) continue;
           const v = base.opts[p.k];
-          if (p.type === 'int') { const n = Number(v); const b = Number.isFinite(n) ? n : p.min; ranges[p.k] = { min: Math.max(p.min, b - 1), max: Math.min(p.max, b + 1) }; }
+          if (p.type === 'int') { const n = Number(v); const b = Number.isFinite(n) ? n : p.min; const st = p.step || 1; ranges[p.k] = { min: Math.max(p.min, b - st), max: Math.min(p.max, b + st) }; }
           else if (p.type === 'enum') ranges[p.k] = { values: v !== undefined ? [v] : [] };
           else if (p.type === 'color') ranges[p.k] = { vary: p.vary };
         }

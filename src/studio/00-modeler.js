@@ -1982,12 +1982,22 @@
           ['tower', '🏰 Torre com Ameias'],
           ['dome', '⛺ Casa Domo']
         ],
+        // família "Recipientes" (chave interna 'chest' mantida: assets antigos continuam valendo)
         chest: [
-          ['chest_round', '📦 Baú Arredondado'],
-          ['chest_flat', '🧰 Baú Reto'],
-          ['barrel', '🛢️ Barril'],
-          ['crate', '📦 Caixote Reforçado'],
-          ['table', '🪑 Mesa / Altar']
+          ['vase', 'Vaso'],
+          ['amphora', 'Ânfora'],
+          ['jug', 'Jarro'],
+          ['pot', 'Pote com tampa'],
+          ['bottle', 'Garrafa'],
+          ['urn', 'Urna'],
+          ['cauldron', 'Caldeirão'],
+          ['barrel', 'Barril'],
+          ['chest_round', 'Baú arredondado'],
+          ['chest_flat', 'Baú reto'],
+          ['crate', 'Caixote'],
+          ['basket', 'Cesto'],
+          ['sack', 'Saco'],
+          ['table', 'Mesa / Altar']
         ],
         rock: [
           ['boulder', '🪨 Pedregulho'],
@@ -2023,6 +2033,46 @@
         return chosen;
       }
 
+      // ---- Recipientes de torno: perfil raio(altura) = base -> barriga(1.0) -> gargalo -> boca ----
+      // hMul: altura relativa; mat 'ceramic'/'glass' quebram (destrutível), os demais são sólidos
+      const LATHE = {
+        vase:     { base: 0.55, bellyPos: 0.38, neck: 0.45, neckPos: 0.82, mouth: 0.62, handles: 0, lid: 0, bands: 1, hMul: 1.0, mat: 'ceramic' },
+        amphora:  { base: 0.22, bellyPos: 0.48, neck: 0.32, neckPos: 0.80, mouth: 0.45, handles: 2, lid: 0, bands: 2, hMul: 1.05, mat: 'ceramic' },
+        jug:      { base: 0.70, bellyPos: 0.38, neck: 0.50, neckPos: 0.82, mouth: 0.62, handles: 1, lid: 0, bands: 1, hMul: 0.85, mat: 'ceramic' },
+        pot:      { base: 0.78, bellyPos: 0.55, neck: 0.88, neckPos: 0.90, mouth: 0.92, handles: 2, lid: 1, bands: 0, hMul: 0.55, mat: 'ceramic' },
+        bottle:   { base: 0.92, bellyPos: 0.35, neck: 0.24, neckPos: 0.80, mouth: 0.30, handles: 0, lid: 0, bands: 1, hMul: 1.0, mat: 'glass' },
+        urn:      { base: 0.42, bellyPos: 0.48, neck: 0.62, neckPos: 0.84, mouth: 0.72, handles: 2, lid: 1, bands: 2, hMul: 1.0, mat: 'ceramic' },
+        cauldron: { base: 0.50, bellyPos: 0.42, neck: 0.84, neckPos: 0.90, mouth: 0.90, handles: 2, lid: 0, bands: 0, hMul: 0.62, mat: 'metal', legs: true },
+        barrel:   { base: 0.84, bellyPos: 0.50, neck: 0.86, neckPos: 0.96, mouth: 0.84, handles: 0, lid: 1, bands: 3, hMul: 0.85, mat: 'wood', staves: true }
+      };
+      // controles de forma (só para recipientes de torno), criados aqui para não pesar o shell
+      (function buildLatheUi() {
+        const subField = document.getElementById('mPropSubtype');
+        const host = subField && subField.closest ? subField.closest('.m-mod-block') : null;
+        if (!host || typeof document.createElement !== 'function') return;
+        const box = document.createElement('div');
+        box.id = 'mLatheBox';
+        box.className = 'm-lathe';
+        const rng = (id, label, min, max, val) => `<div class="slider-row" style="margin-bottom:0;"><div class="slider-head"><span>${label}</span><span id="${id}Val">${val}</span></div><input id="${id}" type="range" min="${min}" max="${max}" step="1" value="${val}" /></div>`;
+        const sel = (id, label, opts) => `<div class="m-field"><span class="m-field-lbl">${label}</span><select id="${id}" class="mtxt" style="flex:1;">${opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>`;
+        box.innerHTML = '<div class="m-block-title">Forma do recipiente</div>'
+          + rng('mLatheBelly', 'Barriga (sobe/desce)', -20, 20, 0)
+          + rng('mLatheNeck', 'Gargalo (% do padrão)', 40, 180, 100)
+          + rng('mLatheMouth', 'Boca (% do padrão)', 40, 180, 100)
+          + sel('mLatheHandles', 'Alças', [['-1', 'Padrão do tipo'], ['0', 'Nenhuma'], ['1', 'Uma'], ['2', 'Duas']])
+          + sel('mLatheLid', 'Tampa', [['-1', 'Padrão do tipo'], ['0', 'Aberto'], ['1', 'Com tampa']])
+          + sel('mLatheBands', 'Faixas', [['-1', 'Padrão do tipo'], ['0', '0'], ['1', '1'], ['2', '2'], ['3', '3']]);
+        host.appendChild(box);
+        ['mLatheBelly', 'mLatheNeck', 'mLatheMouth'].forEach((id) => bindRangeLabel(id, id + 'Val'));
+      })();
+      function syncLatheUi() {
+        const box = document.getElementById('mLatheBox');
+        if (!box) return;
+        const fam = document.getElementById('mPropFamily')?.value;
+        const sub = document.getElementById('mPropSubtype')?.value;
+        box.style.display = fam === 'chest' && LATHE[sub] ? '' : 'none';
+      }
+
       bindRangeLabel('mPropWidth', 'mPropWidthVal');
       bindRangeLabel('mPropHeight', 'mPropHeightVal');
       bindRangeLabel('mPropDepth', 'mPropDepthVal');
@@ -2040,6 +2090,12 @@
           height: parseInt(document.getElementById('mPropHeight')?.value || '14', 10) || 14,
           depth: parseInt(document.getElementById('mPropDepth')?.value || '5', 10) || 5,
           detail: parseInt(document.getElementById('mPropDetail')?.value ?? '1', 10),
+          bellyShift: parseInt(document.getElementById('mLatheBelly')?.value ?? '0', 10) || 0,
+          neckMul: parseInt(document.getElementById('mLatheNeck')?.value ?? '100', 10) || 100,
+          mouthMul: parseInt(document.getElementById('mLatheMouth')?.value ?? '100', 10) || 100,
+          handles: parseInt(document.getElementById('mLatheHandles')?.value ?? '-1', 10),
+          lid: parseInt(document.getElementById('mLatheLid')?.value ?? '-1', 10),
+          bands: parseInt(document.getElementById('mLatheBands')?.value ?? '-1', 10),
           colMain: document.getElementById('mPropColMain')?.value || '#8A5A2B',
           colSec: document.getElementById('mPropColSec')?.value || '#9AA3A8',
           colAcc: document.getElementById('mPropColAcc')?.value || '#F59E0B',
@@ -2126,6 +2182,7 @@
 
         let outKind = 'solid';
         let dropKey = null;
+        let latheParams = null;
 
         if (family === 'weapon') {
           outKind = 'pickable';
@@ -2244,7 +2301,122 @@
           const hw = Math.min(9.5, width * 0.88);
           const hd = Math.min(7.5, Math.max(3.0, depth * 0.78));
           const topZ = Math.min(18.0, Math.max(6.0, height * 0.82));
-          if (subtype === 'barrel') {
+          if (LATHE[subtype]) {
+            const L = LATHE[subtype];
+            const pick = (v, def) => (Number.isFinite(v) && v >= 0 ? v : def);
+            const num = (v, def) => (Number.isFinite(Number(v)) ? Number(v) : def);
+            latheParams = {
+              bellyShift: Math.max(-20, Math.min(20, num(o.bellyShift, 0))),
+              neckMul: Math.max(40, Math.min(180, num(o.neckMul, 100))),
+              mouthMul: Math.max(40, Math.min(180, num(o.mouthMul, 100))),
+              handles: Math.max(-1, Math.min(2, num(o.handles, -1))),
+              lid: Math.max(-1, Math.min(1, num(o.lid, -1))),
+              bands: Math.max(-1, Math.min(3, num(o.bands, -1)))
+            };
+            const P = latheParams;
+            const handles = pick(P.handles, L.handles), lid = pick(P.lid, L.lid), bands = pick(P.bands, L.bands);
+            const bellyPos = Math.max(0.15, Math.min(0.8, L.bellyPos + P.bellyShift / 100));
+            const neckPos = Math.max(bellyPos + 0.12, Math.min(0.97, L.neckPos));
+            const neckR = Math.min(1.3, L.neck * P.neckMul / 100);
+            const mouthR = Math.min(1.35, L.mouth * P.mouthMul / 100);
+            const R = Math.min(9.5, width * 0.8);
+            const oval = Math.min(1, 0.55 + depth * 0.09);
+            const legH = L.legs ? 2.4 : 0;
+            const H = Math.min(22.5 - legH - (lid ? 1.6 : 0), Math.max(5, height * L.hMul));
+            const z0 = legH;
+            const pts = [[0, L.base], [bellyPos, 1], [neckPos, neckR], [1, mouthR]];
+            const prof = (t) => {
+              if (t <= 0) return pts[0][1];
+              for (let i = 1; i < pts.length; i++) {
+                if (t <= pts[i][0]) {
+                  const [t0, r0] = pts[i - 1], [t1, r1] = pts[i];
+                  const u = (t - t0) / Math.max(1e-6, t1 - t0);
+                  return r0 + (r1 - r0) * (1 - Math.cos(u * Math.PI)) / 2;
+                }
+              }
+              return pts[pts.length - 1][1];
+            };
+            const bandAt = (t) => {
+              if (!bands || detail < 1) return false;
+              for (let b = 1; b <= bands; b++) if (Math.abs(t - b / (bands + 1)) * H < 0.45) return true;
+              return false;
+            };
+            const glass = L.mat === 'glass';
+            const cavity = !lid ? 1.4 : 0;
+            for (let iz = 0; iz < N; iz++) {
+              const lz = iz / s;
+              const t = (lz - z0) / H;
+              if (t < 0 || t > 1) continue;
+              const rr = R * prof(t);
+              for (let iy = 0; iy < N; iy++) {
+                const ly = (iy - cy) / s / oval;
+                for (let ix = 0; ix < N; ix++) {
+                  const lx = (ix - cx) / s;
+                  const d = Math.hypot(lx, ly);
+                  if (d > rr + 0.05) continue;
+                  // boca aberta: oco no topo, fundo escuro
+                  if (cavity && lz > z0 + H - cavity && d < rr - 0.9) { if (lz > z0 + H - cavity * 0.55) continue; vol[iz][iy * N + ix] = DARK; continue; }
+                  let c;
+                  if (L.staves) c = (Math.floor((Math.atan2(ly, lx) + Math.PI) / (Math.PI / 8)) & 1) ? MAIN : MAIN_D;
+                  else c = t > 0.96 ? MAIN_L : MAIN;
+                  if (glass) c = t > 0.55 ? GEM_L : GEM;
+                  if (bandAt(t)) c = (detail >= 2 && ((Math.floor((Math.atan2(ly, lx) + Math.PI) * 4) + Math.floor(lz * 2)) & 1)) ? ACC : SEC;
+                  vol[iz][iy * N + ix] = c;
+                }
+              }
+            }
+            // tampa + pegador
+            if (lid) {
+              const topR = R * prof(1) + 0.3;
+              pEllip(0, 0, z0 + H + 0.5, topR, topR * oval, 0.7, L.staves ? MAIN_D : SEC);
+              pEllip(0, 0, z0 + H + 1.4, Math.max(0.7, R * 0.14), Math.max(0.7, R * 0.14), 0.8, ACC);
+            }
+            // alças: arcos para fora entre o ombro e o gargalo (pote/caldeirão: orelhas na borda)
+            if (handles) {
+              const rim = subtype === 'pot' || subtype === 'cauldron';
+              const t1 = rim ? 0.78 : Math.max(bellyPos + 0.05, neckPos - 0.22), t2 = rim ? 0.97 : neckPos + 0.02;
+              const bulge = rim ? 1.3 : 1.6 + R * 0.12;
+              const sides = handles === 1 ? [1] : [1, -1];
+              for (const sd of sides) {
+                for (let k = 0; k <= 28; k++) {
+                  const u = k / 28;
+                  const t = t1 + (t2 - t1) * u;
+                  const px = R * prof(t) + Math.sin(u * Math.PI) * bulge;
+                  pEllip(sd * px, 0, z0 + t * H, 0.55, 0.55, 0.55, rim ? SEC : ACC);
+                }
+              }
+            }
+            // pés do caldeirão
+            if (L.legs) {
+              for (let k = 0; k < 3; k++) {
+                const a = Math.PI / 2 + k * (2 * Math.PI / 3);
+                const lr = R * L.base * 0.9;
+                pBox(Math.cos(a) * lr - 0.6, Math.cos(a) * lr + 0.6, Math.sin(a) * lr * oval - 0.6, Math.sin(a) * lr * oval + 0.6, 0, z0 + 0.6, SEC_D);
+              }
+            }
+            outKind = L.mat === 'ceramic' || L.mat === 'glass' ? 'destructible' : 'solid';
+            if (outKind === 'destructible') dropKey = 'stone_chunk';
+          } else if (subtype === 'basket') {
+            // cesto: paredes trançadas, fundo escuro e alça em arco
+            const bh = topZ * 0.62;
+            pBox(-hw, hw, -hd, hd, 0, bh, (lx, ly, lz) => {
+              const wall = Math.abs(lx) >= hw - 0.9 || Math.abs(ly) >= hd - 0.9 || lz < 0.9;
+              if (!wall) return lz < 1.6 ? DARK : 0;
+              return ((Math.round(lx + ly) + Math.round(lz * 1.5)) & 1) ? MAIN : MAIN_L;
+            });
+            if (detail >= 1) {
+              for (let k = 0; k <= 32; k++) {
+                const a = (k / 32) * Math.PI;
+                pEllip(-Math.cos(a) * (hw - 0.4), 0, bh + Math.sin(a) * Math.min(hw, topZ * 0.55), 0.5, 0.5, 0.5, MAIN_D);
+              }
+            }
+          } else if (subtype === 'sack') {
+            // saco: corpo mole + boca amarrada
+            const sz = topZ * 0.42;
+            pEllip(0, 0, sz, hw * 0.92, hd * 0.92, sz, (lx, ly, lz) => ((Math.round(lx * 0.7 + lz * 0.5)) % 3 === 0 ? MAIN_D : MAIN));
+            pEllip(0, 0, sz * 2 + 0.6, hw * 0.35, hd * 0.35, 1.0, SEC);
+            pEllip(0, 0, sz * 2 + 1.8, hw * 0.45, hd * 0.45, 1.3, MAIN_L);
+          } else if (subtype === 'barrel') {
             const rad = Math.min(hw, hd);
             for (let lz = 0; lz <= topZ; lz += 0.5) {
               const bulge = 1 + Math.sin((lz / topZ) * Math.PI) * 0.22;
@@ -2381,7 +2553,8 @@
 
         const outName = `${subtype}_${seed}`;
         setUiKindAndName(outKind, outName, dropKey);
-        lastGen = { type: 'prop', seed, opts: { family, subtype, width, height, depth, detail, colMain: cMain, colSec: cSec, colAcc: cAcc, colGem: cGem } };
+        lastGen = { type: 'prop', seed, opts: { family, subtype, width, height, depth, detail, colMain: cMain, colSec: cSec, colAcc: cAcc, colGem: cGem, ...(latheParams || {}) } };
+        syncLatheUi();
         voxCache = null;
         handEdited = false;
         renderPalette();
@@ -2394,10 +2567,13 @@
         const regenFam = liveRegen(() => generateModularProp({}, propSeed));
         propFamEl.addEventListener('change', () => {
           syncPropSubtypes(propFamEl.value);
+          syncLatheUi();
           regenFam();
         });
       }
-      ['mPropWidth', 'mPropHeight', 'mPropDepth', 'mPropSubtype', 'mPropDetail', 'mPropColMain', 'mPropColSec', 'mPropColAcc', 'mPropColGem'].forEach((id) => {
+      syncLatheUi();
+      ['mPropWidth', 'mPropHeight', 'mPropDepth', 'mPropSubtype', 'mPropDetail', 'mPropColMain', 'mPropColSec', 'mPropColAcc', 'mPropColGem',
+        'mLatheBelly', 'mLatheNeck', 'mLatheMouth', 'mLatheHandles', 'mLatheLid', 'mLatheBands'].forEach((id) => {
         const el = document.getElementById(id);
         if (!el) return;
         const evName = (el.type === 'range' || el.type === 'color') ? 'input' : 'change';
