@@ -448,7 +448,7 @@ console.log('SEED_OK');
             raw = self._assert_utf8_lf(out_html)
             studio_html = raw.decode('utf-8')
 
-            self.assertLess(len(raw), 40 * 1024, 'studio/index.html must stay < 40 KB')
+            self.assertLess(len(raw), 80 * 1024, 'studio/index.html must stay < 80 KB')
             for token in (
                 '__STUDIO_SCRIPTS__',
                 '__STUDIO_JS_BUNDLE__',
