@@ -112,21 +112,40 @@
 
       // Bosques: grade com jitter (distância mínima) + ruído de densidade (mata x clareira)
       // + um ruído por espécie (manchas de dominância) + preferência de altitude. Devolve false no modo antigo.
-      function scatter(rng, isBlocked) {
+      // rect (mundo infinito): só um chunk, grade alinhada à coordenada absoluta (cada ponto da grade pertence
+      // ao chunk que contém o centro dele) e sem teto global — a densidade sai da probabilidade por zona.
+      function scatter(rng, isBlocked, rect) {
         if (state.legacy || !state.species.length || !ensureModels()) return false;
         const CELL = 30;
-        const n = Math.floor((HALF_WORLD * 2) / CELL);
-        const cap = Math.max(6, Math.round(400 * state.density * (mw * mh) / (1080 * 1080)));
-        const order = Array.from({ length: n * n }, (_, i) => i);
+        const AX = WORLD_OX * VOX, AY = WORLD_OY * VOX; // local → absoluto (mapa fechado: 0)
+        let n = 0, cap = Infinity, centers = null;
+        if (rect) {
+          const ax0 = (rect.x0 - HALF_GRID) * VOX + AX, ax1 = (rect.x1 + 1 - HALF_GRID) * VOX + AX;
+          const ay0 = (rect.y0 - HALF_GRID) * VOX + AY, ay1 = (rect.y1 + 1 - HALF_GRID) * VOX + AY;
+          centers = [];
+          for (let gy = Math.ceil(ay0 / CELL - 0.5); (gy + 0.5) * CELL < ay1; gy++) {
+            for (let gx = Math.ceil(ax0 / CELL - 0.5); (gx + 0.5) * CELL < ax1; gx++) centers.push([(gx + 0.5) * CELL - AX, (gy + 0.5) * CELL - AY]);
+          }
+        } else {
+          n = Math.floor((HALF_WORLD * 2) / CELL);
+          cap = Math.max(6, Math.round(400 * state.density * (mw * mh) / (1080 * 1080)));
+        }
+        const order = Array.from({ length: rect ? centers.length : n * n }, (_, i) => i);
         for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t; }
         const species = state.species.filter((sp) => sp.weight > 0 && sp.kind !== 'bush');
         const bushes = state.species.filter((sp) => sp.kind === 'bush');
         let placed = 0;
         for (const cell of order) {
           if (placed >= cap) break;
-          const gx = cell % n, gy = Math.floor(cell / n);
-          const wx = -HALF_WORLD + (gx + 0.5 + (rng() - 0.5) * 0.6) * CELL;
-          const wy = -HALF_WORLD + (gy + 0.5 + (rng() - 0.5) * 0.6) * CELL;
+          let wx, wy;
+          if (rect) {
+            wx = centers[cell][0] + (rng() - 0.5) * 0.6 * CELL;
+            wy = centers[cell][1] + (rng() - 0.5) * 0.6 * CELL;
+          } else {
+            const gx = cell % n, gy = Math.floor(cell / n);
+            wx = -HALF_WORLD + (gx + 0.5 + (rng() - 0.5) * 0.6) * CELL;
+            wy = -HALF_WORLD + (gy + 0.5 + (rng() - 0.5) * 0.6) * CELL;
+          }
           const zn = S.biomes ? S.biomes.zoneAt(wx, wy) : 0;
           let p;
           if (zn) {
@@ -142,7 +161,7 @@
             }
             p = (zn === 1 ? 0.66 : (zn === 2 ? 0.035 : (zn === 3 ? 0.04 : 0))) * state.density;
           } else {
-            const forest = smooth(-0.02, 0.32, fbm2d(wx * 0.0045 + 31.7, wy * 0.0045 - 12.9));
+            const forest = smooth(-0.02, 0.32, fbm2d((wx + AX) * 0.0045 + 31.7, (wy + AY) * 0.0045 - 12.9));
             p = (0.03 + 0.6 * forest) * state.density;
           }
           if (rng() >= p) continue;
@@ -159,7 +178,7 @@
             let best = -1e9;
             species.forEach((s, si) => {
               if (s.weight < 0.3) return;
-              const v = fbm2d(wx * 0.0022 + 101.3 * (si + 1), wy * 0.0022 - 57.1 * (si + 1))
+              const v = fbm2d((wx + AX) * 0.0022 + 101.3 * (si + 1), (wy + AY) * 0.0022 - 57.1 * (si + 1))
                 + 0.12 * Math.log(s.weight) + 0.25 * Math.log(zoneFactor(s.zone, c.h / relief)) + (rng() - 0.5) * 0.1;
               if (v > best) { best = v; sp = s; }
             });

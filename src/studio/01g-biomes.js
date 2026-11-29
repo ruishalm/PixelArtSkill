@@ -51,7 +51,7 @@
       }
       // cobertura estável por célula (hash), sorteada pelos pesos do bioma
       function coverFor(def, mx, my, slot) {
-        const h = ((((mx * 73856093) ^ (my * 19349663)) >>> 0) % 1000) / 1000;
+        const h = (((((mx + WORLD_OX) * 73856093) ^ ((my + WORLD_OY) * 19349663)) >>> 0) % 1000) / 1000; // absoluta: igual depois que a janela anda
         let acc = 0;
         for (const [t, w] of def.covers) { acc += w; if (h < acc) return t === 5 ? (t | (slot << 4)) : t; }
         return def.covers[0][0];
@@ -96,13 +96,22 @@
       const ZID = { floresta: 1, campina: 2, matagal: 3, pedregal: 4, praia: 5 };
       function zoneWorld() {
         zone = new Uint8Array(mw * mh);
+        zoneRegion(1, 1, mw - 2, mh - 2);
+      }
+      // zonas de um retângulo (mundo infinito: por chunk, inclusive a beirada da janela — vizinho fora dela = a própria célula)
+      // own = true (mundo infinito): a inclinação só olha células do próprio retângulo — a zona do chunk
+      // não depende de quem está em volta, e regenerar dá sempre o mesmo resultado
+      function zoneRegion(x0, y0, x1, y1, own = false) {
+        if (!zone) zone = new Uint8Array(mw * mh);
         const pin = S.pinnedMask;
-        for (let my = 1; my < mh - 1; my++) for (let mx = 1; mx < mw - 1; mx++) {
+        const lx = own ? x0 : 0, ly = own ? y0 : 0, hx = own ? x1 : mw - 1, hy = own ? y1 : mh - 1;
+        for (let my = y0; my <= y1; my++) for (let mx = x0; mx <= x1; mx++) {
           const i = my * mw + mx;
           if (isWetMat(matMap[i]) || matMap[i] === MAT_PATH || voidMask[i]) continue;
           const h = hmap[i];
-          const slope = Math.max(Math.abs(h - hmap[i - 1]), Math.abs(h - hmap[i + 1]), Math.abs(h - hmap[i - mw]), Math.abs(h - hmap[i + mw]));
-          const wx = (mx - HALF_GRID) * VOX, wy = (my - HALF_GRID) * VOX;
+          const hL = mx > lx ? hmap[i - 1] : h, hR = mx < hx ? hmap[i + 1] : h, hU = my > ly ? hmap[i - mw] : h, hD = my < hy ? hmap[i + mw] : h;
+          const slope = Math.max(Math.abs(h - hL), Math.abs(h - hR), Math.abs(h - hU), Math.abs(h - hD));
+          const wx = (mx - HALF_GRID + WORLD_OX) * VOX, wy = (my - HALF_GRID + WORLD_OY) * VOX;
           let id;
           if (matMap[i] === MAT_SAND) id = 'praia';
           else if (matMap[i] === MAT_PEAK || h > 22 * ((S.genParams && S.genParams.relief) || 1) || slope >= 3) id = 'pedregal';
@@ -120,12 +129,16 @@
         }
       }
       // objetos das zonas sem árvore: pedregulhos no pedregal, troncos na praia (proporcional à área)
-      function scatterZones(rng, isBlocked) {
+      function scatterZones(rng, isBlocked, rect) {
         if (!zone) return;
         const cells = { 4: [], 5: [] };
-        for (let i = 0; i < zone.length; i++) if (zone[i] === 4 || zone[i] === 5) cells[zone[i]].push(i);
+        if (rect) {
+          for (let my = rect.y0; my <= rect.y1; my++) for (let mx = rect.x0; mx <= rect.x1; mx++) { const i = my * mw + mx; if (zone[i] === 4 || zone[i] === 5) cells[zone[i]].push(i); }
+        } else {
+          for (let i = 0; i < zone.length; i++) if (zone[i] === 4 || zone[i] === 5) cells[zone[i]].push(i);
+        }
         const place = (list, key, per, minDist) => {
-          const n = Math.floor(list.length / per);
+          const n = rect ? Math.floor(list.length / per + rng()) : Math.floor(list.length / per);
           const placed = [];
           for (let k = 0, tries = 0; k < n && tries < n * 6; tries++) {
             const i = list[Math.floor(rng() * list.length)];
@@ -170,5 +183,5 @@
 
       S.toolPanels = S.toolPanels || {};
       S.toolPanels.biome = renderPanel;
-      S.biomes = { DEFS, ORDER, apply, finish, zoneWorld, zoneAt, scatterZones, ZID, clearZones: () => { zone = null; } };
+      S.biomes = { DEFS, ORDER, apply, finish, zoneWorld, zoneRegion, zoneAt, scatterZones, ZID, zones: () => zone, clearZones: () => { zone = null; } };
     })();
