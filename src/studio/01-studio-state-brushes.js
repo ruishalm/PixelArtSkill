@@ -117,7 +117,7 @@
       }
 
       const PATH_STYLES = { path_dirt: 7, path_gravel: 8, path_cobble: 9, path_planks: 10 };
-      const COVER_TYPES = { cover_auto: 0, cover_none: 1, cover_short: 2, cover_tall: 3, cover_reed: 4, cover_flowers: 5, cover_pebbles: 6 };
+      const COVER_TYPES = { cover_auto: 0, cover_none: 1, cover_short: 2, cover_tall: 3, cover_reed: 4, cover_flowers: 5, cover_pebbles: 6, cover_litter: 11 };
       // cobertura: re-assa a grama com atraso curto durante a pincelada (mapas até 512) ou ao soltar
       let coverTimer = null;
       function scheduleCoverBake(force) {
@@ -823,13 +823,15 @@
           }
         }
 
+        // Marcas de travado (células e props): só com a ferramenta Travar, para não poluir o mapa
+        const showPins = /^(pin|unpin|select_box)$/.test(S.activeTool || '');
         // Visualização sutil das células travadas (pinnedMask) próximas à câmera
         const cMinMx = Math.max(0, Math.floor((camX - 240) / VOX + HALF_GRID));
         const cMaxMx = Math.min(mw - 1, Math.ceil((camX + 240) / VOX + HALF_GRID));
         const cMinMy = Math.max(0, Math.floor((camY - 240) / VOX + HALF_GRID));
         const cMaxMy = Math.min(mh - 1, Math.ceil((camY + 240) / VOX + HALF_GRID));
         octx.fillStyle = 'rgba(56, 189, 248, 0.45)';
-        for (let my = cMinMy; my <= cMaxMy; my += 6) {
+        for (let my = cMinMy; my <= (showPins ? cMaxMy : -1); my += 6) {
           for (let mx = cMinMx; mx <= cMaxMx; mx += 6) {
             if (pinnedMask[my * mw + mx] !== 1 || voidMask[my * mw + mx]) continue;
             const wx = (mx - HALF_GRID) * VOX;
@@ -844,7 +846,7 @@
         octx.lineWidth = 1.5;
         for (let i = 0; i < props.length; i++) {
           const p = props[i];
-          if (!p.pinned || Math.abs(p.wx - camX) > 250 || Math.abs(p.wy - camY) > 250) continue;
+          if (!showPins || !p.pinned || Math.abs(p.wx - camX) > 250 || Math.abs(p.wy - camY) > 250) continue;
           const scr = project(p.wx, p.wy, (p.wz || 0) + 2);
           octx.beginPath();
           octx.arc(scr.x * pixelScale, scr.y * pixelScale, 6, 0, Math.PI * 2);
