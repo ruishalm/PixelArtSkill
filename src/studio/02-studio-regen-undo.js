@@ -105,7 +105,7 @@
         caveCeil.fill(-32768);
         waterDepth.fill(0);
 
-        const fs = 1080 / mw; // mantém o "tamanho" das feições: diorama pequeno mostra o relevo inteiro
+        const fs = 1; // escala fixa em unidades de mundo: o tamanho do mapa muda a quantidade de relevo, não o tamanho das formas
         for (let my = 0; my < mh; my++) {
           const wy = (my - HALF_GRID) * VOX;
           for (let mx = 0; mx < mw; mx++) {
