@@ -2748,10 +2748,17 @@
             }
             if (m === 'plaster') return (hash(ix, iy, z) % 9) ? MAIN_L : MAIN;
             if (m === 'timber') {
-              const zr = z - floorBase;
+              // enxaimel: frechais em cima/embaixo, esteios a cada ~1 m (16u), travessa na altura do peitoril e,
+              // em um painel a cada 3, uma diagonal inteira atravessando o andar (inclinação constante, linha contínua)
+              const zr = z - floorBase, P = 16;
               if (zr <= 1 || zr >= H.storyH - 2) return MAIN_D;
-              if ((t % 14) === 0) return MAIN_D;
-              if (((t + zr) % 14) === 0 && zr > 4 && zr < H.storyH - 5) return MAIN_D;
+              const tp = t % P, panel = Math.floor(t / P);
+              if (tp === 0) return MAIN_D;
+              if (zr === Math.round(H.storyH * 0.3)) return MAIN_D;
+              if (panel % 3 === 1) {
+                const along = (panel & 2) ? P - tp : tp;
+                if (Math.abs(along - (zr - 2) * P / (H.storyH - 4)) < 0.75) return MAIN_D;
+              }
               return WHITE;
             }
             return ((z >> 1) & 1) ? MAIN : MAIN_D; // madeira: tábuas horizontais
