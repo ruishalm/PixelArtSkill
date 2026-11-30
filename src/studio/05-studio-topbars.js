@@ -189,16 +189,75 @@
         if (tool) tool.click();
       });
 
-      // ---------- Abas com endereço (#mundo / #assets) ----------
-      const tabFor = (hash) => (hash === '#assets' ? $('btnTabModeler') : $('btnTabWorld'));
-      $('btnTabWorld').addEventListener('click', () => { history.replaceState(null, '', '#mundo'); closeMenus(null); });
+      // ---------- Abas: Mapa | Construção | Jogo | Assets (endereço próprio: #mapa #construcao #jogo #assets) ----------
+      // As três primeiras são o mesmo mundo com ferramentas diferentes; Assets é o modelador.
+      const WS = {
+        map: { tab: 'btnTabWorld', hash: '#mapa', panel: 'world', groups: ['relief', 'cave', 'paint', 'water', 'biome', 'path', 'void', 'wind', 'lock', 'erase'] },
+        build: { tab: 'btnTabBuild', hash: '#construcao', panel: 'objects', groups: ['veg', 'scatter'] },
+        game: { tab: 'btnTabGame', hash: '#jogo', panel: 'game', groups: [] }
+      };
+      const TABS = ['btnTabWorld', 'btnTabBuild', 'btnTabGame', 'btnTabModeler'];
+      let ws = 'map';
+      let routing = false;
+      const wsOfGroup = (g) => Object.keys(WS).find((k) => WS[k].groups.includes(g)) || null;
+      function markTab(id) { TABS.forEach((t) => { const el = $(t); if (el) el.className = 'mode-btn' + (t === id ? ' active-edit' : ''); }); }
+      function setWs(next, { keepTool = false } = {}) {
+        const def = WS[next];
+        if (!def) return;
+        if (document.body.classList.contains('in-modeler')) { routing = true; $('btnTabWorld').click(); routing = false; }
+        ws = next;
+        document.body.dataset.ws = next;
+        markTab(def.tab);
+        document.querySelectorAll('.tool-rail .rail-btn').forEach((b) => { b.hidden = !def.groups.includes(b.dataset.group); });
+        document.querySelectorAll('.rtab').forEach((t) => t.classList.toggle('active', t.dataset.rtab === def.panel));
+        document.querySelectorAll('.rpanel').forEach((p) => { p.hidden = p.dataset.rpanel !== def.panel; });
+        // ferramenta ativa tem que pertencer à aba (objeto do painel = Construção)
+        const g = S.tools ? S.tools.group : null;
+        const toolOk = !!S.activeTool && (g ? def.groups.includes(g) : (next === 'build' && /^prop_/.test(S.activeTool || '')));
+        if (!keepTool && !toolOk) {
+          if (def.groups.length && S.tools) S.tools.selectGroup(def.groups[0]);
+          else S.activeTool = null;
+        }
+        const pill = $('helpPill');
+        if (pill && window.__STUDIO_EDIT_MODE__ !== false) {
+          pill.textContent = next === 'game' ? 'Jogo: personagem, itens, receitas e scripts no painel à direita • P ou Testar para jogar'
+            : 'Arraste: pincel • Shift: inverte • 1–9: ferramentas • Scroll: Zoom • [ ] raio • Dir.: orbita • WASD câmera • Q/E gira';
+        }
+        if (location.hash !== def.hash) history.replaceState(null, '', def.hash);
+        closeMenus(null);
+        window.dispatchEvent(new Event('resize'));
+      }
+      $('btnTabWorld').addEventListener('click', () => { if (!routing) setWs('map'); });
+      $('btnTabBuild').addEventListener('click', () => setWs('build'));
+      $('btnTabGame').addEventListener('click', () => setWs('game'));
       $('btnTabModeler').addEventListener('click', () => {
         if (window.__STUDIO_EDIT_MODE__ === false) $('btnModeEdit').click(); // sai do teste ao trocar de área
+        markTab('btnTabModeler');
         history.replaceState(null, '', '#assets');
         closeMenus(null);
       });
-      window.addEventListener('hashchange', () => tabFor(location.hash).click());
-      if (location.hash === '#assets') tabFor('#assets').click();
+      // abas internas do painel direito (escondidas) e objetos do painel levam à aba certa
+      document.querySelectorAll('.rtab').forEach((t) => t.addEventListener('click', () => {
+        const k = Object.keys(WS).find((w) => WS[w].panel === t.dataset.rtab);
+        if (k && k !== ws) setWs(k, { keepTool: true });
+      }));
+      document.querySelector('.sidebar-right')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.tool-btn');
+        if (btn && /^prop_/.test(btn.dataset.tool || '') && ws !== 'build') setWs('build', { keepTool: true });
+      });
+      S.ws = {
+        set: setWs,
+        get current() { return document.body.classList.contains('in-modeler') ? 'assets' : ws; },
+        // atalho de teclado de um grupo de outra aba: troca de aba antes de selecionar
+        ensureGroup(g) { const k = wsOfGroup(g); if (k && k !== ws) setWs(k, { keepTool: true }); }
+      };
+      const fromHash = (h) => {
+        if (h === '#assets') return $('btnTabModeler').click();
+        const k = Object.keys(WS).find((w) => WS[w].hash === h) || (h === '#construcao' ? 'build' : 'map');
+        setWs(k);
+      };
+      window.addEventListener('hashchange', () => fromHash(location.hash));
+      fromHash(location.hash === '#mundo' ? '#mapa' : location.hash);
 
       cloud.onChange(renderProject);
       syncPlay();

@@ -180,7 +180,7 @@
         if (!window.__STUDIO_EDIT_MODE__ || /INPUT|TEXTAREA|SELECT/.test(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
         if (document.body.classList.contains('in-modeler')) return;
         const id = Object.keys(GROUPS).find((k) => GROUPS[k].key === e.key.toLowerCase());
-        if (id) { selectGroup(id); e.preventDefault(); }
+        if (id) { if (S.ws) S.ws.ensureGroup(id); selectGroup(id); e.preventDefault(); }
       });
       window.addEventListener('keyup', (e) => { if (e.key === 'Shift') setShift(false); });
       window.addEventListener('blur', () => setShift(false));
@@ -215,6 +215,7 @@
 
       // painel direito: abas Objetos / Mundo e ocultar
       document.querySelectorAll('.rtab').forEach((t) => t.addEventListener('click', () => {
+        if (S.ws) return; // com as abas do topo, quem decide o painel é a aba (05-studio-topbars.js)
         document.querySelectorAll('.rtab').forEach((o) => o.classList.toggle('active', o === t));
         document.querySelectorAll('.rpanel').forEach((p) => { p.hidden = p.dataset.rpanel !== t.dataset.rtab; });
       }));

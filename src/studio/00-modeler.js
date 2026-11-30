@@ -3878,16 +3878,12 @@
         view.classList.remove('show');
         document.body.classList.remove('in-modeler');
         workspace.style.display = 'flex';
-        tabW.className = 'mode-btn active-edit';
-        tabM.className = 'mode-btn';
-        window.dispatchEvent(new Event('resize'));
+        window.dispatchEvent(new Event('resize')); // destaque das abas: 05-studio-topbars.js
       });
       tabM.addEventListener('click', () => {
         workspace.style.display = 'none';
         view.classList.add('show');
         document.body.classList.add('in-modeler');
-        tabM.className = 'mode-btn active-edit';
-        tabW.className = 'mode-btn';
         drawEdit();
         drawAll2d();
       });

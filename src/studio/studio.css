@@ -654,3 +654,9 @@ body.player .topbar, body.player .sidebar, body.player .coord-pill, body.player 
 body.player .home, body.player .inf-hud { display: none !important; }
 body.player .workspace { display: flex !important; }
 .player-veil { position: fixed; inset: 0; display: grid; place-items: center; background: #0f172a; color: #e2e8f0; font: 600 16px system-ui, sans-serif; z-index: 1000; }
+
+/* ---------- abas Mapa | Construção | Jogo ---------- */
+.sidebar-right .rtabs { display: none; }
+body:not([data-ws="map"]) .ws-map-only, body:not([data-ws="build"]) .ws-build-only { display: none !important; }
+body[data-ws="game"] .sidebar-left { display: none; }
+.tool-rail .rail-btn[hidden] { display: none; }
