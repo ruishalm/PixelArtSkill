@@ -648,3 +648,15 @@ body.world-infinite #genMenu label:has(#genModeSelect) { display: none; }
 .home-kind-opt input { grid-row: span 2; margin-top: 3px; }
 .home-kind-opt small { opacity: .75; font-size: 12px; }
 .home-kind-opt:has(input:checked) { border-color: #38bdf8; background: rgba(56, 189, 248, .08); }
+
+/* ---------- player (jogo exportado) ---------- */
+body.player .topbar, body.player .sidebar, body.player .coord-pill, body.player .modeler, body.player .studio-modal-bg,
+body.player .home, body.player .inf-hud { display: none !important; }
+body.player .workspace { display: flex !important; }
+.player-veil { position: fixed; inset: 0; display: grid; place-items: center; background: #0f172a; color: #e2e8f0; font: 600 16px system-ui, sans-serif; z-index: 1000; }
+
+/* ---------- abas Mapa | Construção | Jogo ---------- */
+.sidebar-right .rtabs { display: none; }
+body:not([data-ws="map"]) .ws-map-only, body:not([data-ws="build"]) .ws-build-only { display: none !important; }
+body[data-ws="game"] .sidebar-left { display: none; }
+.tool-rail .rail-btn[hidden] { display: none; }

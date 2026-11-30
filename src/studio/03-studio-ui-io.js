@@ -23,7 +23,7 @@
         document.getElementById('btnModeEdit').className = 'mode-btn';
         document.getElementById('btnModeTest').className = 'mode-btn active-test';
         const safe = S.findSafeSpawnNear(camX, camY);
-        teleportToWorld(safe.x, safe.y, 'Testando cena! 🐱', safe.z);
+        teleportToWorld(safe.x, safe.y, document.body.classList.contains('player') ? null : 'Testando cena! 🐱', safe.z);
         document.getElementById('helpPill').textContent = document.body.classList.contains('play-only')
           ? 'WASD anda • Espaço pula • Scroll: Zoom • F quebra/arremessa • G pega/solta • Q/E gira'
           : 'Testar: WASD anda • Espaço pula • Scroll: Zoom • F quebra/arremessa • G pega/solta • Volte p/ Editar';
@@ -158,22 +158,22 @@
           req.onerror = () => reject(req.error);
         });
       }
-      async function transferPut(value) {
+      async function transferPut(value, key = 'resize') {
         const db = await transferDb();
         await new Promise((res, rej) => {
           const tx = db.transaction('kv', 'readwrite');
-          tx.objectStore('kv').put(value, 'resize');
+          tx.objectStore('kv').put(value, key);
           tx.oncomplete = res; tx.onerror = () => rej(tx.error);
         });
         db.close();
       }
-      async function transferTake() {
+      async function transferTake(key = 'resize') {
         const db = await transferDb();
         const value = await new Promise((res, rej) => {
           const tx = db.transaction('kv', 'readwrite');
           const st = tx.objectStore('kv');
-          const g = st.get('resize');
-          g.onsuccess = () => { st.delete('resize'); res(g.result); };
+          const g = st.get(key);
+          g.onsuccess = () => { st.delete(key); res(g.result); };
           g.onerror = () => rej(g.error);
         });
         db.close();
@@ -626,96 +626,6 @@
         }
       }
 
-      document.getElementById('btnExportJson').addEventListener('click', () => {
-        downloadText(`voxel-scene-${mw}-seed-${WORLD_SEED}.json`, JSON.stringify(buildProjectPayload()), 'application/json');
-      });
-
-      const btnPublish = document.getElementById('btnPublishHtml');
-      btnPublish.addEventListener('click', async () => {
-        const origLabel = btnPublish.textContent;
-        btnPublish.disabled = true;
-        btnPublish.textContent = '⏳ Publicando...';
-        try {
-          const payload = buildProjectPayload();
-          const cfg = JSON.stringify({ gridW: mw, gridH: mh });
-          const bootJson = JSON.stringify(payload).replace(/</g, '\\u003c');
-          const docClone = document.documentElement.cloneNode(true);
-
-          const cloneBody = docClone.querySelector('body');
-          if (cloneBody) cloneBody.classList.remove('play-only', 'in-modeler');
-          const cloneWorkspace = docClone.querySelector('.workspace');
-          if (cloneWorkspace) cloneWorkspace.style.display = '';
-          const cloneModeler = docClone.querySelector('#modelerView');
-          if (cloneModeler) cloneModeler.classList.remove('show');
-          const cloneAssetGrid = docClone.querySelector('#customAssetGrid');
-          if (cloneAssetGrid) cloneAssetGrid.innerHTML = '';
-          const cloneAssetEmpty = docClone.querySelector('#customAssetEmpty');
-          if (cloneAssetEmpty) cloneAssetEmpty.style.display = '';
-          const cloneZoomReset = docClone.querySelector('#btnZoomReset');
-          if (cloneZoomReset) cloneZoomReset.textContent = '100%';
-          docClone.querySelectorAll('#avatarSelect option[value^="custom_"]').forEach(el => el.remove());
-          docClone.querySelectorAll('script[data-studio-boot]').forEach(el => el.remove());
-
-          const cssLinks = Array.from(docClone.querySelectorAll('link[rel="stylesheet"][href]'));
-          const scriptTags = Array.from(docClone.querySelectorAll('script[src]'));
-
-          const [cssTexts, jsTexts] = await Promise.all([
-            Promise.all(cssLinks.map(el => fetchAssetText(el.getAttribute('href')))),
-            Promise.all(scriptTags.map(el => fetchAssetText(el.getAttribute('src'))))
-          ]);
-
-          cssLinks.forEach((linkEl, i) => {
-            const styleEl = document.createElement('style');
-            styleEl.textContent = cssTexts[i].replace(/<\/style/gi, '<\\/style');
-            linkEl.replaceWith(styleEl);
-          });
-
-          scriptTags.forEach((scriptEl, i) => {
-            scriptEl.removeAttribute('src');
-            scriptEl.textContent = jsTexts[i].replace(/<\/script/gi, '<\\/script');
-          });
-
-          const bootEl = document.createElement('script');
-          bootEl.setAttribute('data-studio-boot', '1');
-          bootEl.textContent = `window.__WORLD_CFG__=${cfg};window.__STUDIO_BOOT__=${bootJson};`;
-          const firstScript = (cloneBody || docClone).querySelector('script');
-          if (firstScript && firstScript.parentNode) {
-            firstScript.parentNode.insertBefore(bootEl, firstScript);
-          } else if (cloneBody) {
-            cloneBody.appendChild(bootEl);
-          }
-
-          const html = '<!DOCTYPE html>\n' + docClone.outerHTML;
-          downloadText(`diorama-${mw}-seed-${WORLD_SEED}.html`, html, 'text/html');
-        } catch (err) {
-          alert(
-            'Erro ao publicar .html standalone: ' + err.message +
-            '\nDica: sirva a pasta via HTTP (ex: python -m http.server) ou GitHub Pages.'
-          );
-        } finally {
-          btnPublish.disabled = false;
-          btnPublish.textContent = origLabel;
-        }
-      });
-
-      document.getElementById('btnImportJson').addEventListener('click', () => {
-        document.getElementById('fileImportInput').click();
-      });
-      document.getElementById('fileImportInput').addEventListener('change', (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          try {
-            loadProject(JSON.parse(reader.result));
-          } catch (err) {
-            alert('Erro ao importar cena JSON: ' + err.message);
-          }
-        };
-        reader.readAsText(file);
-        e.target.value = '';
-      });
-
       // API Pública de Injeção de Script (Mod / Gameplay)
       const _scriptTickCbs = [];
       const _scriptKeyCbs = [];
@@ -833,6 +743,9 @@ ThreeDish.onKeyDown((code) => {
         e.target.value = '';
       });
 
+      // peças usadas pelo arquivo de jogo / player (03b-game-file.js, 09-player-boot.js)
+      S.io = { loadProject, buildProjectPayload, downloadText, fetchAssetText, buildZipBlob, transferPut, transferTake, setAvatar };
+
       // Gerador PKZIP (Store + CRC32) em JS puro sem dependências
       function buildZipBlob(entries) {
         const enc = new TextEncoder();
@@ -894,97 +807,6 @@ ThreeDish.onKeyDown((code) => {
         ev.setUint32(12, cdSize, true);
         ev.setUint32(16, offset, true);
         return new Blob([...locals, ...centrals, eocd], { type: 'application/zip' });
-      }
-
-      const btnExportZip = document.getElementById('btnExportZip');
-      btnExportZip?.addEventListener('click', async () => {
-        const origLabel = btnExportZip.textContent;
-        btnExportZip.disabled = true;
-        btnExportZip.textContent = '⏳ Zipando...';
-        try {
-          const payload = buildProjectPayload();
-          const cfg = JSON.stringify({ gridW: mw, gridH: mh });
-          const bootJson = JSON.stringify(payload).replace(/</g, '\\u003c');
-          const entries = [];
-
-          // 1. Assets customizados separados por tipo
-          for (const a of (payload.customAssets || [])) {
-            const catType = a.category || (a.solid ? 'solid' : 'decor');
-            const folder = catType === 'avatar' ? 'assets/characters'
-              : (catType === 'pickable' ? 'assets/equips'
-              : (catType === 'foliage' ? 'assets/foliage' : 'assets/props'));
-            entries.push({ name: `${folder}/${a.key}.json`, data: JSON.stringify(a, null, 2) });
-          }
-
-          // 2. Metadados do projeto + script customizado
-          entries.push({ name: 'project.json', data: JSON.stringify(payload, null, 2) });
-          entries.push({ name: 'scripts/custom.js', data: currentCustomScript || '// Scripts do projeto (ThreeDish API)\n' });
-          entries.push({ name: 'project-boot.js', data: `window.__WORLD_CFG__=${cfg};window.__STUDIO_BOOT__=${bootJson};` });
-
-          // 3. Clona o HTML e mapeia CSS/JS locais para pastas do projeto
-          const docClone = document.documentElement.cloneNode(true);
-          const cloneBody = docClone.querySelector('body');
-          if (cloneBody) cloneBody.classList.remove('play-only', 'in-modeler');
-          const cloneAssetGrid = docClone.querySelector('#customAssetGrid');
-          if (cloneAssetGrid) cloneAssetGrid.innerHTML = '';
-          docClone.querySelectorAll('#avatarSelect option[value^="custom_"]').forEach(el => el.remove());
-          docClone.querySelectorAll('script[data-studio-boot]').forEach(el => el.remove());
-
-          const cssLinks = Array.from(docClone.querySelectorAll('link[rel="stylesheet"][href]'));
-          const scriptTags = Array.from(docClone.querySelectorAll('script[src]'));
-          const [cssTexts, jsTexts] = await Promise.all([
-            Promise.all(cssLinks.map(el => fetchAssetText(el.getAttribute('href')))),
-            Promise.all(scriptTags.map(el => fetchAssetText(el.getAttribute('src'))))
-          ]);
-
-          cssLinks.forEach((el, i) => {
-            const name = i === 0 ? 'style.css' : `style-${i}.css`;
-            el.setAttribute('href', name);
-            entries.push({ name, data: cssTexts[i] });
-          });
-
-          scriptTags.forEach((el, i) => {
-            const rawSrc = el.getAttribute('src') || '';
-            const clean = rawSrc.replace(/^(\.\.\/)+/, '').replace(/^src\//, '');
-            el.setAttribute('src', clean);
-            entries.push({ name: clean, data: jsTexts[i] });
-          });
-
-          const bootTag = document.createElement('script');
-          bootTag.setAttribute('data-studio-boot', '1');
-          bootTag.setAttribute('src', 'project-boot.js');
-          const firstScript = (cloneBody || docClone).querySelector('script');
-          if (firstScript && firstScript.parentNode) firstScript.parentNode.insertBefore(bootTag, firstScript);
-
-          const zipHtml = '<!DOCTYPE html>\n' + docClone.outerHTML;
-          entries.push({ name: 'index.html', data: zipHtml });
-
-          const zipBlob = buildZipBlob(entries);
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(zipBlob);
-          a.download = `3dish-project-${mw}-seed-${WORLD_SEED}.zip`;
-          a.click();
-        } catch (err) {
-          alert(
-            'Erro ao exportar .zip do projeto: ' + err.message +
-            '\nDica: sirva a pasta via HTTP (ex: python -m http.server) ou GitHub Pages.'
-          );
-        } finally {
-          btnExportZip.disabled = false;
-          btnExportZip.textContent = origLabel;
-        }
-      });
-
-      // Cena publicada (.html exportado): carrega o projeto embutido e abre direto em modo Testar
-      if (window.__STUDIO_BOOT__) {
-        document.getElementById('modelerView')?.classList.remove('show');
-        document.body.classList.remove('in-modeler');
-        const ws = document.querySelector('.workspace');
-        if (ws) ws.style.display = 'flex';
-        try { loadProject(window.__STUDIO_BOOT__); } catch (err) { console.error(err); }
-        document.body.classList.add('play-only');
-        document.getElementById('btnModeTest').click();
-        window.dispatchEvent(new Event('resize'));
       }
 
       // Firebase Auth (Google) + Firestore 3 Slots (users/{uid}/projects/slot1..slot3)

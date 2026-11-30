@@ -1188,16 +1188,16 @@ function runCaveSuite() {
   assert(__rightBtn.classList.contains('active'), 'Right sidebar tool must become active');
 
   // Export JSON, wipe flat, re-import JSON, verify cave restored
-  document.getElementById('btnExportJson')._emit('click');
-  assert(globalThis.__exportedPayload, 'Export JSON must emit payload');
-  const parsed = JSON.parse(globalThis.__exportedPayload);
+  // payload legado (.json antigo): o arquivo de jogo completo é testado no navegador (precisa de gzip)
+  const legacyJson = JSON.stringify(S.cloud.buildProjectPayload());
+  const parsed = JSON.parse(legacyJson);
   assert(Array.isArray(parsed.caveSparse) && parsed.caveSparse.length > 0, 'Export JSON must include non-empty caveSparse');
 
   document.getElementById('btnNewFlat')._emit('click');
   assert.strictEqual(getCellAt(brushWx, brushWy).hasCave, false, 'btnNewFlat must clear caves');
 
   // Re-import JSON via fileImportInput and verify cave restored
-  document.getElementById('fileImportInput')._emit('change', { target: { files: [{ _text: globalThis.__exportedPayload }], value: 'x' } });
+  S.cloud.loadProject(JSON.parse(legacyJson));
   const cImported = getCellAt(brushWx, brushWy);
   assert(cImported.hasCave, 'Importing JSON must restore carved cave via caveSparse');
   assert.strictEqual(cImported.caveFloor, cBr.caveFloor);

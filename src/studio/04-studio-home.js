@@ -119,19 +119,20 @@
         }, 200);
       }
 
+      // arquivo de jogo (.3dish.json, mundo inteiro) ou .json antigo; tamanho diferente recarrega no grid dele
       async function importProject(text, name, slot) {
         let data;
         try { data = JSON.parse(text); } catch (err) { alert('Arquivo .json inválido.'); return; }
-        const gw = data.gridW || mw;
+        const gw = S.game ? S.game.gridOf(data) : (data.gridW || mw);
         if (gw !== mw) {
-          sessionStorage.setItem(IMPORT_KEY, text);
+          try { await S.io.transferPut(text, 'import'); } catch (_) { sessionStorage.setItem(IMPORT_KEY, text); }
           reloadWith(gw, { import: 1, slot, name });
           return;
         }
         busy = 'Importando projeto…'; render();
         await new Promise(r => setTimeout(r, 30));
         try {
-          cloud.loadProject(data);
+          if (S.game) await S.game.loadAny(data); else cloud.loadProject(data);
         } catch (err) {
           busy = ''; render();
           alert('Erro ao importar: ' + err.message);
@@ -174,9 +175,12 @@
         } else if (p.kind === 'open') openSlot(p.slot);
         else if (p.kind === 'new') createProject({ name: p.name, size: mw, base: p.base, seed: p.seed, slot });
         else if (p.kind === 'import') {
-          const text = sessionStorage.getItem(IMPORT_KEY);
+          const legacy = sessionStorage.getItem(IMPORT_KEY);
           sessionStorage.removeItem(IMPORT_KEY);
-          if (text) importProject(text, p.name, slot); else { busy = ''; render(); }
+          (S.game ? S.game.takeImport().catch(() => null) : Promise.resolve(null)).then((text) => {
+            text = text || legacy;
+            if (text) importProject(text, p.name, slot); else { busy = ''; render(); }
+          });
         }
       }
 
@@ -270,7 +274,7 @@
           </div>
           <button class="home-primary" data-act="create">Criar projeto</button>
           <div class="home-or"><span>ou</span></div>
-          <button class="home-secondary" data-act="import">📂 Criar a partir de um .json exportado</button>
+          <button class="home-secondary" data-act="import">📂 Criar a partir de um jogo exportado (.json)</button>
           <small class="home-fine">O Mapa começa com uma ilha 256×256 — tamanho, base e seed você ajusta dentro do editor, em Gerar.</small>
           <input id="hnFile" type="file" accept=".json" hidden>
         </section>`;
