@@ -12,9 +12,9 @@
       const DEFS = {
         // densidade = cópias por 1000 u² (alvo; o pincel não acumula)
         floresta: { name: 'Floresta', mat: () => MAT_GRASS, covers: [[11, 0.55], [2, 0.3], [3, 0.15]], flowers: 4, swatch: '#2F6B2F',
-          mix: () => ({ density: 0.7, spacing: 4, clump: 0.35, entries: floraEntries(1, 0.45) }) },
+          mix: () => ({ density: 0.16, spacing: 4, clump: 0.35, entries: floraEntries(1, 0.45) }) }, // árvores em escala real: menos cópias por área
         campina: { name: 'Campina', mat: () => MAT_GRASS, covers: [[5, 0.6], [3, 0.4]], flowers: 0, swatch: '#9BD45A',
-          mix: () => ({ density: 0.08, spacing: 20, clump: 0.2, entries: floraEntries(0.4, 1) }) },
+          mix: () => ({ density: 0.05, spacing: 20, clump: 0.2, entries: floraEntries(0.4, 1) }) },
         matagal: { name: 'Matagal', mat: () => MAT_GRASS, covers: [[4, 0.7], [3, 0.3]], flowers: 5, swatch: '#7D8F3A',
           mix: () => ({ density: 1.6, spacing: 1, clump: 0.5, entries: floraEntries(0, 1) }) },
         pedregal: { name: 'Pedregal', mat: () => MAT_STONE, covers: [[6, 0.6], [4, 0.12], [1, 0.28]], flowers: 0, swatch: '#8A8F98',
