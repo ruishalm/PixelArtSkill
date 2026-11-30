@@ -92,32 +92,77 @@
       return id;
     }
     // ângulos em cache por (modelo, escala, altura, recorte, squash): na falta do exato, usa o mais próximo
+    // dentro da tolerância; fora dela desenha por fatias (exato). Parado, o motor prepara os ângulos vizinhos
+    // (passos de 4 = os que o giro usa) para o giro já começar com tudo pronto.
     const impostorAngles = new Map();
-    const IMPOSTOR_NEAR_MAX = 40; // até ~56° de erro só enquanto falta o exato (some em 1–2 quadros parado)
-    function clearImpostorCache() { impostorCache.clear(); impostorAngles.clear(); impostorBytes = 0; }
-    function getPropImpostor(model, selfAngle, scale, nZ, maxSliceIdx) {
+    const IMPOSTOR_TOL_STRICT = 4; // ~6°: props grandes e perto da câmera (casas)
+    const IMPOSTOR_TOL_LOOSE = 16; // ~22°: props pequenos ou longe
+    const IMPOSTOR_PREFETCH_MAX = 400;
+    let impostorPrefetch = [];
+    function clearImpostorCache() { impostorCache.clear(); impostorAngles.clear(); impostorBytes = 0; impostorPrefetch = []; }
+    function impostorTurnDir() {
+      if (typeof targetTurn === 'undefined') return 0;
+      const d = targetTurn - turn;
+      return Math.abs(d) > 0.002 ? Math.sign(d) : 0;
+    }
+    function nearestImpostor(base, aq, tol) {
+      const angs = impostorAngles.get(base);
+      if (!angs) return null;
+      let best = -1, bestD = tol + 1;
+      for (const a of angs) {
+        const d0 = Math.abs(a - aq), d = Math.min(d0, IMPOSTOR_ANG_STEPS - d0);
+        if (d < bestD) { bestD = d; best = a; }
+      }
+      return best >= 0 ? (impostorCache.get(`${base}|${best}`) || null) : null;
+    }
+    function getPropImpostor(model, selfAngle, scale, nZ, maxSliceIdx, strict = false) {
       const TWO_PI = Math.PI * 2;
-      // girando a câmera: passos de 4 (64 ângulos) para reaproveitar mais; parada: 256 passos
-      const turning = typeof targetTurn !== 'undefined' && Math.abs(targetTurn - turn) > 0.002;
+      const dir = impostorTurnDir();
       let aq = ((Math.round(((turn + selfAngle) / TWO_PI) * IMPOSTOR_ANG_STEPS) % IMPOSTOR_ANG_STEPS) + IMPOSTOR_ANG_STEPS) % IMPOSTOR_ANG_STEPS;
-      if (turning) aq = (Math.round(aq / 4) * 4) % IMPOSTOR_ANG_STEPS;
+      if (dir) aq = (Math.round(aq / 4) * 4) % IMPOSTOR_ANG_STEPS; // girando: passos de 4 (64 ângulos)
       const sq = Math.round(scale * 25) / 25;
       const base = `${impostorModelId(model)}|${sq}|${nZ}|${maxSliceIdx}|${squash.toFixed(3)}`;
       const key = `${base}|${aq}`;
-      let imp = impostorCache.get(key);
-      if (imp) { impostorCache.delete(key); impostorCache.set(key, imp); return imp; }
-      if (impostorBuildsLeft <= 0) {
-        // sem orçamento: o ângulo em cache mais próximo (o exato sai nos próximos quadros)
-        const angs = impostorAngles.get(base);
-        if (!angs) return null;
-        let best = -1, bestD = IMPOSTOR_NEAR_MAX + 1;
-        for (const a of angs) {
-          const d0 = Math.abs(a - aq), d = Math.min(d0, IMPOSTOR_ANG_STEPS - d0);
-          if (d < bestD) { bestD = d; best = a; }
-        }
-        return best >= 0 ? (impostorCache.get(`${base}|${best}`) || null) : null;
+      const imp = impostorCache.get(key);
+      const job = { model, sq, nZ, maxSliceIdx, base, aq };
+      if (imp) {
+        impostorCache.delete(key); impostorCache.set(key, imp);
+        if (!dir && impostorPrefetch.length < IMPOSTOR_PREFETCH_MAX) impostorPrefetch.push(job);
+        return imp;
       }
-      impostorBuildsLeft--;
+      const near = nearestImpostor(base, aq, strict ? IMPOSTOR_TOL_STRICT : IMPOSTOR_TOL_LOOSE);
+      if (dir) {
+        // girando: o que já existe perto serve agora; o orçamento vai para o ângulo À FRENTE do giro
+        if (near) {
+          const ahead = (aq + dir * 4 + IMPOSTOR_ANG_STEPS) % IMPOSTOR_ANG_STEPS;
+          if (impostorBuildsLeft > 0 && !impostorCache.has(`${base}|${ahead}`)) { impostorBuildsLeft--; buildImpostorAt({ ...job, aq: ahead }); }
+          return near;
+        }
+        if (impostorBuildsLeft > 0) { impostorBuildsLeft--; return buildImpostorAt(job); }
+        return null; // fatias (exato)
+      }
+      if (impostorBuildsLeft > 0) { impostorBuildsLeft--; return buildImpostorAt(job); }
+      return near; // sem orçamento: próximo dentro da tolerância, ou fatias
+    }
+    // quadro parado: usa o orçamento que sobrou para preparar ±4 e ±8 passos dos props vistos
+    function prefetchImpostors() {
+      const jobs = impostorPrefetch;
+      impostorPrefetch = [];
+      if (impostorTurnDir() || impostorBuildsLeft <= 0 || impostorBytes > IMPOSTOR_BUDGET * 0.7) return;
+      for (const d of [4, -4, 8, -8]) {
+        for (const j of jobs) {
+          if (impostorBuildsLeft <= 0 || impostorBytes > IMPOSTOR_BUDGET * 0.7) return;
+          const a4 = (Math.round(j.aq / 4) * 4 + d + IMPOSTOR_ANG_STEPS) % IMPOSTOR_ANG_STEPS;
+          if (impostorCache.has(`${j.base}|${a4}`)) continue;
+          impostorBuildsLeft--;
+          buildImpostorAt({ ...j, aq: a4 });
+        }
+      }
+    }
+    function buildImpostorAt({ model, sq, nZ, maxSliceIdx, base, aq }) {
+      const TWO_PI = Math.PI * 2;
+      const key = `${base}|${aq}`;
+      let imp;
 
       const a = (aq / IMPOSTOR_ANG_STEPS) * TWO_PI;
       const c = Math.cos(a), s = Math.sin(a);
@@ -236,8 +281,9 @@
         camX += (Math.random() - 0.5) * 2 * sAmp;
         camY += (Math.random() - 0.5) * 2 * sAmp;
       }
-      // girando: poucas construções por quadro (o ângulo mais próximo em cache cobre o resto)
-      impostorBuildsLeft = (typeof targetTurn !== 'undefined' && Math.abs(targetTurn - turn) > 0.002) ? 3 : IMPOSTOR_BUILDS_PER_FRAME;
+      // sobra do quadro anterior prepara ângulos vizinhos; girando, poucas construções (à frente do giro)
+      prefetchImpostors();
+      impostorBuildsLeft = impostorTurnDir() ? 4 : IMPOSTOR_BUILDS_PER_FRAME;
       try {
       // 1. Céu + Nuvens (ou fundo do abismo / cor livre do projeto)
       const customBg = typeof drawVoidBackground === 'function' && drawVoidBackground(lowCtx, LOW_W, LOW_H);
@@ -327,7 +373,9 @@
             stampModelSlice(entityCtx, p.model, sz, p.wx, p.wy, z, p.selfAngle, p.scale, cosA, sinA, (p.bx || 0) + flashOff, p.by || 0);
           },
           drawWhole: ((p.destr && p.destr.hitFlash > 0) || window.__NO_IMPOSTORS__) ? null : () => {
-            const imp = getPropImpostor(p.model, p.selfAngle, p.scale, maxDrawZ - p.baseZ, maxSliceIdx);
+            // grande e perto da câmera: tolerância de ângulo pequena (senão fatias, exato)
+            const strict = p.model.w * p.scale >= 48 && Math.hypot(p.wx - camX, p.wy - camY) < 320;
+            const imp = getPropImpostor(p.model, p.selfAngle, p.scale, maxDrawZ - p.baseZ, maxSliceIdx, strict);
             if (!imp) return false; // sem orçamento neste quadro: desenha por fatias
             const dx = p.wx - camX, dy = p.wy - camY;
             const sx = Math.round(LOW_W / 2 + dx * cosA - dy * sinA);
