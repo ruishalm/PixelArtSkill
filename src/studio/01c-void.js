@@ -119,7 +119,7 @@
         const n = autoIsland();
         removePropsOnVoid();
         rebakeAll();
-        if (n === 0 && typeof catSpeak === 'function') catSpeak('Nenhum oceano ligado à borda para virar void.', 120);
+        if (n === 0 && S.notify) S.notify('Nenhum oceano ligado à borda para virar void.');
       });
       const btnClear = document.getElementById('btnClearVoid');
       if (btnClear) btnClear.addEventListener('click', (e) => {
