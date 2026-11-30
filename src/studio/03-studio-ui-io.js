@@ -647,7 +647,7 @@
         spawnParticles: (wx, wy, wz, count = 8, colors = ['#38BDF8', '#E0F2FE'], speed = 35) => {
           if (typeof spawnParticles === 'function') spawnParticles(wx, wy, wz, count, colors, speed);
         },
-        speak: (msg, frames = 60) => { if (typeof catSpeak === 'function') catSpeak(msg, frames); },
+        speak: (msg, frames = 60) => { if (S.playerSay) S.playerSay(msg, frames); },
         teleportForward: (dist = 10) => {
           const fx = -Math.sin(cat.selfAngle);
           const fy = Math.cos(cat.selfAngle);

@@ -87,9 +87,19 @@
       const hud = document.createElement('div');
       hud.className = 'game-hud';
       hud.hidden = true;
-      hud.innerHTML = '<div class="game-bar"></div><div class="game-toasts"></div><div class="game-panel" hidden></div>';
+      hud.innerHTML = '<div class="game-bar"></div><div class="game-panel" hidden></div>';
       stage.appendChild(hud);
-      const bar = hud.querySelector('.game-bar'), toasts = hud.querySelector('.game-toasts'), panel = hud.querySelector('.game-panel');
+      // mensagens ficam fora do HUD: valem também no modo edição (avisos do editor)
+      const toasts = document.createElement('div');
+      toasts.className = 'game-toasts';
+      stage.appendChild(toasts);
+      const bar = hud.querySelector('.game-bar'), panel = hud.querySelector('.game-panel');
+
+      // personagem jogável não fala sozinho: as falas automáticas da engine viram silêncio.
+      // Só fala quando o criador pede (game.player.say / ThreeDish.speak).
+      const speakRaw = typeof window.catSpeak === 'function' ? window.catSpeak : null;
+      if (speakRaw) window.catSpeak = function () {};
+      S.playerSay = (msg, frames = 90) => { if (speakRaw) speakRaw(String(msg), frames); };
       const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const itemOf = (id) => items.get(id) || { id, name: id, color: '#A8A29E', stack: 99, equip: '' };
       function toast(msg, ms = 1800) {
@@ -282,7 +292,7 @@
           get x() { return cat.x; }, get y() { return cat.y; }, get z() { return cat.z; },
           get angle() { return cat.selfAngle; },
           get tool() { return typeof equippedTool !== 'undefined' ? equippedTool : 'none'; },
-          say: (msg, frames = 90) => { if (typeof catSpeak === 'function') catSpeak(String(msg), frames); },
+          say: (msg, frames = 90) => S.playerSay(msg, frames),
           teleport: (x, y) => { if (typeof teleportToWorld === 'function') teleportToWorld(x, y); },
           equip: (tool) => { if (typeof equipTool === 'function') equipTool(tool); }
         },
@@ -415,4 +425,5 @@
         sanitize, slugId, sources, sourceName, matchKey, API_VERSION
       };
       S.gameApi = { start, stop, api, get playing() { return playing; } };
+      S.notify = (msg, ms = 2600) => toast(String(msg), ms);
     })();

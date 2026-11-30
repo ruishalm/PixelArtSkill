@@ -163,7 +163,7 @@
           return;
         }
         const entries = mix.entries.filter((e) => e.weight > 0);
-        if (!entries.length) { if (typeof catSpeak === 'function') catSpeak('Adicione itens à mistura no painel ao lado.', 90); return; }
+        if (!entries.length) { if (S.notify) S.notify('Adicione itens à mistura no painel ao lado.'); return; }
         const total = entries.reduce((a, e) => a + e.weight, 0);
         const area = Math.PI * R * R;
         // densidade = alvo de cópias por 1000 u² dentro do pincel: passar de novo só completa, não acumula

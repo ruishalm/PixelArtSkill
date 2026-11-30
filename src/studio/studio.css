@@ -668,7 +668,7 @@ body[data-ws="game"] .sidebar-left { display: none; }
 .game-chip i, .game-row i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35); flex-shrink: 0; }
 .game-chip b { color: #FDE68A; }
 .game-open { cursor: pointer; background: rgba(217, 119, 6, .9); }
-.game-toasts { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.game-toasts { position: absolute; z-index: 41; pointer-events: none; left: 50%; top: 56px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; font: 600 12px/1.35 system-ui, sans-serif; color: #F5F5F4; }
 .game-toast { padding: 5px 12px; border-radius: 8px; background: rgba(28, 25, 23, .85); animation: gameToast .25s ease-out; max-width: 520px; text-align: center; }
 @keyframes gameToast { from { opacity: 0; transform: translateY(-6px); } }
 .game-panel { position: absolute; right: 14px; bottom: 156px; width: 300px; max-height: calc(100% - 230px); overflow: auto; padding: 10px; border-radius: 12px; background: rgba(28, 25, 23, .94); border: 1px solid #44403C; pointer-events: auto; display: flex; flex-direction: column; gap: 5px; }
