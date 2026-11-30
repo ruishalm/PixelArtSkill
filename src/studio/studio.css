@@ -702,6 +702,7 @@ body[data-ws="game"] .sidebar-left { display: none; }
 .gd-arrow { color: #A8A29E; padding: 0 2px; }
 .gd-recipe, .gd-mod { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid #3A3431; border-radius: 8px; }
 .gd-recipe small { color: #A8A29E; white-space: nowrap; }
+.gd-text { width: 100%; resize: vertical; font-size: 11px; line-height: 1.4; }
 .gd-code { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; line-height: 1.45; resize: vertical; white-space: pre; tab-size: 2; }
 .gd-empty { font-size: 10.5px; color: #78716C; }
 .gd-errors { font-size: 10.5px; color: #FCA5A5; background: rgba(220, 38, 38, .08); border-radius: 6px; padding: 5px 7px; }
