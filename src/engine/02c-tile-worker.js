@@ -27,15 +27,32 @@
       if (TW.w) TW.w.terminate();
       TW.w = null; TW.state = 'none'; TW.pending.clear(); TW.inFlight = 0;
     }
+    // Jogo exportado em .html único: os scripts estão embutidos (data-src); o Worker é montado em Blobs.
+    const TW_LIBS = ['00-math-noise.js', '00-world-config.js', '02-slice-baker.js', '02b-void.js', '03-terrain-sculptor.js', '02-geology.js'];
+    function twInlineUrls() {
+      if (!window.__BAKE_WORKER_INLINE__ || typeof document === 'undefined' || typeof Blob === 'undefined') return null;
+      const byName = (n) => [...document.querySelectorAll('script[data-src]')].find((el) => el.dataset.src.endsWith(n) && (n !== '02-slice-baker.js' || el.dataset.src.includes('engine/')) && (n !== '02-geology.js' || el.dataset.src.includes('terrain-world/')));
+      const libs = TW_LIBS.map(byName);
+      const wk = document.querySelector('script[type="text/plain"][data-src$="bake-worker.js"]');
+      if (libs.some((el) => !el) || !wk) return null;
+      // um Blob só (file:// não deixa o Worker importar outro Blob): config + bibliotecas + código do Worker
+      const pre = 'self.window=self;self.__IS_STUDIO__=true;self.__WORLD_CFG__=' + JSON.stringify({ gridW: mw, gridH: mh, vox: VOX }) + ';';
+      const code = [pre].concat(libs.map((el) => el.textContent), [wk.textContent]).join(';\u000a');
+      return { libs: 'inline', worker: URL.createObjectURL(new Blob([code], { type: 'text/javascript' })) };
+    }
     function twStart() {
       if (TW.state !== 'off') return TW.state === 'on';
       TW.state = 'none';
-      const url = typeof window !== 'undefined' && window.__BAKE_WORKER_URL__;
-      if (!url || typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return false;
+      if (typeof window === 'undefined' || typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return false;
+      const inline = twInlineUrls();
+      // jogo exportado ainda carregando os scripts embutidos: tenta de novo no próximo pedido
+      if (window.__BAKE_WORKER_INLINE__ && !inline) { TW.state = document.readyState === 'loading' ? 'off' : 'none'; return false; }
+      const url = inline ? inline.worker : window.__BAKE_WORKER_URL__;
+      if (!url) return false;
       try { TW.w = new Worker(url); } catch (e) { return false; }
       TW.w.onmessage = twMessage;
       TW.w.onerror = (e) => { console.warn('[blocos] Worker desligado:', e.message || e); twStop(); };
-      TW.w.postMessage({ type: 'init', cfg: { gridW: mw, gridH: mh, vox: VOX } });
+      TW.w.postMessage({ type: 'init', cfg: { gridW: mw, gridH: mh, vox: VOX }, libs: inline ? inline.libs : undefined });
       TW.state = 'on';
       TW.dirtyFull = true;
       return true;
