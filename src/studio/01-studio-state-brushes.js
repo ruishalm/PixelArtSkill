@@ -755,8 +755,8 @@
           camX = Math.max(WORLD_MIN, Math.min(WORLD_MAX, camX + wx * speed));
           camY = Math.max(WORLD_MIN, Math.min(WORLD_MAX, camY + wy * speed));
         }
-        if (keys['KeyQ']) targetTurn += 1.8 * dt;
-        if (keys['KeyE']) targetTurn -= 1.8 * dt;
+        if (keys['KeyQ']) targetTurn += 1.4 * dt; // mesmo giro calmo do jogo
+        if (keys['KeyE']) targetTurn -= 1.4 * dt;
         turn += (targetTurn - turn) * Math.min(1, dt * 14);
         if (typeof syncWaveOrigin === 'function') syncWaveOrigin();
         if (typeof stepFlowStreaks === 'function') stepFlowStreaks(dt);

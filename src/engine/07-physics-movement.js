@@ -623,8 +623,9 @@
       if (swingTimer > 0) swingTimer = Math.max(0, swingTimer - dt);
       if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
 
-      if (keys['KeyQ']) targetTurn += 2.2 * dt;
-      if (keys['KeyE']) targetTurn -= 2.2 * dt;
+      // giro mais calmo (1,4 rad/s): menos ângulos novos por segundo para os impostores
+      if (keys['KeyQ']) targetTurn += 1.4 * dt;
+      if (keys['KeyE']) targetTurn -= 1.4 * dt;
       turn += (targetTurn - turn) * Math.min(1, dt * 14);
 
       updateNPCs(dt);
