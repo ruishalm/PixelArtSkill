@@ -2045,6 +2045,10 @@
           ['basket', 'Cesto'],
           ['sack', 'Saco']
         ],
+        stall: [
+          ['market_stall', 'Banca de feira'], ['a_tent', 'Tenda em A'], ['cone_tent', 'Tenda cônica'],
+          ['pavilion', 'Pavilhão de mercador'], ['yurt', 'Tenda redonda (yurt)'], ['cart', 'Carroça-barraca']
+        ],
         furniture: [
           ['table', 'Mesa'], ['round_table', 'Mesa redonda'], ['chair', 'Cadeira'], ['stool', 'Banqueta'], ['bench', 'Banco'],
           ['shelf', 'Estante com livros'], ['wardrobe', 'Armário'], ['bed', 'Cama'], ['counter', 'Balcão'], ['altar', 'Altar']
@@ -2215,6 +2219,32 @@
         const N = Math.max(12, Math.min(GRID_MAX, even(Math.max(H + 4, A + 4, B + 4))));
         return { H, A, B, N };
       }
+      // ---- Barracas e tendas: escala real (1 voxel = 1u, humano ~28u), frente/entrada para +Y ----
+      // h = altura total, a = largura (X), b = profundidade (Y) — os sliders escolhem dentro da faixa
+      const STALL_SPECS = {
+        market_stall: { h: [38, 46], a: [30, 46], b: [14, 18] },
+        a_tent: { h: [28, 36], a: [28, 38], b: [36, 52] },
+        cone_tent: { h: [38, 50], a: [30, 44], b: [30, 44] },
+        pavilion: { h: [44, 56], a: [40, 56], b: [40, 56] },
+        yurt: { h: [32, 40], a: [40, 56], b: [40, 56] },
+        cart: { h: [30, 36], a: [30, 40], b: [16, 20] }
+      };
+      const STALL_CLOTH = [['stripes', 'Listrada'], ['plain', 'Lisa'], ['patched', 'Remendada']];
+      const STALL_FLAP = [['waves', 'Em ondas'], ['straight', 'Reta'], ['fringe', 'Com franja']];
+      const STALL_SIDES = [['open', 'Abertas'], ['tied', 'Cortina amarrada'], ['closed', 'Fechadas']];
+      const STALL_GOODS = [['fruit', 'Frutas'], ['fish', 'Peixe'], ['cloth', 'Tecidos'], ['pots', 'Potes'], ['weapons', 'Armas'], ['none', 'Nada']];
+      function stallLayout(subtype, width, height, depth) {
+        const sp = STALL_SPECS[subtype] || STALL_SPECS.market_stall;
+        const pick = (r, f) => r[0] + (r[1] - r[0]) * Math.max(0, Math.min(1, f));
+        const even = (v) => Math.max(2, 2 * Math.round(v / 2));
+        const H = Math.round(pick(sp.h, (height - 6) / 16));
+        let A = even(pick(sp.a, (width - 3) / 8));
+        let B = even(pick(sp.b, (depth - 2) / 8));
+        if (subtype === 'cone_tent' || subtype === 'yurt' || subtype === 'pavilion') B = A; // planta redonda/quadrada
+        const extra = subtype === 'a_tent' ? 16 : (subtype === 'cart' ? 14 : 8); // cordas, varal, aba
+        const N = Math.max(16, Math.min(GRID_HARD_MAX, even(Math.max(H + 12, A + extra, B + extra))));
+        return { H, A, B, N };
+      }
       // ---- Casas modulares: alas (retângulos) + telhado por mapa de altura + anexos ----
       // Escala real fixa em voxels (humano ~28u ≈ 1,8 m → 1 m ≈ 15,5u): pé-direito 42–48 (~3 m),
       // porta 34 × 15 (1,2× o humano), planta 74–130 × 58–106 (5–8 m). Os sliders escolhem dentro da faixa.
@@ -2331,6 +2361,27 @@
         const fam = document.getElementById('mPropFamily')?.value;
         box.style.display = fam === 'weapon' ? '' : 'none';
       }
+      // controles das barracas e tendas
+      (function buildStallUi() {
+        const subField = document.getElementById('mPropSubtype');
+        const host = subField && subField.closest ? subField.closest('.m-mod-block') : null;
+        if (!host || typeof document.createElement !== 'function') return;
+        const box = document.createElement('div');
+        box.id = 'mStallBox';
+        box.className = 'm-lathe';
+        const sel = (id, label, opts) => `<div class="m-field"><span class="m-field-lbl">${label}</span><select id="${id}" class="mtxt" style="flex:1;">${opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>`;
+        box.innerHTML = '<div class="m-block-title">Barraca</div>'
+          + sel('mStallCloth', 'Cobertura', STALL_CLOTH)
+          + sel('mStallFlap', 'Aba', STALL_FLAP)
+          + sel('mStallSides', 'Laterais', STALL_SIDES)
+          + sel('mStallGoods', 'Mercadoria', STALL_GOODS);
+        host.appendChild(box);
+      })();
+      function syncStallUi() {
+        const box = document.getElementById('mStallBox');
+        if (!box) return;
+        box.style.display = document.getElementById('mPropFamily')?.value === 'stall' ? '' : 'none';
+      }
       function syncHouseUi() {
         const box = document.getElementById('mHouseBox');
         if (!box) return;
@@ -2366,6 +2417,10 @@
           porchPct: parseInt(document.getElementById('mHousePorch')?.value ?? '50', 10),
           balconyPct: parseInt(document.getElementById('mHouseBalcony')?.value ?? '0', 10) || 0,
           toolHead: document.getElementById('mToolHead')?.value || 'auto',
+          stallCloth: document.getElementById('mStallCloth')?.value || 'stripes',
+          stallFlap: document.getElementById('mStallFlap')?.value || 'waves',
+          stallSides: document.getElementById('mStallSides')?.value || 'open',
+          stallGoods: document.getElementById('mStallGoods')?.value || 'fruit',
           toolGuard: document.getElementById('mToolGuard')?.value || 'auto',
           toolGrip: parseInt(document.getElementById('mToolGrip')?.value ?? '100', 10) || 100,
           bellyShift: parseInt(document.getElementById('mLatheBelly')?.value ?? '0', 10) || 0,
@@ -2394,7 +2449,14 @@
         const rng = makeRng(seed);
         pushUndo('gen-prop');
         editingKey = null;
-        let houseLay = null, houseParams = null, realScale = null, toolLay = null, toolParams = null, furnLay = null;
+        let houseLay = null, houseParams = null, realScale = null, toolLay = null, toolParams = null, furnLay = null, stallLay = null, stallParams = null;
+        if (family === 'stall') {
+          const en = (v, list, d) => (list.some(([k]) => k === v) ? v : d);
+          stallParams = { stallCloth: en(o.stallCloth, STALL_CLOTH, 'stripes'), stallFlap: en(o.stallFlap, STALL_FLAP, 'waves'), stallSides: en(o.stallSides, STALL_SIDES, 'open'), stallGoods: en(o.stallGoods, STALL_GOODS, 'fruit') };
+          stallLay = stallLayout(subtype, width, height, depth);
+          realScale = { sReal: 1, N: stallLay.N };
+          if (N !== realScale.N) newVolume(realScale.N, GRID_HARD_MAX);
+        }
         if (family === 'furniture') {
           furnLay = furnLayout(subtype, width, height, depth);
           realScale = { sReal: 1, N: furnLay.N };
@@ -3020,6 +3082,180 @@
               }
             }
           }
+        } else if (family === 'stall') {
+          // Barracas e tendas em escala real. Célula inteira k = voxel k a partir do centro; z = camada; frente +Y.
+          outKind = 'solid';
+          const { H, A, B } = stallLay;
+          const sp = stallParams;
+          // cores extras (frutas, peixe) no fim da paleta
+          const XR = pal.length; pal.push('#DC2626', '#F59E0B', '#FACC15', '#65A30D', '#94A3B8', '#7C3AED');
+          const RED = XR, ORANGE = XR + 1, YELLOW = XR + 2, GREEN = XR + 3, SILVER = XR + 4, PURPLE = XR + 5;
+          const half = N / 2;
+          const put = (x, y, z, c) => {
+            const ix = half + x, iy = half + y;
+            if (ix < 0 || iy < 0 || ix >= N || iy >= N || z < 0 || z >= N || !c) return;
+            vol[z][iy * N + ix] = c;
+          };
+          const box = (xa, xb, ya, yb, za, zb, c) => {
+            for (let z = Math.max(0, za); z <= Math.min(N - 1, zb); z++) for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) put(x, y, z, typeof c === 'function' ? c(x, y, z) : c);
+          };
+          const hsh = (a, b, c) => ((Math.imul(a + 999, 73856093) ^ Math.imul(b + 999, 19349663) ^ Math.imul(c + 999, 83492791)) >>> 0);
+          // pano: listrado (faixas de 4 ao longo de 'u'), liso, remendado
+          const cloth = (u, x, y, z) => {
+            if (sp.stallCloth === 'stripes') return (Math.floor((u + 400) / 4) & 1) ? WHITE : ACC;
+            if (sp.stallCloth === 'patched') { const h = hsh(x >> 2, y >> 2, z >> 2) % 7; return h === 0 ? ACC_L : (h === 1 ? MAIN_L : ACC); }
+            return ACC;
+          };
+          const pole = (x, y, z0, z1) => box(x, x + 1, y, y + 1, z0, z1, MAIN_D);
+          const flapDepth = (x) => sp.stallFlap === 'straight' ? 3 : (sp.stallFlap === 'fringe' ? ((x & 1) ? 5 : 3) : (((x + 400) % 4) < 2 ? 4 : 3));
+          // mercadoria em cima de uma superfície (x0..x1, y0..y1) na camada z
+          const goods = (x0, x1, y0, y1, z) => {
+            const kind = sp.stallGoods;
+            if (kind === 'none') return;
+            if (kind === 'fruit') {
+              const cols = [RED, ORANGE, YELLOW, GREEN];
+              for (let cx0 = x0, k = 0; cx0 + 5 <= x1; cx0 += 7, k++) {
+                box(cx0, cx0 + 5, y0, y1, z, z + 1, MAIN_D); // caixote
+                for (let x = cx0 + 1; x <= cx0 + 4; x++) for (let y = y0 + 1; y <= y1 - 1; y++) put(x, y, z + 2, cols[(k + ((x + y) & 1)) % cols.length]);
+                for (let x = cx0 + 2; x <= cx0 + 3; x++) put(x, Math.round((y0 + y1) / 2), z + 3, cols[k % cols.length]);
+              }
+            } else if (kind === 'fish') {
+              box(x0, x1, y0, y1, z, z, WHITE); // gelo
+              for (let x = x0 + 1; x + 4 <= x1; x += 3) for (let y = y0 + 1; y <= y1 - 1; y += 2) { box(x, x + 3, y, y, z + 1, z + 1, SILVER); put(x + 3, y, z + 1, SEC_D); }
+            } else if (kind === 'cloth') {
+              const cols = [ACC, GEM, PURPLE, YELLOW, WHITE, GREEN];
+              for (let x = x0, k = 0; x + 4 <= x1; x += 6, k++) for (let l = 0; l < 3 + (k % 2); l++) box(x, x + 4, y0 + 1, y1 - 1, z + l, z + l, cols[(k + l) % cols.length]);
+            } else if (kind === 'pots') {
+              for (let x = x0, k = 0; x + 2 <= x1; x += 4, k++) {
+                const h = 2 + (k % 3);
+                box(x, x + 2, y0 + 1, y0 + 3, z, z + h, k % 2 ? MAIN_L : SEC);
+                put(x + 1, y0 + 2, z + h, SEC_D); // boca
+              }
+            } else if (kind === 'weapons') {
+              box(x0, x1, y0, y0, z, z + 1, MAIN_D); // suporte
+              for (let x = x0 + 1; x <= x1 - 1; x += 3) { box(x, x, y0 + 1, y0 + 1, z, z + 1, MAIN_D); box(x, x, y0 + 1, y0 + 1, z + 2, z + 2, ACC_D); box(x, x, y0 + 1, y0 + 1, z + 3, z + 11, SEC_L); }
+            }
+          };
+          if (subtype === 'market_stall') {
+            const x0 = -A / 2, x1 = A / 2 - 1, y0 = -B / 2, y1 = B / 2 - 1;
+            const hc = 14, cy0 = y1 - 5;
+            box(x0 + 1, x1 - 1, cy0, y1, 0, hc - 2, (x, y) => (y === y1 && detail >= 1 && ((x + 400) % 5) === 0) ? MAIN_D : MAIN); // balcão
+            box(x0, x1, cy0, y1 + 1, hc - 1, hc - 1, MAIN_L);
+            const front = H - 6, back = H;
+            for (const [px, py, top] of [[x0, y1, front], [x1 - 1, y1, front], [x0, y0, back], [x1 - 1, y0, back]]) pole(px, py, 0, top);
+            for (let y = y0 - 1; y <= y1 + 2; y++) { // toldo inclinado para a frente
+              const z = Math.round(back + (front - back) * (y - y0) / (y1 - y0 + 1));
+              for (let x = x0 - 1; x <= x1 + 1; x++) put(x, y, z + 1, cloth(x, x, y, z));
+            }
+            for (let x = x0 - 1; x <= x1 + 1; x++) { // aba da frente
+              const zf = front + 1 - Math.round((front - back) * 3 / (y1 - y0 + 1));
+              for (let d = 0; d < flapDepth(x); d++) put(x, y1 + 2, zf - d, cloth(x, x, y1 + 2, zf));
+            }
+            if (sp.stallSides !== 'open') for (const sx of [x0 - 1, x1 + 1]) box(sx, sx, y0, sp.stallSides === 'closed' ? y1 : y0 + 3, hc, back - 1, (x, y, z) => cloth(z, x, y, z));
+            goods(x0 + 2, x1 - 2, cy0, y1, hc);
+          } else if (subtype === 'a_tent') {
+            const wt = A / 2, y0 = -B / 2, y1 = B / 2 - 1, Ht = H;
+            const zAt = (ax) => Math.round(Ht * (1 - ax / wt));
+            for (let y = y0; y <= y1; y++) for (let x = -wt; x < wt; x++) {
+              const ax = Math.abs(x + 0.5);
+              const z1 = zAt(ax - 0.5), z0 = Math.max(0, zAt(ax + 0.5));
+              for (let z = z0; z <= z1; z++) put(x, y, z, cloth(y, x, y, z));
+            }
+            for (const yy of [y0, y1]) { // paredes de trás e da frente (com entrada)
+              for (let z = 0; z < Ht; z++) for (let x = -wt; x < wt; x++) {
+                const ax = Math.abs(x + 0.5);
+                if (zAt(ax) <= z) continue;
+                const door = yy === y1 && ax < wt * 0.42 * (1 - z / (Ht * 0.75)) && z < Ht * 0.75;
+                if (door) { put(x, yy - 3, z, DARK); continue; } // entrada aberta: escuro dentro
+                put(x, yy, z, cloth(x, x, yy, z));
+              }
+            }
+            box(0, 0, y0 - 1, y1 + 1, Ht, Ht, MAIN_D); // cumeeira
+            pole(0, y1 + 1, 0, Ht); pole(0, y0 - 2, 0, Ht);
+            if (detail >= 1) for (const [yy, dy] of [[y1 + 2, 1], [y0 - 2, -1]]) { // cordas + estacas
+              for (let k = 0; k <= 6; k++) put(0, yy + dy * k, Math.round(Ht * (1 - k / 6)), WHITE);
+              box(0, 0, yy + dy * 6, yy + dy * 6, 0, 1, MAIN_D);
+            }
+            if (sp.stallGoods !== 'none' && detail >= 1) goods(-wt + 3, wt - 4, y1 + 4, y1 + 7, 0);
+          } else if (subtype === 'cone_tent' || subtype === 'yurt') {
+            const R = A / 2;
+            const yurt = subtype === 'yurt';
+            const Hw = yurt ? Math.round(H * 0.55) : 0;
+            const surf = (r) => yurt
+              ? (r > R ? -1 : Hw + Math.round((H - Hw) * Math.pow(Math.max(0, 1 - (r / R) * (r / R)), 0.75)))
+              : (r > R ? -1 : Math.round(H * (1 - r / R)));
+            for (let y = -R; y < R; y++) for (let x = -R; x < R; x++) {
+              const r = Math.hypot(x + 0.5, y + 0.5);
+              if (r > R) continue;
+              const ang = Math.atan2(x + 0.5, y + 0.5); // 0 = frente (+Y)
+              const zTop = surf(r);
+              const zLow = Math.max(0, surf(Math.min(R, r + 1)) - (r + 1 > R ? 0 : 0));
+              const isWall = yurt && r > R - 1.2;
+              const door = Math.abs(ang) < (yurt ? 0.2 : 0.3) && (yurt ? true : r > R * 0.45);
+              const doorTop = yurt ? Math.round(Hw * 0.8) : Math.round(H * 0.42);
+              const col = (z) => {
+                if (yurt) {
+                  if (z <= Hw && isWall) return (detail >= 1 && (z === Math.round(Hw * 0.5) || z === Math.round(Hw * 0.5) + 1)) ? ACC : ((((Math.round(ang * 12) + z) & 3) === 0 && detail >= 1) ? MAIN_L : WHITE);
+                  return (r < 3) ? MAIN_D : (sp.stallCloth === 'stripes' && (Math.floor((ang + 4) * 4) & 1) ? ACC : WHITE);
+                }
+                if (sp.stallCloth === 'stripes') return (Math.floor((ang + 4) * 3) & 1) ? WHITE : ACC;
+                return cloth(z, x, y, z);
+              };
+              const zFrom = isWall ? 0 : Math.min(zTop, Math.max(zLow, yurt ? Hw : 0));
+              for (let z = zFrom; z <= zTop; z++) {
+                if (door && z < doorTop && (yurt ? isWall : true)) { if (r > R - 1.5) put(x, y - (yurt ? 0 : 0), z, yurt ? MAIN : DARK); continue; }
+                put(x, y, z, col(z));
+              }
+            }
+            if (!yurt) for (const [dx, dy] of [[-1, -1], [1, -1], [0, 1]]) for (let k = 0; k < 6; k++) put(dx * Math.ceil(k / 2), dy * Math.ceil(k / 2), H + k, MAIN_D); // mastros cruzados
+            if (yurt) { box(-1, 0, -1, 0, H, H + 1, MAIN_D); box(-3, 2, R - 1, R - 1, Math.round(Hw * 0.8), Math.round(Hw * 0.8), MAIN_D); }
+          } else if (subtype === 'pavilion') {
+            const S = A / 2, Hw = Math.round(H * 0.5), eave = S + 2;
+            for (let y = -eave; y < eave; y++) for (let x = -eave; x < eave; x++) { // telhado em pirâmide
+              const m = Math.max(Math.abs(x + 0.5), Math.abs(y + 0.5));
+              const z1 = Hw + Math.round((eave - m) * (H - Hw) / eave), z0 = Hw + Math.round((eave - m - 1) * (H - Hw) / eave);
+              for (let z = Math.max(Hw, z0); z <= z1; z++) put(x, y, z, cloth(Math.abs(x + 0.5) > Math.abs(y + 0.5) ? y : x, x, y, z));
+            }
+            for (let x = -eave; x < eave; x++) for (const yy of [-eave, eave - 1]) for (let d = 0; d < flapDepth(x); d++) put(x, yy, Hw - d, cloth(x, x, yy, Hw)); // sanefa
+            for (let y = -eave; y < eave; y++) for (const xx of [-eave, eave - 1]) for (let d = 0; d < flapDepth(y); d++) put(xx, y, Hw - d, cloth(y, xx, y, Hw));
+            for (const px of [-S, S - 2]) for (const py of [-S, S - 2]) pole(px, py, 0, Hw);
+            const sides = sp.stallSides;
+            if (sides !== 'open') {
+              for (let z = 0; z < Hw - 3; z++) for (let k = -S; k < S; k++) {
+                const edge = Math.min(k + S, S - 1 - k);
+                const tiedOk = sides === 'tied' ? edge < 4 + Math.round(3 * z / Hw) : true;
+                if (!tiedOk) continue;
+                put(k, -S, z, cloth(z, k, -S, z)); put(-S, k, z, cloth(z, -S, k, z)); put(S - 1, k, z, cloth(z, S - 1, k, z));
+                if (!(sides === 'closed' && Math.abs(k + 0.5) < 6)) put(k, S - 1, z, cloth(z, k, S - 1, z)); // frente: porta no meio
+              }
+            }
+            pole(-1, -1, H, H + 12); // mastro com bandeira
+            if (detail >= 1) box(1, 6, -1, -1, H + 8, H + 11, GEM);
+            if (sp.stallGoods !== 'none') { box(-S + 4, S - 5, -S + 3, -S + 8, 0, 9, MAIN); box(-S + 3, S - 4, -S + 3, -S + 9, 10, 10, MAIN_L); goods(-S + 5, S - 6, -S + 3, -S + 9, 11); }
+          } else {
+            // carroça-barraca: rodas, caixa, cobertura em arco, varal na frente (+X)
+            const x0 = -A / 2, x1 = A / 2 - 1, wy = B / 2;
+            const bz = 9;
+            box(x0, x1, -wy + 1, wy - 2, bz, bz + 1, MAIN); // assoalho
+            box(x0, x1, -wy + 1, -wy + 1, bz + 2, bz + 5, MAIN_D); box(x0, x1, wy - 2, wy - 2, bz + 2, bz + 5, MAIN_D); // laterais
+            const rw = 6;
+            for (const yy of [-wy, wy - 1]) for (const cxw of [x0 + 7, x1 - 7]) {
+              for (let x = -rw - 1; x <= rw + 1; x++) for (let z = -rw - 1; z <= rw + 1; z++) {
+                const d = Math.hypot(x, z);
+                if (d > rw + 0.5) continue;
+                const spoke = d < rw - 1 && (Math.abs(x) < 0.6 || Math.abs(z) < 0.6 || Math.abs(Math.abs(x) - Math.abs(z)) < 0.6);
+                if (d > rw - 1 || spoke || d < 1.2) put(cxw + x, yy, rw + 1 + z, d > rw - 1 ? MAIN_D : MAIN);
+              }
+            }
+            const rr = wy - 1, czc = bz + 2;
+            for (let x = x0 + 1; x <= x1 - 4; x++) for (let y = -rr; y <= rr; y++) for (let z = czc; z <= czc + rr + 1 + (H - czc - rr - 1); z++) {
+              const dz = (z - czc) * rr / Math.max(1, H - czc);
+              const d = Math.hypot(y + 0.5 - 0.5, dz);
+              if (Math.abs(d - rr) < 0.75) put(x, y, z, (detail >= 1 && ((x + 400) % 7) === 0) ? MAIN_D : (sp.stallCloth === 'stripes' && (Math.floor((x + 400) / 4) & 1) ? ACC : WHITE));
+            }
+            for (const yy of [-3, 2]) for (let k = 0; k < 12; k++) put(x1 + 1 + k, yy, bz - Math.round(k / 4), MAIN_D); // varal
+            goods(x1 - 8, x1 - 1, -wy + 3, wy - 4, bz + 2);
+          }
         } else if (family === 'furniture') {
           // Móveis em escala real. Coordenadas inteiras: coluna k = voxel k a partir do centro (−A/2 … A/2−1);
           // z = camada (0 = chão). Frente para +Y.
@@ -3157,10 +3393,11 @@
 
         const outName = `${subtype}_${seed}`;
         setUiKindAndName(outKind, outName, dropKey);
-        lastGen = { type: 'prop', seed, opts: { family, subtype, width, height, depth, detail, colMain: cMain, colSec: cSec, colAcc: cAcc, colGem: cGem, ...(latheParams || {}), ...(houseParams || {}), ...(toolParams || {}) } };
+        lastGen = { type: 'prop', seed, opts: { family, subtype, width, height, depth, detail, colMain: cMain, colSec: cSec, colAcc: cAcc, colGem: cGem, ...(latheParams || {}), ...(houseParams || {}), ...(toolParams || {}), ...(stallParams || {}) } };
         syncLatheUi();
         syncHouseUi();
         syncToolUi();
+        syncStallUi();
         voxCache = null;
         handEdited = false;
         renderPalette();
@@ -3177,15 +3414,17 @@
           syncLatheUi();
           syncHouseUi();
           syncToolUi();
+          syncStallUi();
           regenFam();
         });
       }
       syncLatheUi();
       syncHouseUi();
       syncToolUi();
+      syncStallUi();
       ['mPropWidth', 'mPropHeight', 'mPropDepth', 'mPropSubtype', 'mPropDetail', 'mPropColMain', 'mPropColSec', 'mPropColAcc', 'mPropColGem',
         'mLatheBelly', 'mLatheNeck', 'mLatheMouth', 'mLatheHandles', 'mLatheLid', 'mLatheBands',
-        'mHouseFloors', 'mHouseRoof', 'mHouseWall', 'mHouseRoofMat', 'mHouseTower', 'mHouseTowerRoof', 'mHouseChimney', 'mHousePorch', 'mHouseBalcony', 'mToolHead', 'mToolGuard', 'mToolGrip'].forEach((id) => {
+        'mHouseFloors', 'mHouseRoof', 'mHouseWall', 'mHouseRoofMat', 'mHouseTower', 'mHouseTowerRoof', 'mHouseChimney', 'mHousePorch', 'mHouseBalcony', 'mToolHead', 'mToolGuard', 'mToolGrip', 'mStallCloth', 'mStallFlap', 'mStallSides', 'mStallGoods'].forEach((id) => {
         const el = document.getElementById(id);
         if (!el) return;
         const evName = (el.type === 'range' || el.type === 'color') ? 'input' : 'change';
