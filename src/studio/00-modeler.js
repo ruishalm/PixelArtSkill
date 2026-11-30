@@ -2012,12 +2012,10 @@
       // ---------- Construtor Modular de Props (Armas, Casas, Baús, Rochas & Plantas) ----------
       const PROP_SUBTYPES = {
         weapon: [
-          ['sword', '🗡️ Espada'],
-          ['greatsword', '⚔️ Espadão'],
-          ['axe', '🪓 Machado Duplo'],
-          ['hammer', '🔨 Martelo de Guerra'],
-          ['staff', '🪄 Cajado com Orbe'],
-          ['shield', '🛡️ Escudo Brasão']
+          ['sword', 'Espada'], ['greatsword', 'Espadão'], ['dagger', 'Adaga'],
+          ['axe', 'Machado'], ['battleaxe', 'Machado duplo'], ['hammer', 'Martelo'], ['warhammer', 'Martelo de guerra'],
+          ['spear', 'Lança'], ['staff', 'Cajado com orbe'], ['bow', 'Arco'], ['shield', 'Escudo'],
+          ['pickaxe', 'Picareta'], ['shovel', 'Pá'], ['hoe', 'Enxada'], ['scythe', 'Foice'], ['rod', 'Vara de pesca']
         ],
         house: [
           ['plan_i', 'Planta I (retangular)'],
@@ -2140,6 +2138,56 @@
         box.style.display = fam === 'chest' && LATHE[sub] ? '' : 'none';
       }
 
+      // ---- Armas e ferramentas: escala real (1 voxel = 1u, humano ~28u ≈ 1,8 m → 1 m ≈ 15,5u) ----
+      // len = faixa de comprimento total (o slider de altura escolhe dentro); headW/headH = cabeça no tamanho padrão.
+      const TOOL_SPECS = {
+        sword: { len: [13, 17], head: 'blade', grip: 4, guard: 'cross', bladeW: 1.5 },
+        greatsword: { len: [21, 26], head: 'blade', grip: 6, guard: 'cross', bladeW: 2.2 },
+        dagger: { len: [7, 10], head: 'blade', grip: 3, guard: 'cross', bladeW: 1.1 },
+        axe: { len: [10, 14], head: 'axe', headW: 5, headH: 5 },
+        battleaxe: { len: [18, 24], head: 'axe2', headW: 6, headH: 7 },
+        hammer: { len: [9, 12], head: 'hammer', headW: 5, headH: 3 },
+        warhammer: { len: [17, 22], head: 'warhammer', headW: 7, headH: 4 },
+        spear: { len: [28, 34], head: 'spear', headW: 1.6, headH: 6 },
+        staff: { len: [24, 28], head: 'orb', headW: 3, headH: 5 },
+        pickaxe: { len: [12, 15], head: 'pick', headW: 6, headH: 3 },
+        shovel: { len: [17, 20], head: 'shovel', headW: 6, headH: 6 },
+        hoe: { len: [19, 23], head: 'hoe', headW: 4, headH: 4 },
+        scythe: { len: [22, 26], head: 'scythe', headW: 12, headH: 5 },
+        bow: { len: [18, 22], head: 'bow', headW: 4, headH: 0 },
+        rod: { len: [34, 40], head: 'rod', headW: 2, headH: 0 },
+        shield: { len: [12, 15], head: 'shield', headW: 6, headH: 0 }
+      };
+      // cabeça trocada à mão herda o tamanho padrão do tipo que tem essa cabeça
+      const TOOL_HEADS = [['blade', 'Lâmina'], ['axe', 'Machado'], ['axe2', 'Machado duplo'], ['hammer', 'Martelo'], ['warhammer', 'Martelo com bico'],
+        ['spear', 'Ponta de lança'], ['orb', 'Orbe'], ['pick', 'Picareta'], ['shovel', 'Pá'], ['hoe', 'Enxada'], ['scythe', 'Foice']];
+      const TOOL_GUARDS = [['cross', 'Cruzeta'], ['disc', 'Disco'], ['none', 'Nenhuma']];
+      function toolLayout(subtype, width, height, o) {
+        const base = TOOL_SPECS[subtype] || TOOL_SPECS.sword;
+        let spec = base;
+        const headSel = String(o.toolHead || 'auto');
+        if (headSel !== 'auto' && TOOL_HEADS.some(([k]) => k === headSel) && headSel !== base.head && ['blade', 'axe', 'axe2', 'hammer', 'warhammer', 'spear', 'orb', 'pick', 'shovel', 'hoe', 'scythe'].includes(base.head)) {
+          const donor = Object.values(TOOL_SPECS).find((s) => s.head === headSel) || base;
+          spec = { ...donor, len: base.len };
+        }
+        const f = Math.max(0, Math.min(1, (height - 6) / 16));
+        const wMul = 0.7 + Math.max(0, Math.min(1, (width - 3) / 8)) * 0.6;
+        const gripMul = Math.max(0.6, Math.min(1.6, (Number(o.toolGrip) || 100) / 100));
+        let L = Math.round(spec.len[0] + (spec.len[1] - spec.len[0]) * f);
+        const headW = Math.max(1, Math.round((spec.headW || 4) * wMul));
+        const headH = Math.max(spec.head === 'bow' || spec.head === 'rod' || spec.head === 'shield' ? 0 : 2, Math.round((spec.headH || 0) * (0.85 + 0.3 * f)));
+        let grip = 0;
+        if (spec.head === 'blade') grip = Math.max(2, Math.round((spec.grip || 4) * gripMul));
+        else if (!['bow', 'rod', 'shield'].includes(spec.head)) L = Math.max(headH + 4, Math.round(headH + (L - headH) * gripMul)); // cabo mais curto/longo
+        const guardSel = String(o.toolGuard || 'auto');
+        const guard = guardSel !== 'auto' && TOOL_GUARDS.some(([k]) => k === guardSel) ? guardSel : (spec.guard || 'none');
+        const bladeW = (spec.bladeW || 1.5) * wMul;
+        let xExt = Math.max(3, headW + 2, bladeW * 2.4 + 1);
+        if (spec.head === 'shield') { L = 2 * headW + 1; xExt = headW + 1; }
+        const N = Math.max(12, Math.min(GRID_MAX, 2 * Math.ceil(Math.max(L + 2, 2 * xExt + 4) / 2)));
+        return { head: spec.head, L, headW, headH, grip, guard, bladeW, wMul, N };
+      }
+
       // ---- Casas modulares: alas (retângulos) + telhado por mapa de altura + anexos ----
       // Escala real fixa em voxels (humano ~28u ≈ 1,8 m → 1 m ≈ 15,5u): pé-direito 42–48 (~3 m),
       // porta 34 × 15 (1,2× o humano), planta 74–130 × 58–106 (5–8 m). Os sliders escolhem dentro da faixa.
@@ -2234,6 +2282,28 @@
         host.appendChild(box);
         ['mHouseTower', 'mHouseChimney', 'mHousePorch', 'mHouseBalcony'].forEach((id) => bindRangeLabel(id, id + 'Val'));
       })();
+      // controles das partes (armas e ferramentas)
+      (function buildToolUi() {
+        const subField = document.getElementById('mPropSubtype');
+        const host = subField && subField.closest ? subField.closest('.m-mod-block') : null;
+        if (!host || typeof document.createElement !== 'function') return;
+        const box = document.createElement('div');
+        box.id = 'mToolBox';
+        box.className = 'm-lathe';
+        const sel = (id, label, opts) => `<div class="m-field"><span class="m-field-lbl">${label}</span><select id="${id}" class="mtxt" style="flex:1;">${opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>`;
+        box.innerHTML = '<div class="m-block-title">Partes</div>'
+          + sel('mToolHead', 'Cabeça', [['auto', 'Padrão do tipo'], ...TOOL_HEADS])
+          + sel('mToolGuard', 'Guarda', [['auto', 'Padrão do tipo'], ...TOOL_GUARDS])
+          + '<div class="slider-row" style="margin-bottom:0;"><div class="slider-head"><span>Cabo (% do padrão)</span><span id="mToolGripVal">100</span></div><input id="mToolGrip" type="range" min="60" max="160" step="10" value="100" /></div>';
+        host.appendChild(box);
+        bindRangeLabel('mToolGrip', 'mToolGripVal');
+      })();
+      function syncToolUi() {
+        const box = document.getElementById('mToolBox');
+        if (!box) return;
+        const fam = document.getElementById('mPropFamily')?.value;
+        box.style.display = fam === 'weapon' ? '' : 'none';
+      }
       function syncHouseUi() {
         const box = document.getElementById('mHouseBox');
         if (!box) return;
@@ -2268,6 +2338,9 @@
           chimneyPct: parseInt(document.getElementById('mHouseChimney')?.value ?? '50', 10),
           porchPct: parseInt(document.getElementById('mHousePorch')?.value ?? '50', 10),
           balconyPct: parseInt(document.getElementById('mHouseBalcony')?.value ?? '0', 10) || 0,
+          toolHead: document.getElementById('mToolHead')?.value || 'auto',
+          toolGuard: document.getElementById('mToolGuard')?.value || 'auto',
+          toolGrip: parseInt(document.getElementById('mToolGrip')?.value ?? '100', 10) || 100,
           bellyShift: parseInt(document.getElementById('mLatheBelly')?.value ?? '0', 10) || 0,
           neckMul: parseInt(document.getElementById('mLatheNeck')?.value ?? '100', 10) || 100,
           mouthMul: parseInt(document.getElementById('mLatheMouth')?.value ?? '100', 10) || 100,
@@ -2294,7 +2367,13 @@
         const rng = makeRng(seed);
         pushUndo('gen-prop');
         editingKey = null;
-        let houseLay = null, houseParams = null, realScale = null;
+        let houseLay = null, houseParams = null, realScale = null, toolLay = null, toolParams = null;
+        if (family === 'weapon') {
+          toolParams = { toolHead: String(o.toolHead || 'auto'), toolGuard: String(o.toolGuard || 'auto'), toolGrip: Number(o.toolGrip) || 100 };
+          toolLay = toolLayout(subtype, width, height, toolParams);
+          realScale = { sReal: 1, N: toolLay.N };
+          if (N !== realScale.N) newVolume(realScale.N, GRID_HARD_MAX);
+        }
         if (family === 'chest') {
           realScale = containerRealScale(subtype, width, height);
           if (N !== realScale.N) newVolume(realScale.N, GRID_HARD_MAX);
@@ -2373,69 +2452,131 @@
         let latheParams = null;
 
         if (family === 'weapon') {
+          // Armas e ferramentas por partes, em escala real (1 voxel = 1u; humano ~28u): cabo + cabeça + guarda.
           outKind = 'pickable';
-          const hTop = Math.min(22.5, height + 2);
-          const halfW = width * 0.65;
-          const halfD = Math.max(0.7, depth * 0.22);
-          if (subtype === 'sword' || subtype === 'greatsword') {
-            const bladeW = subtype === 'greatsword' ? Math.max(1.8, width * 0.34) : Math.max(1.1, width * 0.22);
-            const guardW = Math.max(2.6, halfW * 1.15);
-            const guardZ = 4.8;
-            // Pommel + Grip
-            pEllip(0, 0, 1.0, 1.2, 1.1, 1.0, detail >= 2 ? ACC_L : ACC);
-            pBox(-0.7, 0.7, -0.7, 0.7, 1.6, guardZ, MAIN);
-            // Guard
-            if (detail >= 1) {
-              pBox(-guardW, guardW, -halfD - 0.3, halfD + 0.3, guardZ, guardZ + 1.4, ACC);
-              if (detail >= 2) pEllip(0, 0, guardZ + 0.7, 1.1, halfD + 0.5, 0.9, GEM_L);
+          const T = toolLay;
+          const L = T.L, top = L - 1, wm = T.wMul, head = T.head;
+          const hw = T.headW, hh = T.headH;
+          const shaft = (z0, z1, fn) => pBox(-0.5, 0.5, -0.5, 0.5, z0, z1, fn || ((lx, ly, lz) => (detail >= 1 && (Math.round(lz) % 6) === 0) ? MAIN_D : MAIN));
+          const band = (z) => { if (detail >= 1) pBox(-1, 1, -1, 1, z, z, ACC); };
+          if (head === 'blade') {
+            const g = T.grip;
+            pEllip(0, 0, 0.8, 1.3, 1.3, 1.0, detail >= 2 ? GEM : ACC); // pomo
+            shaft(1, g, (lx, ly, lz) => (Math.round(lz) & 1) ? MAIN : MAIN_D); // empunhadura enrolada
+            let bz = g + 1;
+            if (T.guard === 'cross') {
+              const gw = Math.max(2.5, T.bladeW * 2.4);
+              pBox(-gw, gw, -0.5, 0.5, g + 1, g + 2, (lx) => Math.abs(lx) > gw - 0.8 ? ACC_L : ACC);
+              if (detail >= 2) pBox(-0.5, 0.5, -1.5, 1.5, g + 1, g + 2, GEM);
+              bz = g + 3;
+            } else if (T.guard === 'disc') {
+              pEllip(0, 0, g + 1.5, 2.2, 2.2, 0.9, ACC);
+              bz = g + 3;
             }
-            // Blade
-            for (let lz = guardZ + 1.2; lz <= hTop; lz += 0.5) {
-              const tipFrac = lz > hTop - 3.2 ? (lz - (hTop - 3.2)) / 3.2 : 0;
-              const bw = Math.max(0.45, bladeW * (1 - tipFrac * 0.78));
-              pBox(-bw, bw, -halfD * 0.7, halfD * 0.7, lz, lz + 0.6, (lx) => Math.abs(lx) < bw * 0.45 ? SEC_L : SEC);
+            for (let z = bz; z <= top; z++) {
+              const tip = Math.max(0, z - (top - 3)) / 3; // ponta: afina nos 3 últimos
+              const w = Math.max(0.5, T.bladeW * (1 - tip * 0.75));
+              pBox(-w, w, -0.5, 0.5, z, z, (lx) => (Math.abs(lx) < 0.6 && detail >= 1 && z < top - 1) ? SEC_L : (z === top ? SEC_L : SEC));
             }
-          } else if (subtype === 'axe') {
-            pBox(-0.75, 0.75, -0.75, 0.75, 0.5, hTop, MAIN);
-            if (detail >= 1) pEllip(0, 0, 1.0, 1.1, 1.1, 0.8, ACC);
-            const headBot = Math.max(6, hTop - 6.5);
-            for (let lz = headBot; lz <= hTop - 0.5; lz += 0.5) {
-              const flare = 1 + Math.abs(lz - (headBot + hTop - 0.5) * 0.5) * 0.14;
-              const axW = Math.min(8.5, halfW * 1.15 * flare);
-              pBox(-axW, axW, -halfD * 0.7, halfD * 0.7, lz, lz + 0.6, (lx) => {
-                if (Math.abs(lx) < 1.1) return ACC;
-                return Math.abs(lx) > axW - 1.1 ? SEC_L : SEC;
-              });
+          } else if (head === 'axe' || head === 'axe2') {
+            shaft(0, top);
+            const zc = top - hh / 2 - 0.5;
+            const wing = (dir) => {
+              for (let i = 0; i < hw; i++) {
+                const x = dir * (i + 1.5), t = (i + 1) / hw;
+                const half = hh * (0.35 + 0.65 * t * t) / 2;
+                pBox(x, x, -0.5, 0.5, zc - half, zc + half, i >= hw - 1 ? SEC_L : SEC);
+              }
+            };
+            wing(1);
+            if (head === 'axe2') wing(-1);
+            else pBox(-1.5, -1.5, -0.5, 0.5, zc - 1, zc + 1, SEC_D); // contrapeso
+            band(Math.round(zc - hh / 2) - 1);
+            if (detail >= 2) pBox(-0.5, 0.5, -1.5, 1.5, zc, zc, GEM);
+          } else if (head === 'hammer' || head === 'warhammer') {
+            shaft(0, top - hh);
+            const z0 = top - hh + 1;
+            if (head === 'hammer') {
+              pBox(-hw / 2, hw / 2, -1.5, 1.5, z0, top, (lx) => Math.abs(lx) > hw / 2 - 0.8 ? SEC_L : SEC);
+            } else {
+              pBox(-hw / 2, 0.5, -1.5, 1.5, z0, top, (lx) => lx < -hw / 2 + 0.8 ? SEC_L : SEC);
+              for (let i = 0; i < Math.ceil(hw / 2); i++) { // bico
+                const x = 1.5 + i, t = i / Math.max(1, hw / 2 - 1);
+                const half = Math.max(0, (hh - 1) / 2 * (1 - t));
+                const zc = top - hh / 2 + 0.5;
+                pBox(x, x, -0.5, 0.5, zc - half, zc + half, i === Math.ceil(hw / 2) - 1 ? SEC_L : SEC);
+              }
             }
-            if (detail >= 2) pEllip(0, 0, (headBot + hTop) * 0.5, 1.1, halfD + 0.6, 1.1, GEM);
-          } else if (subtype === 'hammer') {
-            pBox(-0.75, 0.75, -0.75, 0.75, 0.5, hTop - 1.5, MAIN);
-            const hBot = Math.max(6, hTop - 5.5);
-            const hw = Math.min(8.5, halfW * 1.15);
-            pBox(-hw, hw, -halfD * 1.4, halfD * 1.4, hBot, hTop, (lx) => (Math.abs(lx) > hw - 1.0 || (detail >= 1 && Math.abs(lx) < 1.1)) ? ACC : SEC);
-            if (detail >= 2) pEllip(0, 0, hTop + 0.4, 1.2, 1.2, 0.9, GEM_L);
-          } else if (subtype === 'staff') {
-            pBox(-0.65, 0.65, -0.65, 0.65, 0.5, hTop - 3.0, MAIN);
-            const orbZ = hTop - 1.6;
-            if (detail >= 1) pBox(-2.2, 2.2, -0.8, 0.8, orbZ - 2.2, orbZ - 1.2, ACC);
-            pEllip(0, 0, orbZ, Math.max(1.6, halfW * 0.42), Math.max(1.6, halfD + 0.5), 2.0, (lx, ly, lz, d) => d < 0.35 ? GEM_L : GEM);
-            if (detail >= 2) {
-              pBox(-2.6, -1.8, -0.6, 0.6, orbZ - 1.5, orbZ + 1.2, ACC_L);
-              pBox(1.8, 2.6, -0.6, 0.6, orbZ - 1.5, orbZ + 1.2, ACC_L);
+            band(z0 - 1);
+            if (detail >= 2) pBox(-0.5, 0.5, -0.5, 0.5, top + 1, top + 1, GEM);
+          } else if (head === 'spear') {
+            shaft(0, top - hh - 1);
+            pBox(-1, 1, -1, 1, top - hh - 1, top - hh, ACC); // alvado
+            for (let z = top - hh + 1, k = 0; z <= top; z++, k++) {
+              const t = (k + 0.5) / hh;
+              const w = Math.max(0.5, hw * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.15)), 0.8));
+              pBox(-w, w, -0.5, 0.5, z, z, (lx) => Math.abs(lx) < 0.6 ? SEC_L : SEC);
             }
+          } else if (head === 'orb') {
+            shaft(0, top - 4);
+            for (const [x0, x1, y0, y1] of [[-2.5, -1.5, -0.5, 0.5], [1.5, 2.5, -0.5, 0.5], [-0.5, 0.5, -2.5, -1.5], [-0.5, 0.5, 1.5, 2.5]]) {
+              pBox(x0, x1, y0, y1, top - 5, top - 2, ACC); // garras
+            }
+            const r = Math.max(1.5, hw * 0.6);
+            pEllip(0, 0, top - 2, r, r, r, (lx, ly, lz, d) => d < 0.3 ? GEM_L : GEM);
+          } else if (head === 'pick') {
+            shaft(0, top);
+            pBox(-1, 1, -1, 1, top - 2, top, ACC);
+            for (let i = 1; i <= hw; i++) {
+              const t = i / hw, zc = top - 1 - t * t * 2.5, th = Math.max(0, 1 - t);
+              for (const dir of [-1, 1]) pBox(dir * (i + 0.5), dir * (i + 0.5), -0.5, 0.5, zc - th, zc + th * 0.5, i === hw ? SEC_L : SEC);
+            }
+          } else if (head === 'shovel') {
+            for (let z = 0; z <= hh; z++) { // lâmina embaixo (pá fincada no chão)
+              const w = hw / 2 * (z === 0 ? 0.55 : (z === 1 ? 0.85 : 1));
+              pBox(-w, w, -0.5, 0.5, z, z, z === 0 ? SEC_L : SEC);
+            }
+            pBox(-1, 1, -1, 1, hh + 1, hh + 2, ACC);
+            shaft(hh + 3, top - 2);
+            pBox(-2.5, 2.5, -0.5, 0.5, top - 1, top, MAIN_D); // punho em T
+          } else if (head === 'hoe') {
+            shaft(0, top);
+            pBox(0.5, 1.5, -0.5, 0.5, top - 1, top, SEC_D); // pescoço
+            pBox(1.5, 2.5, -hw / 2, hw / 2, top - hh, top, (lx, ly, lz) => lz < top - hh + 1 ? SEC_L : SEC);
+          } else if (head === 'scythe') {
+            shaft(0, top);
+            const pz = Math.round(L * 0.55);
+            pBox(0.5, 2.5, -0.5, 0.5, pz, pz + 1, MAIN_D); // manete
+            for (let i = 1; i <= hw; i++) {
+              const t = i / hw, zc = top - 1 - t * t * 4, th = 1.6 * (1 - t) + 0.5;
+              pBox(-(i + 0.5), -(i + 0.5), -0.5, 0.5, zc - th, zc + 0.5, (lx, ly, lz) => (lz < zc - th + 1 || i === hw) ? SEC_L : SEC);
+            }
+            band(top - 1);
+          } else if (head === 'bow') {
+            const mid = top / 2;
+            for (let z = 0; z <= top; z++) {
+              const u = (z - mid) / mid, x = hw * (1 - u * u) - hw / 2;
+              const grip = Math.abs(u) < 0.14;
+              pBox(x - 0.5, x + 0.5, -0.5, 0.5, z, z, grip ? (detail >= 1 ? ACC : MAIN_D) : (Math.abs(u) > 0.9 ? MAIN_D : MAIN));
+            }
+            pBox(-hw / 2 - 0.5, -hw / 2 - 0.5, 0.5, 0.5, 1, top - 1, WHITE); // corda
+          } else if (head === 'rod') {
+            pBox(-0.5, 0.5, -0.5, 0.5, 0, 5, MAIN_D); // cabo de cortiça
+            pBox(0.5, 0.5, 0.5, 0.5, 6, top, (lx, ly, lz) => (detail >= 1 && (Math.round(lz) % 7) === 0) ? ACC : MAIN_L);
+            pBox(1.5, 2.5, -0.5, 0.5, 4, 6, ACC); // carretilha
+            pBox(1.5, 1.5, 0.5, 0.5, top, top, WHITE);
+            const bob = Math.max(8, Math.round(L * 0.3));
+            pBox(1.5, 1.5, 0.5, 0.5, top - bob + 2, top, WHITE); // linha
+            pEllip(1.5, 0.5, top - bob, 1.0, 1.0, 1.2, (lx, ly, lz) => lz > top - bob ? WHITE : GEM); // boia
           } else {
-            // shield
-            const sw = Math.min(9.5, halfW * 1.45);
-            const sd = Math.max(1.0, halfD * 0.85);
-            for (let lz = 0.5; lz <= hTop; lz += 0.5) {
-              const taper = lz < 4.5 ? Math.max(0.35, lz / 4.5) : 1.0;
-              const rw = sw * taper;
-              pBox(-rw, rw, -sd, sd, lz, lz + 0.6, (lx) => {
-                const isRim = detail >= 1 && (Math.abs(lx) >= rw - 1.1 || lz > hTop - 1.2 || lz < 1.8);
-                return isRim ? ACC : MAIN;
-              });
-            }
-            if (detail >= 1) pEllip(0, sd + 0.4, hTop * 0.52, 1.6, 0.9, 1.6, detail >= 2 ? GEM_L : SEC_L);
+            // escudo redondo, de pé sobre a borda
+            const R = hw;
+            pEllip(0, 0, R, R, 1.0, R, (lx, ly, lz, d) => {
+              if (d > 0.78) return detail >= 1 ? ACC : MAIN_D;
+              if (d < 0.06) return detail >= 2 ? GEM : SEC_L;
+              if (d < 0.14) return SEC;
+              return (Math.floor((lx + R) / 3) & 1) ? MAIN : MAIN_D;
+            });
           }
         } else if (family === 'house' && houseLay) {
           outKind = 'solid';
@@ -2899,9 +3040,10 @@
 
         const outName = `${subtype}_${seed}`;
         setUiKindAndName(outKind, outName, dropKey);
-        lastGen = { type: 'prop', seed, opts: { family, subtype, width, height, depth, detail, colMain: cMain, colSec: cSec, colAcc: cAcc, colGem: cGem, ...(latheParams || {}), ...(houseParams || {}) } };
+        lastGen = { type: 'prop', seed, opts: { family, subtype, width, height, depth, detail, colMain: cMain, colSec: cSec, colAcc: cAcc, colGem: cGem, ...(latheParams || {}), ...(houseParams || {}), ...(toolParams || {}) } };
         syncLatheUi();
         syncHouseUi();
+        syncToolUi();
         voxCache = null;
         handEdited = false;
         renderPalette();
@@ -2911,19 +3053,22 @@
 
       const propFamEl = document.getElementById('mPropFamily');
       if (propFamEl) {
+        syncPropSubtypes(propFamEl.value);
         const regenFam = liveRegen(() => generateModularProp({}, propSeed));
         propFamEl.addEventListener('change', () => {
           syncPropSubtypes(propFamEl.value);
           syncLatheUi();
           syncHouseUi();
+          syncToolUi();
           regenFam();
         });
       }
       syncLatheUi();
       syncHouseUi();
+      syncToolUi();
       ['mPropWidth', 'mPropHeight', 'mPropDepth', 'mPropSubtype', 'mPropDetail', 'mPropColMain', 'mPropColSec', 'mPropColAcc', 'mPropColGem',
         'mLatheBelly', 'mLatheNeck', 'mLatheMouth', 'mLatheHandles', 'mLatheLid', 'mLatheBands',
-        'mHouseFloors', 'mHouseRoof', 'mHouseWall', 'mHouseRoofMat', 'mHouseTower', 'mHouseTowerRoof', 'mHouseChimney', 'mHousePorch', 'mHouseBalcony'].forEach((id) => {
+        'mHouseFloors', 'mHouseRoof', 'mHouseWall', 'mHouseRoofMat', 'mHouseTower', 'mHouseTowerRoof', 'mHouseChimney', 'mHousePorch', 'mHouseBalcony', 'mToolHead', 'mToolGuard', 'mToolGrip'].forEach((id) => {
         const el = document.getElementById(id);
         if (!el) return;
         const evName = (el.type === 'range' || el.type === 'color') ? 'input' : 'change';
