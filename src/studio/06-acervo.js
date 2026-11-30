@@ -79,7 +79,7 @@
           for (let j = 0; j < steps; j++) {
             const k = Math.min(model.count - 1, Math.floor(j / sc));
             g.setTransform(sc * c, sq * sc * s, -sc * s, sq * sc * c, size / 2, baseY - j);
-            g.drawImage(model.sheet, k * model.w, 0, model.w, model.h, -ox, -oy, model.w, model.h);
+            drawSlice(g, model, k, -ox, -oy);
           }
         }
         return cv;

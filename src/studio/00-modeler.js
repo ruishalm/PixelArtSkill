@@ -698,7 +698,7 @@
         targetCtx.translate(lcx, sy);
         targetCtx.scale(vScale, squash * vScale);
         targetCtx.rotate(rotAngle);
-        targetCtx.drawImage(model.sheet, sz * model.w, 0, model.w, model.h, -ox, -oy, model.w, model.h);
+        drawSlice(targetCtx, model, sz, -ox, -oy);
         targetCtx.restore();
       }
 

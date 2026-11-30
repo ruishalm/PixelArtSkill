@@ -70,7 +70,7 @@
       targetCtx.translate(sx, sy);
       targetCtx.scale(scale, squash * scale);
       targetCtx.rotate(turn + selfAngle);
-      targetCtx.drawImage(model.sheet, sz * model.w, 0, model.w, model.h, -ox, -oy, model.w, model.h);
+      drawSlice(targetCtx, model, sz, -ox, -oy);
       targetCtx.restore();
     }
 
@@ -116,7 +116,7 @@
       for (let k = 0; k < nZ; k++) {
         const sz = Math.min(maxSliceIdx, Math.floor(k / sq));
         g.setTransform(sq * c, squash * sq * s, -sq * s, squash * sq * c, ax, ay - k);
-        g.drawImage(model.sheet, sz * model.w, 0, model.w, model.h, -ox, -oy, model.w, model.h);
+        drawSlice(g, model, sz, -ox, -oy);
       }
       // fator de curvatura por linha da imagem (linha acima da base ≈ altura da fatia)
       const rowBend = new Float32Array(H);

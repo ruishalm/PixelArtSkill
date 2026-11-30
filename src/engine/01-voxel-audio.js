@@ -7,31 +7,80 @@
         : row;
     }
 
+    // Folha de fatias: camadas lado a lado em uma ou mais folhas (no máximo SHEET_MAX_W px de largura cada).
+    // Modelo grande (casa 160 × 180 camadas) passaria do limite de canvas numa folha só.
+    // Interface: { sheet, sheets, per, count, w, h }; desenhe com drawSlice (sheet = primeira folha, compat).
+    const SHEET_MAX_W = 8192;
+    const _palRgbaCache = new Map();
+    function palRgba(hex) {
+      let v = _palRgbaCache.get(hex);
+      if (v !== undefined) return v;
+      v = 0;
+      const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(hex).trim());
+      if (m) {
+        let s = m[1];
+        if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+        const n = parseInt(s, 16);
+        v = ((255 << 24) | ((n & 0xff) << 16) | (n & 0xff00) | ((n >> 16) & 0xff)) >>> 0; // ABGR (little-endian)
+      } else if (typeof document !== 'undefined') {
+        const c = document.createElement('canvas'); c.width = c.height = 1;
+        const g = c.getContext('2d'); g.fillStyle = hex; g.fillRect(0, 0, 1, 1);
+        const d = g.getImageData(0, 0, 1, 1).data;
+        v = ((d[3] << 24) | (d[2] << 16) | (d[1] << 8) | d[0]) >>> 0;
+      }
+      _palRgbaCache.set(hex, v);
+      return v;
+    }
+
     function buildSliceSheet(data, pal) {
       const cnt = data.length;
       const h = data[0].length;
       const w = decodeRLERow(data[0][0]).length;
-      const cv = document.createElement('canvas');
-      cv.width = w * cnt;
-      cv.height = h;
-      const cx = cv.getContext('2d');
-      cx.imageSmoothingEnabled = false;
-
-      for (let z = 0; z < cnt; z++) {
-        const offX = z * w;
-        const rows = data[z];
-        for (let y = 0; y < h; y++) {
-          const row = decodeRLERow(rows[y]);
-          for (let x = 0; x < w; x++) {
-            const val = parseInt(row[x], 36);
-            if (val > 0 && val < pal.length) {
-              cx.fillStyle = pal[val];
-              cx.fillRect(offX + x, y, 1, 1);
+      const per = Math.max(1, Math.min(cnt, Math.floor(SHEET_MAX_W / w)));
+      const colors = new Uint32Array(pal.length);
+      for (let i = 1; i < pal.length; i++) colors[i] = palRgba(pal[i]);
+      const sheets = [];
+      for (let z0 = 0; z0 < cnt; z0 += per) {
+        const n = Math.min(per, cnt - z0);
+        const W = w * n;
+        const cv = document.createElement('canvas');
+        cv.width = W;
+        cv.height = h;
+        const cx = cv.getContext('2d');
+        const img = cx.createImageData(W, h);
+        const px = new Uint32Array(img.data.buffer);
+        for (let k = 0; k < n; k++) {
+          const rows = data[z0 + k];
+          const offX = k * w;
+          for (let y = 0; y < h; y++) {
+            const row = decodeRLERow(rows[y]);
+            const base = y * W + offX;
+            if (typeof row !== 'string') { // linha em array (formato antigo)
+              for (let x = 0; x < w; x++) { const val = parseInt(row[x], 36); if (val > 0 && val < pal.length) px[base + x] = colors[val]; }
+              continue;
+            }
+            for (let x = 0; x < w; x++) {
+              const c = row.charCodeAt(x);
+              if (c === 48) continue; // '0'
+              const val = c <= 57 ? c - 48 : (c <= 90 ? c - 55 : c - 87); // 0-9, A-Z, a-z
+              if (val > 0 && val < pal.length) px[base + x] = colors[val];
             }
           }
         }
+        cx.putImageData(img, 0, 0);
+        sheets.push(cv);
       }
-      return { sheet: cv, count: cnt, w, h };
+      return { sheet: sheets[0], sheets, per, count: cnt, w, h };
+    }
+
+    // Desenha a fatia z do modelo com o canto em (dx, dy), tamanho w × h (funciona com folha única ou dividida).
+    function drawSlice(g, model, z, dx, dy) {
+      if (model.sheets && model.sheets.length > 1) {
+        const k = (z / model.per) | 0;
+        g.drawImage(model.sheets[k], (z - k * model.per) * model.w, 0, model.w, model.h, dx, dy, model.w, model.h);
+      } else {
+        g.drawImage(model.sheet, z * model.w, 0, model.w, model.h, dx, dy, model.w, model.h);
+      }
     }
 
     let audioCtx = null;
