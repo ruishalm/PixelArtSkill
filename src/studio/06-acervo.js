@@ -35,6 +35,7 @@
           if (fam === 'house') return 'buildings';
           if (fam === 'rock') return 'rocks';
           if (fam === 'weapon') return 'items';
+          if (fam === 'furniture') return 'objects';
           return 'objects';
         }
         const kind = a.kind || a.category;
