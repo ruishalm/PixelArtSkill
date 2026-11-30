@@ -139,7 +139,7 @@
           // aponta para o asset do projeto (que já vai no binário): o JSON do projeto não carrega as fatias
           const src = M().exportAssets().find((a) => a.key === g.base.assetKey);
           if (!src) return [];
-          return Array.from({ length: g.count }, (_, i) => ({ size: g.size, slices: src.slices, pal: variantOpts(g, i).pal }));
+          return Array.from({ length: g.count }, (_, i) => ({ size: g.size, slices: src.slices, pal: variantOpts(g, i).pal, gen: src.gen || null }));
         }
         const jobs = Array.from({ length: g.count }, (_, i) => { const v = variantOpts(g, i); return { type: g.type, opts: v.opts, seed: v.seed, size: g.size }; });
         return M().bakeGen(jobs);
@@ -155,7 +155,7 @@
         variants.forEach((v, i) => {
           if (!v || !v.slices || !v.slices.length) return;
           const key = keyOf(g, i);
-          M().registerModelMeta({ key, name: `${g.name} ${i + 1}`, size: v.size, pal: v.pal, slices: v.slices, kind: g.kind, hp: g.hp, dropKey: g.dropKey });
+          M().registerModelMeta({ key, name: `${g.name} ${i + 1}`, size: v.size, pal: v.pal, slices: v.slices, kind: g.kind, hp: g.hp, dropKey: g.dropKey, gen: v.gen || null });
           keys.push(key);
         });
         built.set(g.id, { sig, keys });

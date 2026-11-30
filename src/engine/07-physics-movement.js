@@ -606,6 +606,15 @@
     let shallowSplashTimer = 0;
     let shallowRippleTimer = 0;
 
+    // pose: { type: 'sit'|'lie', x, y, z, angle, exitX, exitY, exitZ } — quem põe é a camada de jogo (interações)
+    function standUpFromPose() {
+      const p = cat.pose;
+      if (!p) return;
+      cat.pose = null;
+      cat.x = p.exitX; cat.y = p.exitY; cat.z = p.exitZ; cat.vz = 0;
+      if (typeof window !== 'undefined' && typeof window.__onPoseEnd === 'function') window.__onPoseEnd(p);
+    }
+
     function updatePhysics(dt) {
       fluidTime += dt;
       if (shallowStepTimer > 0) shallowStepTimer = Math.max(0, shallowStepTimer - dt);
@@ -635,6 +644,12 @@
       if (keys['KeyS'] || keys['ArrowDown']) iy += 1;
       if (keys['KeyA'] || keys['ArrowLeft']) ix -= 1;
       if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
+
+      // sentado/deitado: andar ou pular levanta (volta para onde estava antes de sentar)
+      if (cat.pose) {
+        if (ix || iy || cat.jumpBuffer > 0) { standUpFromPose(); cat.jumpBuffer = 0; }
+        ix = 0; iy = 0;
+      }
 
       const ilen = Math.hypot(ix, iy);
       let moveWorldX = 0, moveWorldY = 0;
@@ -1002,6 +1017,11 @@
         } else {
           pk.inside = false;
         }
+      }
+
+      if (cat.pose) { // preso no assento
+        cat.x = cat.pose.x; cat.y = cat.pose.y; cat.z = cat.pose.z;
+        cat.vz = 0; cat.onGround = true; cat.isWalking = false; cat.selfAngle = cat.pose.angle;
       }
 
       // HitFlash decay nos destrutíveis

@@ -353,6 +353,7 @@
       };
 
       // Props estáticos visíveis
+      let playerPoseProp = -1;
       for (const p of props) {
         if (p.destroyed) continue;
         if (p.wx < minVisWx || p.wx > maxVisWx || p.wy < minVisWy || p.wy > maxVisWy) continue;
@@ -363,6 +364,9 @@
           ? Math.min(p.model.count - 1, p.renderMaxSlice - 1)
           : (p.model.count - 1);
         const dp = (p.wx - camX) * sinA + (p.wy - camY) * cosA;
+        // móvel em que o jogador está sentado/deitado: entra no grupo do jogador (fatias intercaladas por z)
+        const posedOn = !!(cat.pose && cat.pose.prop === p);
+        if (posedOn) playerPoseProp = activeDrawables.length;
         activeDrawables.push({
           baseZ: p.baseZ,
           topZ: maxDrawZ,
@@ -372,7 +376,7 @@
             const flashOff = (p.destr && p.destr.hitFlash > 0) ? Math.sin(fluidTime * 75) * 1.4 : 0;
             stampModelSlice(entityCtx, p.model, sz, p.wx, p.wy, z, p.selfAngle, p.scale, cosA, sinA, (p.bx || 0) + flashOff, p.by || 0);
           },
-          drawWhole: ((p.destr && p.destr.hitFlash > 0) || window.__NO_IMPOSTORS__) ? null : () => {
+          drawWhole: ((p.destr && p.destr.hitFlash > 0) || posedOn || window.__NO_IMPOSTORS__) ? null : () => {
             // grande e perto da câmera: tolerância de ângulo pequena (senão fatias, exato)
             const strict = p.model.w * p.scale >= 48 && Math.hypot(p.wx - camX, p.wy - camY) < 320;
             const imp = getPropImpostor(p.model, p.selfAngle, p.scale, maxDrawZ - p.baseZ, maxSliceIdx, strict);
@@ -678,6 +682,7 @@
       }
 
       for (let i = playerDrawStart; i < activeDrawables.length; i++) activeDrawables[i].grp = 'player';
+      if (playerPoseProp >= 0 && activeDrawables[playerPoseProp]) activeDrawables[playerPoseProp].grp = 'player';
 
       // Ordenar uma única vez por profundidade para desenhar back-to-front em cada fatia z
       activeDrawables.sort((a, b) => a.depth - b.depth);

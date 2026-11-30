@@ -1018,8 +1018,12 @@
         };
       }
 
+      // pontos de interação por modelo (preenchidos pela receita do gerador; módulos podem pôr os seus)
+      window.INTERACT_META = window.INTERACT_META || {};
       // Só o modelo e os metadados do mundo (colisor, sombra, vento, destruição): usado por assets e por variantes de grupo
       function registerModelMeta(a) {
+        const ip = interactPointsOf(a.gen);
+        if (ip) window.INTERACT_META[a.key] = ip; else if (!a.keepInteract) delete window.INTERACT_META[a.key];
         const kind = a.kind || a.category || (a.solid ? 'solid' : 'decor');
         const model = buildSliceSheet(a.slices, a.pal);
         const shape = analyzeSlices(a.slices, a.size);
@@ -2244,6 +2248,42 @@
         const extra = subtype === 'a_tent' ? 16 : (subtype === 'cart' ? 14 : 8); // cordas, varal, aba
         const N = Math.max(16, Math.min(GRID_HARD_MAX, even(Math.max(H + 12, A + extra, B + extra))));
         return { H, A, B, N };
+      }
+      // ---- Pontos de interação (sentar, deitar, porta, balcão…) a partir da receita do gerador ----
+      // Coordenadas locais do modelo (voxels a partir do centro; frente = +Y); z = altura acima da base;
+      // face = ângulo do personagem relativo ao prop (0 = olhando para +Y local, π = olhando para o prop pela frente);
+      // y: null = frente automática pela pegada (colisor) + 5.
+      function interactPointsOf(gen) {
+        if (!gen || gen.type !== 'prop' || !gen.opts) return null;
+        const o = gen.opts, fam = o.family, sub = o.subtype;
+        const width = Number(o.width) || 6, height = Number(o.height) || 14, depth = Number(o.depth) || 5;
+        const P = Math.PI, pts = [];
+        const front = (type, label, y, x = 0) => pts.push({ type, label, x, y, z: 0, face: P });
+        if (fam === 'furniture') {
+          const { H, A, B } = furnLayout(sub, width, height, depth);
+          if (sub === 'chair') pts.push({ type: 'sit', label: 'Sentar', x: 0, y: 0, z: 8, face: 0 });
+          else if (sub === 'stool') pts.push({ type: 'sit', label: 'Sentar', x: 0, y: 0, z: H, face: null });
+          else if (sub === 'bench') for (let x = -A / 2 + 6; x <= A / 2 - 6; x += 10) pts.push({ type: 'sit', label: 'Sentar', x, y: 0, z: H, face: 0 });
+          else if (sub === 'bed') {
+            const yb = -B / 2 + 14.5; // cabeça no travesseiro
+            if (A >= 20) { pts.push({ type: 'lie', label: 'Deitar', x: -A / 4, y: yb, z: 8, face: 0 }); pts.push({ type: 'lie', label: 'Deitar', x: A / 4, y: yb, z: 8, face: 0 }); }
+            else pts.push({ type: 'lie', label: 'Deitar', x: 0, y: yb, z: 8, face: 0 });
+          } else if (sub === 'shelf') front('read', 'Ler', B / 2 + 5);
+          else if (sub === 'wardrobe') front('open', 'Abrir', B / 2 + 6);
+          else if (sub === 'counter') front('shop', 'Comprar', B / 2 + 6);
+          else if (sub === 'altar') front('use', 'Orar', B / 2 + 6);
+        } else if (fam === 'stall') {
+          const { A, B } = stallLayout(sub, width, height, depth);
+          if (sub === 'market_stall' || sub === 'pavilion') front('shop', 'Comprar', B / 2 + 6);
+          else if (sub === 'cart') front('shop', 'Comprar', B / 2 + 6, A / 2 - 6);
+          else front('enter', 'Entrar', B / 2 + 6);
+        } else if (fam === 'house' && HOUSE_PLANS[sub]) {
+          const L = layoutModularHouse(HOUSE_PLANS[sub], Math.max(3, Math.min(11, width)), Math.max(6, Math.min(22, height)), Math.max(2, Math.min(10, depth)), houseParamsFrom(o), gen.seed);
+          front('door', 'Porta', L.main.y1 + (L.porch ? 18 : 6), L.doorX);
+        } else if (fam === 'chest' && ['chest_round', 'chest_flat', 'crate', 'barrel', 'basket', 'sack', 'pot', 'urn', 'cauldron'].includes(sub)) {
+          front('open', 'Abrir', null);
+        }
+        return pts.length ? pts : null;
       }
       // ---- Casas modulares: alas (retângulos) + telhado por mapa de altura + anexos ----
       // Escala real fixa em voxels (humano ~28u ≈ 1,8 m → 1 m ≈ 15,5u): pé-direito 42–48 (~3 m),
@@ -3842,7 +3882,7 @@
             if (j.type === 'prop') generateModularProp(j.opts, j.seed);
             else if (j.type === 'char') generateCharacter(j.opts, j.seed);
             else generateModularTree(j.opts, j.seed);
-            out.push({ size: N, pal: pal.slice(), slices: currentSlices() || [] });
+            out.push({ size: N, pal: pal.slice(), slices: currentSlices() || [], gen: lastGen ? JSON.parse(JSON.stringify(lastGen)) : null });
           }
         } finally {
           if (keep.st.N !== N) newVolume(keep.st.N, GRID_HARD_MAX);
@@ -4469,6 +4509,7 @@
         bakeTrees,
         bakeGen: bakeTrees,
         registerModelMeta,
+        interactPointsOf,
         PROP_SUBTYPES,
         convert2dTo3d,
         load2dPreset,
