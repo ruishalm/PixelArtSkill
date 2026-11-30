@@ -7,10 +7,11 @@
         : row;
     }
 
-    // Folha de fatias: camadas lado a lado em uma ou mais folhas (no máximo SHEET_MAX_W px de largura cada).
-    // Modelo grande (casa 160 × 180 camadas) passaria do limite de canvas numa folha só.
-    // Interface: { sheet, sheets, per, count, w, h }; desenhe com drawSlice (sheet = primeira folha, compat).
-    const SHEET_MAX_W = 8192;
+    // Folha de fatias em atlas: cada camada guarda só a caixa ocupada (+1px de margem transparente),
+    // empacotada em prateleiras em folhas de até SHEET_MAX px. Modelo grande (casa 220², árvore 160³)
+    // caberia mal numa folha só (limite de canvas) e gastaria memória com camadas quase vazias.
+    // Interface: { sheet, sheets, rects, count, w, h }; desenhe com drawSlice (sheet = primeira folha, compat).
+    const SHEET_MAX = 4096;
     const _palRgbaCache = new Map();
     function palRgba(hex) {
       let v = _palRgbaCache.get(hex);
@@ -36,48 +37,83 @@
       const cnt = data.length;
       const h = data[0].length;
       const w = decodeRLERow(data[0][0]).length;
-      const per = Math.max(1, Math.min(cnt, Math.floor(SHEET_MAX_W / w)));
       const colors = new Uint32Array(pal.length);
       for (let i = 1; i < pal.length; i++) colors[i] = palRgba(pal[i]);
-      const sheets = [];
-      for (let z0 = 0; z0 < cnt; z0 += per) {
-        const n = Math.min(per, cnt - z0);
-        const W = w * n;
-        const cv = document.createElement('canvas');
-        cv.width = W;
-        cv.height = h;
-        const cx = cv.getContext('2d');
-        const img = cx.createImageData(W, h);
-        const px = new Uint32Array(img.data.buffer);
-        for (let k = 0; k < n; k++) {
-          const rows = data[z0 + k];
-          const offX = k * w;
-          for (let y = 0; y < h; y++) {
-            const row = decodeRLERow(rows[y]);
-            const base = y * W + offX;
-            if (typeof row !== 'string') { // linha em array (formato antigo)
-              for (let x = 0; x < w; x++) { const val = parseInt(row[x], 36); if (val > 0 && val < pal.length) px[base + x] = colors[val]; }
-              continue;
-            }
-            for (let x = 0; x < w; x++) {
+      // 1) decodifica as camadas (índice de cor) e acha a caixa ocupada de cada uma
+      const layers = new Array(cnt);
+      const boxes = new Array(cnt);
+      for (let z = 0; z < cnt; z++) {
+        const idx = new Uint8Array(w * h);
+        let x0 = w, x1 = -1, y0 = h, y1 = -1;
+        const rows = data[z];
+        for (let y = 0; y < h; y++) {
+          const row = decodeRLERow(rows[y]);
+          const base = y * w;
+          const str = typeof row === 'string';
+          for (let x = 0; x < w; x++) {
+            let val;
+            if (str) {
               const c = row.charCodeAt(x);
               if (c === 48) continue; // '0'
-              const val = c <= 57 ? c - 48 : (c <= 90 ? c - 55 : c - 87); // 0-9, A-Z, a-z
-              if (val > 0 && val < pal.length) px[base + x] = colors[val];
+              val = c <= 57 ? c - 48 : (c <= 90 ? c - 55 : c - 87); // 0-9, A-Z, a-z
+            } else {
+              val = parseInt(row[x], 36); // linha em array (formato antigo)
             }
+            if (!(val > 0 && val < pal.length) || !colors[val]) continue;
+            idx[base + x] = val;
+            if (x < x0) x0 = x; if (x > x1) x1 = x;
+            if (y < y0) y0 = y; if (y > y1) y1 = y;
           }
         }
-        cx.putImageData(img, 0, 0);
-        sheets.push(cv);
+        layers[z] = idx;
+        boxes[z] = x1 < 0 ? null : { x0: Math.max(0, x0 - 1), y0: Math.max(0, y0 - 1), x1: Math.min(w - 1, x1 + 1), y1: Math.min(h - 1, y1 + 1) };
       }
-      return { sheet: sheets[0], sheets, per, count: cnt, w, h };
+      // 2) empacota em prateleiras
+      const rects = new Array(cnt).fill(null);
+      const pages = [];
+      let page = null;
+      const newPage = () => { page = { W: 0, H: 0, x: 0, y: 0, rowH: 0 }; pages.push(page); };
+      for (let z = 0; z < cnt; z++) {
+        const b = boxes[z];
+        if (!b) continue;
+        const rw = b.x1 - b.x0 + 1, rh = b.y1 - b.y0 + 1;
+        if (!page) newPage();
+        if (page.x + rw > SHEET_MAX) { page.y += page.rowH; page.x = 0; page.rowH = 0; }
+        if (page.y + rh > SHEET_MAX) { newPage(); }
+        rects[z] = { s: pages.length - 1, x: page.x, y: page.y, w: rw, h: rh, ox: b.x0, oy: b.y0 };
+        page.x += rw;
+        if (rh > page.rowH) page.rowH = rh;
+        if (page.x > page.W) page.W = page.x;
+        if (page.y + page.rowH > page.H) page.H = page.y + page.rowH;
+      }
+      if (!pages.length) pages.push({ W: 1, H: 1 });
+      // 3) pinta cada folha com ImageData
+      const sheets = pages.map((pg) => {
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, pg.W);
+        cv.height = Math.max(1, pg.H);
+        return cv;
+      });
+      const imgs = sheets.map((cv) => cv.getContext('2d').createImageData(cv.width, cv.height));
+      const pxs = imgs.map((img) => new Uint32Array(img.data.buffer));
+      for (let z = 0; z < cnt; z++) {
+        const r = rects[z];
+        if (!r) continue;
+        const px = pxs[r.s], SW = sheets[r.s].width, idx = layers[z];
+        for (let y = 0; y < r.h; y++) {
+          const src = (r.oy + y) * w + r.ox, dst = (r.y + y) * SW + r.x;
+          for (let x = 0; x < r.w; x++) { const v = idx[src + x]; if (v) px[dst + x] = colors[v]; }
+        }
+      }
+      sheets.forEach((cv, i) => cv.getContext('2d').putImageData(imgs[i], 0, 0));
+      return { sheet: sheets[0], sheets, rects, count: cnt, w, h };
     }
 
-    // Desenha a fatia z do modelo com o canto em (dx, dy), tamanho w × h (funciona com folha única ou dividida).
+    // Desenha a fatia z do modelo com o canto da grade em (dx, dy) (atlas de caixas ou folha em faixa antiga).
     function drawSlice(g, model, z, dx, dy) {
-      if (model.sheets && model.sheets.length > 1) {
-        const k = (z / model.per) | 0;
-        g.drawImage(model.sheets[k], (z - k * model.per) * model.w, 0, model.w, model.h, dx, dy, model.w, model.h);
+      if (model.rects) {
+        const r = model.rects[z];
+        if (r) g.drawImage(model.sheets[r.s], r.x, r.y, r.w, r.h, dx + r.ox, dy + r.oy, r.w, r.h);
       } else {
         g.drawImage(model.sheet, z * model.w, 0, model.w, model.h, dx, dy, model.w, model.h);
       }

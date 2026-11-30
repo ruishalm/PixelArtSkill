@@ -9,11 +9,11 @@
 
       const VARIANTS = 3;
       const DEFAULT_SPECIES = [
-        { id: 'carvalho', name: 'Carvalho', crownType: 'spheres', size: 56, branchCount: 3, thick: 3, curve: 1, colTrunk: '#6B4226', colLeaf: '#4A9A3C', zone: 'mid', weight: 1.0 },
-        { id: 'pinheiro', name: 'Pinheiro', crownType: 'cones', size: 60, branchCount: 2, thick: 2, curve: 0, colTrunk: '#5E3A22', colLeaf: '#2D6A4F', zone: 'high', weight: 1.1 },
-        { id: 'salgueiro', name: 'Salgueiro', crownType: 'weeping', size: 56, branchCount: 3, thick: 3, curve: 2, colTrunk: '#6E4A2E', colLeaf: '#7CB342', zone: 'low', weight: 0.6 },
-        { id: 'sakura', name: 'Sakura', crownType: 'dome', size: 56, branchCount: 3, thick: 3, curve: 2, colTrunk: '#5C3A28', colLeaf: '#F472B6', colFlower: '#FCE7F3', flowerPct: 18, zone: 'mid', weight: 0.6 },
-        { id: 'seca', name: 'Árvore seca', crownType: 'none', size: 48, branchCount: 4, thick: 2, curve: 2, colTrunk: '#7A6A58', zone: 'any', weight: 0.12 },
+        { id: 'carvalho', name: 'Carvalho', crownType: 'spheres', size: 132, branchCount: 3, thick: 3, curve: 1, colTrunk: '#6B4226', colLeaf: '#4A9A3C', zone: 'mid', weight: 1.0 },
+        { id: 'pinheiro', name: 'Pinheiro', crownType: 'cones', size: 160, branchCount: 2, thick: 2, curve: 0, colTrunk: '#5E3A22', colLeaf: '#2D6A4F', zone: 'high', weight: 1.1 },
+        { id: 'salgueiro', name: 'Salgueiro', crownType: 'weeping', size: 128, branchCount: 3, thick: 3, curve: 2, colTrunk: '#6E4A2E', colLeaf: '#7CB342', zone: 'low', weight: 0.6 },
+        { id: 'sakura', name: 'Sakura', crownType: 'dome', size: 120, branchCount: 3, thick: 3, curve: 2, colTrunk: '#5C3A28', colLeaf: '#F472B6', colFlower: '#FCE7F3', flowerPct: 18, zone: 'mid', weight: 0.6 },
+        { id: 'seca', name: 'Árvore seca', crownType: 'none', size: 100, branchCount: 4, thick: 2, curve: 2, colTrunk: '#7A6A58', zone: 'any', weight: 0.12 },
         // arbustos: não formam bosque (peso 0); entram como sub-bosque em volta das árvores e no pincel de vegetação
         { id: 'arbusto', name: 'Arbusto', kind: 'bush', crownType: 'bush', size: 32, branchCount: 3, thick: 3, curve: 0, colTrunk: '#5C3A28', colLeaf: '#3E8E3A', zone: 'any', weight: 0 },
         { id: 'arbusto_flor', name: 'Arbusto florido', kind: 'bush', crownType: 'bush', size: 30, branchCount: 2, thick: 2, curve: 0, colTrunk: '#5C3A28', colLeaf: '#4A9A3C', colFlower: '#F9A8D4', flowerPct: 22, zone: 'any', weight: 0 },
@@ -114,9 +114,15 @@
       // + um ruído por espécie (manchas de dominância) + preferência de altitude. Devolve false no modo antigo.
       // rect (mundo infinito): só um chunk, grade alinhada à coordenada absoluta (cada ponto da grade pertence
       // ao chunk que contém o centro dele) e sem teto global — a densidade sai da probabilidade por zona.
+      function avgTreeSize() {
+        const t = state.species.filter((sp) => sp.weight > 0 && sp.kind !== 'bush');
+        return t.length ? t.reduce((a, sp) => a + (sp.size || 56), 0) / t.length : 56;
+      }
       function scatter(rng, isBlocked, rect) {
         if (state.legacy || !state.species.length || !ensureModels()) return false;
-        const CELL = 30;
+        // grade dos bosques acompanha o tamanho médio das árvores (escala real: copa ~2,3× a de antes)
+        const CELL = Math.round(30 * Math.max(1, avgTreeSize() / 56));
+        const kSp = CELL / 30;
         const AX = WORLD_OX * VOX, AY = WORLD_OY * VOX; // local → absoluto (mapa fechado: 0)
         let n = 0, cap = Infinity, centers = null;
         if (rect) {
@@ -128,7 +134,7 @@
           }
         } else {
           n = Math.floor((HALF_WORLD * 2) / CELL);
-          cap = Math.max(6, Math.round(400 * state.density * (mw * mh) / (1080 * 1080)));
+          cap = Math.max(6, Math.round(400 * state.density * (mw * mh) / (1080 * 1080) / (kSp * kSp)));
         }
         const order = Array.from({ length: rect ? centers.length : n * n }, (_, i) => i);
         for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t; }
@@ -193,7 +199,7 @@
             if (bushes.length && rng() < 0.65) {
               const nB = 1 + (rng() < 0.4 ? 1 : 0);
               for (let k = 0; k < nB; k++) {
-                const ba = rng() * Math.PI * 2, bd = 12 + rng() * 14;
+                const ba = rng() * Math.PI * 2, bd = (12 + rng() * 14) * kSp;
                 const bx = wx + Math.cos(ba) * bd, by = wy + Math.sin(ba) * bd;
                 const bc = getCellAt(bx, by);
                 if (!bc || bc.isVoid || isWetMat(bc.mat) || bc.mat === MAT_SAND || bc.mat === MAT_PATH || isBlocked(bx, by)) continue;

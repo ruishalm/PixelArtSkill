@@ -448,8 +448,11 @@
         propColliders.push(sc);
         item.solidCollider = sc;
       } else if (meta.mode === 'box') {
+        // caixa fora do centro do modelo (pegada real): desloca pelo ângulo do prop
+        const ca = Math.cos(angle), sa = Math.sin(angle);
+        const offX = (meta.offX || 0) * scale, offY = (meta.offY || 0) * scale;
         const sc = {
-          shape: 'box', wx, wy,
+          shape: 'box', wx: wx + offX * ca - offY * sa, wy: wy + offX * sa + offY * ca,
           halfW: meta.halfW * scale, halfD: meta.halfD * scale,
           angle, baseZ: liftZ, colH: meta.h * scale, modelKey,
           disabled: false

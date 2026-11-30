@@ -66,7 +66,7 @@
       let editingKey = null;   // asset da biblioteca aberto no editor (salvar nele não pede confirmação)
       let lastGen = null;      // receita do último gerador ({ type, opts, seed }); vai junto no asset salvo
 
-      const GRID_MIN = 8, GRID_MAX = 64, GRID_HARD_MAX = 96; // 96: só casas modulares (e modelos abertos/assados)
+      const GRID_MIN = 8, GRID_MAX = 64, GRID_HARD_MAX = 240; // acima de 64: só geradores em escala real (casas, árvores) e modelos abertos/assados
       const clampGrid = (n, max = GRID_MAX) => Math.max(GRID_MIN, Math.min(max, Math.round(Number(n)) || 24));
       function newVolume(size, max = GRID_MAX) {
         N = clampGrid(size, max);
@@ -117,7 +117,7 @@
         const now = Date.now();
         if (tag && tag === lastUndoTag && now - lastUndoAt < 1500) { lastUndoAt = now; return; }
         undoStack.push(snapState());
-        const maxSteps = Math.max(8, Math.min(UNDO_MAX, Math.floor(64e6 / (N * N * N + 2 * N * N + 64))));
+        const maxSteps = Math.max(N > 128 ? 3 : 8, Math.min(UNDO_MAX, Math.floor(64e6 / (N * N * N + 2 * N * N + 64))));
         while (undoStack.length > maxSteps) undoStack.shift();
         redoStack.length = 0;
         lastUndoTag = tag;
@@ -980,7 +980,41 @@
         }
         return {
           radius: Math.sqrt(r2) + 0.5,
-          colorsByUse: [...counts.entries()].sort((p, q) => q[1] - p[1]).map(([i]) => i)
+          colorsByUse: [...counts.entries()].sort((p, q) => q[1] - p[1]).map(([i]) => i),
+          foot: baseFootprint(slices)
+        };
+      }
+
+      // Pegada da base (30% de baixo das camadas): caixa ocupada em coordenadas locais do desenho
+      // (voxel x ocupa [x − ⌊w/2⌋, x + 1 − ⌊w/2⌋]) e quanto da caixa está cheio.
+      function baseFootprint(slices) {
+        const count = slices.length;
+        if (!count) return null;
+        const h = slices[0].length;
+        const first = typeof decodeRLERow === 'function' ? decodeRLERow(slices[0][0]) : slices[0][0];
+        const w = first.length;
+        const top = Math.max(1, Math.min(count, Math.ceil(count * 0.3)));
+        const mask = new Uint8Array(w * h);
+        for (let z = 0; z < top; z++) {
+          const rows = slices[z];
+          for (let y = 0; y < h; y++) {
+            const row = typeof decodeRLERow === 'function' ? decodeRLERow(rows[y]) : rows[y];
+            for (let x = 0; x < w; x++) if (row[x] !== '0' && parseInt(row[x], 36) > 0) mask[y * w + x] = 1;
+          }
+        }
+        let x0 = w, x1 = -1, y0 = h, y1 = -1, n = 0;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          if (!mask[y * w + x]) continue;
+          n++;
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+        if (!n) return null;
+        const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        const ox = Math.floor(w / 2), oy = Math.floor(h / 2);
+        return {
+          halfW: bw / 2, halfD: bh / 2,
+          cx: (x0 + x1 + 1) / 2 - ox, cy: (y0 + y1 + 1) / 2 - oy,
+          fill: n / (bw * bh)
         };
       }
 
@@ -993,8 +1027,17 @@
         const colors = shape.colorsByUse.map((i) => (a.pal || [])[i]).filter((c) => c && !c.startsWith('rgba')).slice(0, 4);
         const leafColors = colors.length ? colors : ['#6BBF59', '#3F8F3A'];
         const isSolid = kind === 'solid' || kind === 'destructible' || kind === 'fire';
+        // sólido retangular (casa, muro, caixa) ou comprido usa caixa orientada pela pegada da base;
+        // redondo/irregular segue no círculo
+        const f = shape.foot;
+        const boxy = isSolid && f && Math.max(f.halfW, f.halfD) >= 4
+          && (f.fill >= 0.86 || Math.max(f.halfW, f.halfD) / Math.max(0.5, Math.min(f.halfW, f.halfD)) >= 1.25);
+        const box = boxy ? {
+          halfW: Math.max(1, f.halfW - 0.5), halfD: Math.max(1, f.halfD - 0.5), offX: f.cx, offY: f.cy
+        } : {};
         PROP_COLLIDER_META[a.key] = {
-          mode: isSolid ? 'solid' : 'none',
+          ...box,
+          mode: boxy ? 'box' : (isSolid ? 'solid' : 'none'),
           // mesma proporção de antes (0.6 / 0.7 / 0.5 do meio-lado), mas sobre o tamanho REAL do modelo
           r: Math.max(3, shape.radius * 0.6),
           h: a.slices.length,
@@ -2098,7 +2141,8 @@
       }
 
       // ---- Casas modulares: alas (retângulos) + telhado por mapa de altura + anexos ----
-      // Escala fixa em voxels (personagem ~27 de altura): pé-direito 28–35, porta sempre maior que o personagem.
+      // Escala real fixa em voxels (humano ~28u ≈ 1,8 m → 1 m ≈ 15,5u): pé-direito 42–48 (~3 m),
+      // porta 34 × 15 (1,2× o humano), planta 74–130 × 58–106 (5–8 m). Os sliders escolhem dentro da faixa.
       const HOUSE_PLANS = { plan_i: 'I', plan_l: 'L', plan_c: 'C', plan_t: 'T', plan_cross: '+', plan_court: 'O' };
       const HOUSE_ROOFS = [['gable', '2 águas'], ['hip', '4 águas'], ['steep', 'Íngreme'], ['vault', 'Abóbada'], ['flat', 'Plano com ameias']];
       const HOUSE_WALLS = [['wood', 'Madeira'], ['stone', 'Pedra'], ['plaster', 'Reboco'], ['timber', 'Enxaimel']];
@@ -2119,18 +2163,19 @@
           balconyPct: num(o.balconyPct, 0, 0, 100)
         };
       }
+      const HOUSE_MAX = GRID_HARD_MAX;
       function layoutModularHouse(plan, width, height, depth, hp, seed) {
         const rng = makeRng((seed ^ 0x51ED) >>> 0);
         const roll = (pct) => rng() * 100 < pct;
-        let W = 16 + width * 2, Lm = 26 + depth * 4;
-        const storyH = Math.round(26 + height * 0.4);
-        const found = 3, ov = 2;
+        let W = 40 + width * 6, Lm = 60 + depth * 7;
+        const storyH = Math.round(40 + height * 0.36);
+        const found = 4, ov = 4;
         const pitch = hp.roofType === 'steep' ? 1.25 : (hp.roofType === 'flat' ? 0 : 0.8);
         const tower = roll(hp.towerPct), chimney = roll(hp.chimneyPct), porch = roll(hp.porchPct);
         const build = (W, Lm, floors) => {
           // C e pátio: alas laterais mais finas e fachada larga o bastante para sobrar o vão do meio
-          const Ws = (plan === 'C' || plan === 'O') ? Math.max(12, Math.round(W * 0.7)) : W;
-          if (plan === 'C' || plan === 'O') Lm = Math.max(Lm, 2 * Ws + 14);
+          const Ws = (plan === 'C' || plan === 'O') ? Math.max(28, Math.round(W * 0.7)) : W;
+          if (plan === 'C' || plan === 'O') Lm = Math.max(Lm, 2 * Ws + 30);
           const Ls = Math.round(Math.max(Lm * 0.62, plan === 'O' ? 2 * Ws : 0)), sf = Math.max(1, floors - 1);
           const w = [{ x0: -Lm / 2, x1: Lm / 2, y0: -W / 2, y1: W / 2, floors, main: true }];
           const back = (x0, x1, len, fl) => w.push({ x0, x1, y0: -W / 2 - len, y1: -W / 2 + 1, floors: fl });
@@ -2142,24 +2187,24 @@
           return w;
         };
         let floors = hp.floors, wings = build(W, Lm, floors);
-        const rT = Math.max(5, Math.round(W * 0.3));
+        const rT = Math.max(12, Math.round(W * 0.3));
         const roofOf = (wg) => (hp.roofType === 'flat' ? 3 : (hp.roofType === 'vault' ? Math.min(wg.x1 - wg.x0, wg.y1 - wg.y0) / 2 + ov : (Math.min(wg.x1 - wg.x0, wg.y1 - wg.y0) / 2 + ov) * pitch));
         const totalH = () => found + Math.max(...wings.map((wg) => wg.floors * storyH + roofOf(wg))) + (tower ? storyH * 0.7 + rT * 1.8 - roofOf(wings[0]) : 0) + 2;
-        while (floors > 1 && totalH() > 94) { floors--; wings = build(W, Lm, floors); }
-        // cabe na grade 96: encolhe as alas se a planta ficar larga demais
+        while (floors > 1 && totalH() > HOUSE_MAX - 4) { floors--; wings = build(W, Lm, floors); }
+        // cabe na grade: encolhe as alas se a planta ficar larga demais
         const span = () => {
           const xs = wings.flatMap((wg) => [wg.x0, wg.x1]), ys = wings.flatMap((wg) => [wg.y0, wg.y1]);
-          return Math.max(Math.max(...xs) - Math.min(...xs) + 2 * ov + (tower ? rT : 0), Math.max(...ys) - Math.min(...ys) + 2 * ov + (porch ? 8 : 0) + (tower ? rT : 0));
+          return Math.max(Math.max(...xs) - Math.min(...xs) + 2 * ov + (tower ? rT : 0), Math.max(...ys) - Math.min(...ys) + 2 * ov + (porch ? 16 : 0) + (tower ? rT : 0));
         };
-        for (let k = 0; k < 6 && span() > 90; k++) { const f = 88 / span(); W = Math.max(14, Math.round(W * f)); Lm = Math.max(18, Math.round(Lm * f)); wings = build(W, Lm, floors); }
+        for (let k = 0; k < 6 && span() > HOUSE_MAX - 6; k++) { const f = (HOUSE_MAX - 8) / span(); W = Math.max(40, Math.round(W * f)); Lm = Math.max(50, Math.round(Lm * f)); wings = build(W, Lm, floors); }
         // centraliza a planta (porta na frente, +Y)
         const xs = wings.flatMap((wg) => [wg.x0, wg.x1]), ys = wings.flatMap((wg) => [wg.y0, wg.y1]);
-        const mx = (Math.max(...xs) + Math.min(...xs)) / 2, my = (Math.max(...ys) + Math.min(...ys) + (porch ? 6 : 0)) / 2;
+        const mx = (Math.max(...xs) + Math.min(...xs)) / 2, my = (Math.max(...ys) + Math.min(...ys) + (porch ? 13 : 0)) / 2;
         for (const wg of wings) { wg.x0 -= mx; wg.x1 -= mx; wg.y0 -= my; wg.y1 -= my; wg.wallTop = found + wg.floors * storyH; }
         const main = wings[0];
         const balcony = main.floors >= 2 && roll(hp.balconyPct);
         const doorX = Math.round((rng() - 0.5) * (main.x1 - main.x0) * 0.3);
-        const Nh = Math.min(96, Math.max(32, 2 * Math.ceil((Math.max(span(), totalH()) + 4) / 2)));
+        const Nh = Math.min(HOUSE_MAX, Math.max(48, 2 * Math.ceil((Math.max(span(), totalH()) + 4) / 2)));
         return {
           wings, main, W, Lm, storyH, found, ov, pitch, floors, tower, chimney, porch, balcony, rT, doorX, N: Nh,
           towerC: [main.x1 - 1, main.y1 - 1], chimC: [main.x0 + (main.x1 - main.x0) * 0.25, main.y0 + (main.y1 - main.y0) * 0.35],
@@ -2422,16 +2467,16 @@
           const wallCol = (z, t, ix, iy, floorBase) => {
             const m = hp.wallMat;
             if (m === 'stone') {
-              const row = Math.floor(z / 3);
-              if (z % 3 === 0 || ((t + (row & 1) * 3) % 6) === 0) return SEC_D;
+              const row = Math.floor(z / 4);
+              if (z % 4 === 0 || ((t + (row & 1) * 5) % 10) === 0) return SEC_D;
               return (hash(ix, iy, row) & 3) ? SEC : SEC_L;
             }
             if (m === 'plaster') return (hash(ix, iy, z) % 9) ? MAIN_L : MAIN;
             if (m === 'timber') {
               const zr = z - floorBase;
               if (zr <= 1 || zr >= H.storyH - 2) return MAIN_D;
-              if ((t % 8) === 0) return MAIN_D;
-              if (((t + zr) % 8) === 0 && zr > 3 && zr < H.storyH - 4) return MAIN_D;
+              if ((t % 14) === 0) return MAIN_D;
+              if (((t + zr) % 14) === 0 && zr > 4 && zr < H.storyH - 5) return MAIN_D;
               return WHITE;
             }
             return ((z >> 1) & 1) ? MAIN : MAIN_D; // madeira: tábuas horizontais
@@ -2441,7 +2486,7 @@
             if (hp.roofMat === 'slate') return ((ix + iy + z) & 1) ? ACC_D : ACC;
             return (z % 3 === 0) ? ACC_D : ((((ix + iy) >> 1) + z) % 4 === 0 ? ACC_L : ACC); // telha
           };
-          const doorW = 8, doorH = H.storyH - 4;
+          const doorW = 15, doorH = Math.min(H.storyH - 6, 34);
           const towerTop = H.main.wallTop + Math.round(H.storyH * 0.7);
           for (let iy = 0; iy < N; iy++) {
             for (let ix = 0; ix < N; ix++) {
@@ -2474,11 +2519,11 @@
                       if (zr < doorH) c = (Math.abs(x - H.doorX) >= doorW / 2 - 0.6 || zr >= doorH - 1) ? ACC_D : ((Math.abs(x - H.doorX - doorW * 0.25) < 0.6 && Math.abs(zr - doorH * 0.5) < 0.6) ? ACC_L : MAIN_D);
                     } else {
                       // janelas por espaçamento, longe dos cantos
-                      const ph = ((t + H.winPhase) % 11 + 11) % 11;
-                      const nearCorner = !(isIn(ix + 3, iy) || !ny) || !(isIn(ix - 3, iy) || !ny) || !(isIn(ix, iy + 3) || !nx) || !(isIn(ix, iy - 3) || !nx);
+                      const ph = ((t + H.winPhase) % 26 + 26) % 26; // janela ~0,8 m (13u) a cada 26u
+                      const nearCorner = !(isIn(ix + 6, iy) || !ny) || !(isIn(ix - 6, iy) || !ny) || !(isIn(ix, iy + 6) || !nx) || !(isIn(ix, iy - 6) || !nx);
                       const w0 = Math.round(H.storyH * 0.32), w1 = Math.round(H.storyH * 0.72);
-                      if (!nearCorner && ph >= 3 && ph <= 7 && zr >= w0 && zr <= w1) {
-                        c = (ph === 3 || ph === 7 || zr === w0 || zr === w1) ? (hp.wallMat === 'stone' ? SEC_L : MAIN_D) : (((zr - w0) === Math.round((w1 - w0) / 2) || ph === 5) ? GEM_D : GEM);
+                      if (!nearCorner && ph >= 7 && ph <= 19 && zr >= w0 && zr <= w1) {
+                        c = (ph === 7 || ph === 19 || zr === w0 || zr === w1) ? (hp.wallMat === 'stone' ? SEC_L : MAIN_D) : (((zr - w0) === Math.round((w1 - w0) / 2) || ph === 13) ? GEM_D : GEM);
                       }
                     }
                   }
@@ -2489,38 +2534,38 @@
                 if (c) vol[z][iy * N + ix] = c;
               }
               // ameias do telhado plano
-              if (hp.roofType === 'flat' && edge && roofZ >= 0 && ((t >> 1) & 1)) for (let z = roofZ + 1; z <= Math.min(N - 1, roofZ + 3); z++) vol[z][iy * N + ix] = SEC_L;
+              if (hp.roofType === 'flat' && edge && roofZ >= 0 && ((t >> 2) & 1)) for (let z = roofZ + 1; z <= Math.min(N - 1, roofZ + 7); z++) vol[z][iy * N + ix] = SEC_L;
             }
           }
           // chaminé
           if (H.chimney && hp.roofType !== 'flat') {
             const [cxh, cyh] = H.chimC;
-            const top = Math.min(N - 1, H.main.wallTop + Math.round(roofProfile(H.main, cxh, cyh)) + 6);
-            for (let iy = Math.round(vc + cyh - 2); iy <= Math.round(vc + cyh + 2); iy++) for (let ix = Math.round(vc + cxh - 2); ix <= Math.round(vc + cxh + 2); ix++) {
+            const top = Math.min(N - 1, H.main.wallTop + Math.round(roofProfile(H.main, cxh, cyh)) + 12);
+            for (let iy = Math.round(vc + cyh - 4); iy <= Math.round(vc + cyh + 4); iy++) for (let ix = Math.round(vc + cxh - 4); ix <= Math.round(vc + cxh + 4); ix++) {
               if (ix < 0 || iy < 0 || ix >= N || iy >= N) continue;
-              for (let z = H.found; z <= top; z++) vol[z][iy * N + ix] = z >= top - 1 ? SEC_D : ((z + ix) % 3 ? SEC : SEC_L);
+              for (let z = H.found; z <= top; z++) vol[z][iy * N + ix] = z >= top - 2 ? SEC_D : ((Math.floor(z / 3) + (ix >> 2)) % 3 ? SEC : SEC_L);
             }
           }
           // varanda na porta: deck, 2 postes e cobertura
           if (H.porch) {
-            const pw = doorW / 2 + 5, pd = 7, slab = H.found + Math.round(H.storyH * 0.85);
+            const pw = doorW / 2 + 10, pd = 14, slab = H.found + Math.round(H.storyH * 0.85);
             for (let iy = Math.round(vc + H.main.y1 + 1); iy <= Math.round(vc + H.main.y1 + pd); iy++) for (let ix = Math.round(vc + H.doorX - pw); ix <= Math.round(vc + H.doorX + pw); ix++) {
               if (ix < 0 || iy < 0 || ix >= N || iy >= N) continue;
-              const dy = iy - (vc + H.main.y1), post = (Math.abs(ix - (vc + H.doorX - pw)) < 1.5 || Math.abs(ix - (vc + H.doorX + pw)) < 1.5) && dy > pd - 2;
+              const dy = iy - (vc + H.main.y1), post = (Math.abs(ix - (vc + H.doorX - pw)) < 2.5 || Math.abs(ix - (vc + H.doorX + pw)) < 2.5) && dy > pd - 4;
               for (let z = 0; z < H.found; z++) vol[z][iy * N + ix] = MAIN_D;
               if (post) for (let z = H.found; z < slab; z++) vol[z][iy * N + ix] = MAIN_D;
               const sz = slab + Math.round((pd - dy) * 0.5);
-              for (let z = sz; z <= Math.min(N - 1, sz + 1); z++) vol[z][iy * N + ix] = roofCol(ix, iy, z);
+              for (let z = sz; z <= Math.min(N - 1, sz + 2); z++) vol[z][iy * N + ix] = roofCol(ix, iy, z);
             }
           }
           // sacada no 2º andar
           if (H.balcony) {
             const bw = Math.round((H.main.x1 - H.main.x0) * 0.3), bz = H.found + H.storyH;
-            for (let iy = Math.round(vc + H.main.y1 + 1); iy <= Math.round(vc + H.main.y1 + 4); iy++) for (let ix = Math.round(vc - bw); ix <= Math.round(vc + bw); ix++) {
+            for (let iy = Math.round(vc + H.main.y1 + 1); iy <= Math.round(vc + H.main.y1 + 9); iy++) for (let ix = Math.round(vc - bw); ix <= Math.round(vc + bw); ix++) {
               if (ix < 0 || iy < 0 || ix >= N || iy >= N) continue;
-              vol[bz][iy * N + ix] = MAIN_D; vol[bz + 1][iy * N + ix] = MAIN_D;
-              const rail = iy === Math.round(vc + H.main.y1 + 4) || ix === Math.round(vc - bw) || ix === Math.round(vc + bw);
-              if (rail) for (let z = bz + 2; z <= bz + 5; z++) if (z === bz + 5 || (ix & 1)) vol[z][iy * N + ix] = MAIN_D;
+              vol[bz][iy * N + ix] = MAIN_D; vol[bz + 1][iy * N + ix] = MAIN_D; vol[bz + 2][iy * N + ix] = MAIN_D;
+              const rail = iy === Math.round(vc + H.main.y1 + 9) || ix === Math.round(vc - bw) || ix === Math.round(vc + bw);
+              if (rail) for (let z = bz + 3; z <= bz + 15; z++) if (z >= bz + 14 || (ix % 3) === 0 || (iy % 3) === 0) vol[z][iy * N + ix] = MAIN_D;
             }
           }
           // torre redonda no canto da frente (paredes de pedra + topo)
@@ -2537,13 +2582,13 @@
               for (let z = 0; z <= Math.min(N - 1, Math.max(top, capTop)); z++) {
                 let c = 0;
                 if (z <= top) {
-                  const slit = d > H.rT - 1.2 && (((Math.round(Math.atan2(dy, dx) * 4) & 3) === 0)) && (z % H.storyH) > H.storyH * 0.45 && (z % H.storyH) < H.storyH * 0.7;
+                  const slit = d > H.rT - 2.5 && (((Math.round(Math.atan2(dy, dx) * 4) & 3) === 0)) && (z % H.storyH) > H.storyH * 0.45 && (z % H.storyH) < H.storyH * 0.7;
                   c = slit ? GEM_D : (((Math.floor(z / 3) + Math.round(Math.atan2(dy, dx) * 3)) & 1) ? SEC : SEC_L);
                 } else if (z <= capTop) c = hp.towerRoof === 'dome' ? (z > capTop - 2 ? ACC_L : ACC) : roofCol(ix, iy, z);
                 if (c) vol[z][iy * N + ix] = c;
               }
-              if (hp.towerRoof === 'battlement' && d <= H.rT && d > H.rT - 1.5 && ((Math.round(Math.atan2(dy, dx) * 5) & 1))) {
-                for (let z = towerTop + 1; z <= Math.min(N - 1, towerTop + 3); z++) vol[z][iy * N + ix] = SEC_L;
+              if (hp.towerRoof === 'battlement' && d <= H.rT && d > H.rT - 3 && ((Math.round(Math.atan2(dy, dx) * 5) & 1))) {
+                for (let z = towerTop + 1; z <= Math.min(N - 1, towerTop + 7); z++) vol[z][iy * N + ix] = SEC_L;
               }
             }
           }

@@ -1054,6 +1054,7 @@ const sandbox = {
     if (mx < 0 || my < 0 || mx >= mw || my >= mh) return null;
     return sandbox.hmap[my * mw + mx];
   },
+  drawSlice: (g, m, z, dx, dy) => g.drawImage(m.sheet, z * m.w, 0, m.w, m.h, dx, dy, m.w, m.h),
   window: {
     __IS_STUDIO__: true, innerWidth: 640, innerHeight: 480, devicePixelRatio: 1,
     location: { search: '', href: 'http://localhost/studio/index.html' },
@@ -1608,6 +1609,7 @@ const sandbox = {
   URLSearchParams, Event: class { constructor(t){ this.type = t; } }, console, confirm: () => true,
   propModels: {}, PROP_COLLIDER_META: {}, DESTRUCTIBLE_META: {}, FOLIAGE_META: {},
   buildSliceSheet: (data, pal) => ({ count: data.length, w: data[0].length, h: data[0].length, sheet: { width: data.length * data[0].length, height: data[0].length } }),
+  drawSlice: (g, m, z, dx, dy) => g.drawImage(m.sheet, z * m.w, 0, m.w, m.h, dx, dy, m.w, m.h),
   __prevDraws: prevDraws,
   __prevStrokes: prevStrokes,
   __offscreenLogs: offscreenLogs,

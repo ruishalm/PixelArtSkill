@@ -79,7 +79,7 @@
     // é aplicada ao desenhar, em faixas horizontais deslocadas (bf = (fatia/topo)², como no desenho por fatia).
     // Cache LRU com teto de memória e no máximo IMPOSTOR_BUILDS_PER_FRAME novos por quadro (girar a câmera).
     const IMPOSTOR_ANG_STEPS = 256;
-    const IMPOSTOR_BUDGET = 48 * 1024 * 1024;
+    const IMPOSTOR_BUDGET = 128 * 1024 * 1024; // modelos em escala real (casa ~0,5 MB por ângulo)
     const IMPOSTOR_BUILDS_PER_FRAME = 10;
     const impostorCache = new Map();
     let impostorBytes = 0;
@@ -91,15 +91,32 @@
       if (!id) { id = impostorNextId++; impostorModelIds.set(m, id); }
       return id;
     }
-    function clearImpostorCache() { impostorCache.clear(); impostorBytes = 0; }
+    // ângulos em cache por (modelo, escala, altura, recorte, squash): na falta do exato, usa o mais próximo
+    const impostorAngles = new Map();
+    const IMPOSTOR_NEAR_MAX = 40; // até ~56° de erro só enquanto falta o exato (some em 1–2 quadros parado)
+    function clearImpostorCache() { impostorCache.clear(); impostorAngles.clear(); impostorBytes = 0; }
     function getPropImpostor(model, selfAngle, scale, nZ, maxSliceIdx) {
       const TWO_PI = Math.PI * 2;
-      const aq = ((Math.round(((turn + selfAngle) / TWO_PI) * IMPOSTOR_ANG_STEPS) % IMPOSTOR_ANG_STEPS) + IMPOSTOR_ANG_STEPS) % IMPOSTOR_ANG_STEPS;
+      // girando a câmera: passos de 4 (64 ângulos) para reaproveitar mais; parada: 256 passos
+      const turning = typeof targetTurn !== 'undefined' && Math.abs(targetTurn - turn) > 0.002;
+      let aq = ((Math.round(((turn + selfAngle) / TWO_PI) * IMPOSTOR_ANG_STEPS) % IMPOSTOR_ANG_STEPS) + IMPOSTOR_ANG_STEPS) % IMPOSTOR_ANG_STEPS;
+      if (turning) aq = (Math.round(aq / 4) * 4) % IMPOSTOR_ANG_STEPS;
       const sq = Math.round(scale * 25) / 25;
-      const key = `${impostorModelId(model)}|${aq}|${sq}|${nZ}|${maxSliceIdx}|${squash.toFixed(3)}`;
+      const base = `${impostorModelId(model)}|${sq}|${nZ}|${maxSliceIdx}|${squash.toFixed(3)}`;
+      const key = `${base}|${aq}`;
       let imp = impostorCache.get(key);
       if (imp) { impostorCache.delete(key); impostorCache.set(key, imp); return imp; }
-      if (impostorBuildsLeft <= 0) return null;
+      if (impostorBuildsLeft <= 0) {
+        // sem orçamento: o ângulo em cache mais próximo (o exato sai nos próximos quadros)
+        const angs = impostorAngles.get(base);
+        if (!angs) return null;
+        let best = -1, bestD = IMPOSTOR_NEAR_MAX + 1;
+        for (const a of angs) {
+          const d0 = Math.abs(a - aq), d = Math.min(d0, IMPOSTOR_ANG_STEPS - d0);
+          if (d < bestD) { bestD = d; best = a; }
+        }
+        return best >= 0 ? (impostorCache.get(`${base}|${best}`) || null) : null;
+      }
       impostorBuildsLeft--;
 
       const a = (aq / IMPOSTOR_ANG_STEPS) * TWO_PI;
@@ -125,13 +142,18 @@
         const sz = Math.min(maxSliceIdx, Math.floor(k / sq));
         rowBend[y] = model.count > 1 ? Math.pow(sz / (model.count - 1), 2) : 0;
       }
-      imp = { canvas: cv, ax, ay, W, H, rowBend, bytes: W * H * 4 };
+      imp = { canvas: cv, ax, ay, W, H, rowBend, bytes: W * H * 4, base, aq };
       impostorCache.set(key, imp);
       impostorBytes += imp.bytes;
+      if (!impostorAngles.has(base)) impostorAngles.set(base, new Set());
+      impostorAngles.get(base).add(aq);
       while (impostorBytes > IMPOSTOR_BUDGET && impostorCache.size > 1) {
         const oldest = impostorCache.keys().next().value;
-        impostorBytes -= impostorCache.get(oldest).bytes;
+        const old = impostorCache.get(oldest);
+        impostorBytes -= old.bytes;
         impostorCache.delete(oldest);
+        const set = impostorAngles.get(old.base);
+        if (set) { set.delete(old.aq); if (!set.size) impostorAngles.delete(old.base); }
       }
       return imp;
     }
@@ -214,7 +236,8 @@
         camX += (Math.random() - 0.5) * 2 * sAmp;
         camY += (Math.random() - 0.5) * 2 * sAmp;
       }
-      impostorBuildsLeft = IMPOSTOR_BUILDS_PER_FRAME;
+      // girando: poucas construções por quadro (o ângulo mais próximo em cache cobre o resto)
+      impostorBuildsLeft = (typeof targetTurn !== 'undefined' && Math.abs(targetTurn - turn) > 0.002) ? 3 : IMPOSTOR_BUILDS_PER_FRAME;
       try {
       // 1. Céu + Nuvens (ou fundo do abismo / cor livre do projeto)
       const customBg = typeof drawVoidBackground === 'function' && drawVoidBackground(lowCtx, LOW_W, LOW_H);
