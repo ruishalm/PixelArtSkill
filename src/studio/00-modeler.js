@@ -2043,8 +2043,11 @@
           ['chest_flat', 'Baú reto'],
           ['crate', 'Caixote'],
           ['basket', 'Cesto'],
-          ['sack', 'Saco'],
-          ['table', 'Mesa / Altar']
+          ['sack', 'Saco']
+        ],
+        furniture: [
+          ['table', 'Mesa'], ['round_table', 'Mesa redonda'], ['chair', 'Cadeira'], ['stool', 'Banqueta'], ['bench', 'Banco'],
+          ['shelf', 'Estante com livros'], ['wardrobe', 'Armário'], ['bed', 'Cama'], ['counter', 'Balcão'], ['altar', 'Altar']
         ],
         rock: [
           ['boulder', '🪨 Pedregulho'],
@@ -2096,7 +2099,7 @@
       // Independe da grade — antes o modelo crescia junto com N (um barril em 64 ficava quase 3x maior que em 24).
       const CONTAINER_REAL_H = {
         vase: [7, 14], amphora: [11, 18], jug: [6, 11], pot: [5, 9], bottle: [4, 9], urn: [9, 16], cauldron: [8, 13],
-        barrel: [12, 17], chest_round: [9, 13], chest_flat: [8, 12], crate: [8, 14], basket: [6, 10], sack: [7, 12], table: [12, 16]
+        barrel: [12, 17], chest_round: [9, 13], chest_flat: [8, 12], crate: [8, 14], basket: [6, 10], sack: [7, 12]
       };
       function containerRealScale(subtype, width, height) {
         const R = CONTAINER_REAL_H[subtype] || [8, 14];
@@ -2188,6 +2191,30 @@
         return { head: spec.head, L, headW, headH, grip, guard, bladeW, wMul, N };
       }
 
+      // ---- Móveis: escala real (1 voxel = 1u, humano ~28u ≈ 1,8 m → 1 m ≈ 15,5u), frente para +Y ----
+      // h = faixa de altura (slider de altura), a = comprimento/largura (slider de largura), b = profundidade (slider de espessura)
+      const FURN_SPECS = {
+        table: { h: [11, 13], a: [18, 28], b: [11, 15] },
+        round_table: { h: [11, 13], a: [12, 18], b: [12, 18] },
+        chair: { h: [13, 15], a: [7, 9], b: [7, 9] },
+        stool: { h: [7, 9], a: [6, 8], b: [6, 8] },
+        bench: { h: [7, 8], a: [20, 30], b: [5, 6] },
+        shelf: { h: [26, 30], a: [12, 18], b: [5, 6] },
+        wardrobe: { h: [28, 31], a: [14, 20], b: [8, 9] },
+        bed: { h: [12, 15], a: [15, 24], b: [30, 33] },
+        counter: { h: [14, 16], a: [22, 36], b: [7, 9] },
+        altar: { h: [13, 16], a: [16, 22], b: [9, 12] }
+      };
+      function furnLayout(subtype, width, height, depth) {
+        const sp = FURN_SPECS[subtype] || FURN_SPECS.table;
+        const pick = (r, f) => r[0] + (r[1] - r[0]) * Math.max(0, Math.min(1, f));
+        const even = (v) => Math.max(2, 2 * Math.round(v / 2));
+        const H = Math.round(pick(sp.h, (height - 6) / 16));
+        const A = even(pick(sp.a, (width - 3) / 8));
+        const B = even(pick(sp.b, (depth - 2) / 8));
+        const N = Math.max(12, Math.min(GRID_MAX, even(Math.max(H + 4, A + 4, B + 4))));
+        return { H, A, B, N };
+      }
       // ---- Casas modulares: alas (retângulos) + telhado por mapa de altura + anexos ----
       // Escala real fixa em voxels (humano ~28u ≈ 1,8 m → 1 m ≈ 15,5u): pé-direito 42–48 (~3 m),
       // porta 34 × 15 (1,2× o humano), planta 74–130 × 58–106 (5–8 m). Os sliders escolhem dentro da faixa.
@@ -2367,7 +2394,12 @@
         const rng = makeRng(seed);
         pushUndo('gen-prop');
         editingKey = null;
-        let houseLay = null, houseParams = null, realScale = null, toolLay = null, toolParams = null;
+        let houseLay = null, houseParams = null, realScale = null, toolLay = null, toolParams = null, furnLay = null;
+        if (family === 'furniture') {
+          furnLay = furnLayout(subtype, width, height, depth);
+          realScale = { sReal: 1, N: furnLay.N };
+          if (N !== realScale.N) newVolume(realScale.N, GRID_HARD_MAX);
+        }
         if (family === 'weapon') {
           toolParams = { toolHead: String(o.toolHead || 'auto'), toolGuard: String(o.toolGuard || 'auto'), toolGrip: Number(o.toolGrip) || 100 };
           toolLay = toolLayout(subtype, width, height, toolParams);
@@ -2910,16 +2942,6 @@
               const isBand = detail >= 1 && (Math.abs(lz - topZ * 0.22) < 0.8 || Math.abs(lz - topZ * 0.78) < 0.8);
               pEllip(0, 0, lz, rad * bulge, rad * bulge, 0.55, isBand ? SEC : MAIN);
             }
-          } else if (subtype === 'table') {
-            const legTop = Math.max(3.5, topZ - 2.0);
-            for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-              pBox(sx * (hw - 1.4), sx * (hw - 0.2), sy * (hd - 1.4), sy * (hd - 0.2), 0, legTop, MAIN_D);
-            }
-            pBox(-hw, hw, -hd, hd, legTop, topZ, (lx, ly) => (detail >= 1 && (Math.abs(lx) > hw - 1.0 || Math.abs(ly) > hd - 1.0)) ? ACC : MAIN_L);
-            if (detail >= 2) {
-              pBox(-1.0, 1.0, -1.0, 1.0, topZ, topZ + 2.4, WHITE);
-              pEllip(0, 0, topZ + 3.0, 0.8, 0.8, 0.9, ACC_L);
-            }
           } else if (subtype === 'crate') {
             pBox(-hw, hw, -hd, hd, 0, topZ, (lx, ly, lz) => {
               const rim = detail >= 1 && (Math.abs(lx) >= hw - 1.1 || Math.abs(ly) >= hd - 1.1 || lz < 1.1 || lz > topZ - 1.1 || Math.abs(lx - ly) < 0.9);
@@ -2997,6 +3019,101 @@
                 }
               }
             }
+          }
+        } else if (family === 'furniture') {
+          // Móveis em escala real. Coordenadas inteiras: coluna k = voxel k a partir do centro (−A/2 … A/2−1);
+          // z = camada (0 = chão). Frente para +Y.
+          outKind = 'solid';
+          const { H, A, B } = furnLay;
+          const box = (xa, xb, ya, yb, za, zb, c) => pBox(xa + 0.5, xb + 0.5, ya + 0.5, yb + 0.5, za, zb, c);
+          const x0 = -A / 2, x1 = A / 2 - 1, y0 = -B / 2, y1 = B / 2 - 1;
+          const wood = (lx, ly, lz) => (detail >= 1 && ((Math.floor(lx + 100) % 4) === 0)) ? MAIN_D : MAIN; // veio das tábuas
+          const legs = (xa, xb, ya, yb, zTop, t = 1) => {
+            for (const lx of [xa, xb - t + 1]) for (const ly of [ya, yb - t + 1]) box(lx, lx + t - 1, ly, ly + t - 1, 0, zTop, MAIN_D);
+          };
+          if (subtype === 'table') {
+            box(x0, x1, y0, y1, H - 2, H - 1, (lx) => (detail >= 1 && (Math.abs(lx) > A / 2 - 1)) ? MAIN_D : MAIN_L);
+            legs(x0 + 1, x1 - 1, y0 + 1, y1 - 1, H - 3, 2);
+            if (detail >= 1) { box(x0 + 1, x1 - 1, y0 + 1, y0 + 1, H - 4, H - 3, MAIN_D); box(x0 + 1, x1 - 1, y1 - 1, y1 - 1, H - 4, H - 3, MAIN_D); }
+            if (detail >= 2) { box(-1, 0, -1, 0, H, H + 1, SEC); box(2, 3, 0, 1, H, H, WHITE); } // jarro e prato
+          } else if (subtype === 'round_table') {
+            const r = A / 2;
+            for (let x = -r; x < r; x++) for (let y = -r; y < r; y++) {
+              const d = Math.hypot(x + 0.5, y + 0.5);
+              if (d <= r) box(x, x, y, y, H - 2, H - 1, d > r - 1 && detail >= 1 ? MAIN_D : MAIN_L);
+            }
+            box(-1, 0, -1, 0, 1, H - 3, MAIN_D); // pé central
+            box(-3, 2, -1, 0, 0, 0, MAIN_D); box(-1, 0, -3, 2, 0, 0, MAIN_D); // base em cruz
+          } else if (subtype === 'chair') {
+            const sh = 7;
+            box(x0, x1, y0, y1, sh - 1, sh, MAIN);
+            legs(x0, x1, y0, y1, sh - 2);
+            box(x0, x0, y0, y0, sh + 1, H, MAIN_D); box(x1, x1, y0, y0, sh + 1, H, MAIN_D); // pés do encosto
+            box(x0, x1, y0, y0, H - 1, H, MAIN_L); // travessa de cima
+            for (let z = sh + 2; z < H - 1; z += 2) if (detail >= 1) box(x0 + 1, x1 - 1, y0, y0, z, z, MAIN); // ripas
+            if (detail >= 2) box(x0 + 1, x1 - 1, y0 + 1, y1 - 1, sh + 1, sh + 1, ACC); // almofada
+          } else if (subtype === 'stool') {
+            const r = A / 2;
+            for (let x = -r; x < r; x++) for (let y = -r; y < r; y++) if (Math.hypot(x + 0.5, y + 0.5) <= r) box(x, x, y, y, H - 1, H - 1, MAIN_L);
+            for (const [lx, ly] of [[-r + 1, -r + 1], [r - 2, -r + 1], [-r + 1, r - 2], [r - 2, r - 2]]) box(lx, lx, ly, ly, 0, H - 2, MAIN_D);
+            if (detail >= 1) box(-r + 1, r - 2, -r + 1, -r + 1, 2, 2, MAIN_D);
+          } else if (subtype === 'bench') {
+            box(x0, x1, y0, y1, H - 2, H - 1, wood);
+            for (const lx of [x0 + 2, x1 - 3]) box(lx, lx + 1, y0, y1, 0, H - 3, MAIN_D); // cavaletes
+            if (detail >= 1) box(x0 + 3, x1 - 3, -1, 0, 2, 2, MAIN_D);
+          } else if (subtype === 'shelf') {
+            box(x0, x0, y0, y1, 0, H - 1, MAIN_D); box(x1, x1, y0, y1, 0, H - 1, MAIN_D); // laterais
+            box(x0, x1, y0, y0, 0, H - 1, MAIN_D); // fundo
+            box(x0, x1, y0, y1, H - 1, H - 1, MAIN_L); // topo
+            const shelves = Math.max(3, Math.round((H - 2) / 6));
+            const step = (H - 2) / shelves;
+            const BOOKS = [GEM_D, GEM, ACC_D, ACC, SEC, MAIN_L, WHITE];
+            for (let k = 0; k < shelves; k++) {
+              const z = Math.round(k * step);
+              box(x0, x1, y0, y1, z, z, MAIN);
+              if (detail < 1) continue;
+              for (let x = x0 + 1; x <= x1 - 1; x++) {
+                if (rng() < 0.18) continue; // vão entre livros
+                const bh = Math.min(Math.floor(step) - 1, 3 + Math.floor(rng() * 3));
+                box(x, x, y0 + 1, y1 - 1, z + 1, z + bh, BOOKS[Math.floor(rng() * BOOKS.length)]);
+              }
+            }
+          } else if (subtype === 'wardrobe') {
+            box(x0, x1, y0, y1, 1, H - 2, (lx, ly) => (ly > y1 && Math.abs(lx) < 0.6 && detail >= 1) ? MAIN_D : MAIN); // corpo (fresta das portas na frente)
+            box(x0, x1, y0, y1, H - 1, H - 1, MAIN_L); // cornija
+            legs(x0, x1, y0, y1, 0);
+            box(-2, -2, y1 + 1, y1 + 1, Math.round(H * 0.5) - 1, Math.round(H * 0.5) + 1, SEC); // puxadores
+            box(1, 1, y1 + 1, y1 + 1, Math.round(H * 0.5) - 1, Math.round(H * 0.5) + 1, SEC);
+            if (detail >= 1) box(-1, 0, y1, y1, 2, H - 3, MAIN_D);
+          } else if (subtype === 'bed') {
+            // A = largura (solteiro → casal), B = comprimento; cabeceira atrás (−Y)
+            const mz = 7;
+            legs(x0, x1, y0, y1, 2, 2);
+            box(x0, x1, y0, y1, 3, 4, MAIN); // estrado
+            box(x0 + 1, x1 - 1, y0 + 2, y1 - 1, 5, mz - 1, WHITE); // colchão
+            box(x0 + 1, x1 - 1, y0 + 8, y1 - 1, mz, mz, ACC); // cobertor
+            if (detail >= 1) { box(x0, x0, y0 + 8, y1 - 1, 4, mz, ACC_D); box(x1, x1, y0 + 8, y1 - 1, 4, mz, ACC_D); } // dobra caindo dos lados
+            const pw = A >= 20 ? 2 : 1; // casal: 2 travesseiros
+            for (let i = 0; i < pw; i++) {
+              const px0 = pw === 1 ? x0 + 3 : (i === 0 ? x0 + 2 : 1), px1 = pw === 1 ? x1 - 3 : (i === 0 ? -2 : x1 - 2);
+              box(px0, px1, y0 + 2, y0 + 5, mz, mz + 1, WHITE);
+            }
+            box(x0, x1, y0, y0 + 1, 0, H, (lx, ly, lz) => lz >= H - 1 ? MAIN_L : MAIN); // cabeceira
+            box(x0, x1, y1, y1, 0, mz + 1, MAIN_D); // pé da cama
+          } else if (subtype === 'counter') {
+            box(x0, x1, y0, y1, 0, H - 2, (lx, ly) => (ly > y1 - 0.6 && detail >= 1 && (Math.floor(lx + 100) % 5) === 0) ? MAIN_D : MAIN); // corpo com painéis
+            box(x0 - 1, x1 + 1, y0, y1 + 1, H - 1, H - 1, MAIN_L); // tampo com beiral
+            if (detail >= 1) box(x0, x1, y1, y1, 0, 0, MAIN_D); // rodapé
+            if (detail >= 2) { box(x0 + 3, x0 + 4, -1, 0, H, H + 2, SEC); box(x1 - 6, x1 - 3, -1, 0, H, H, ACC); }
+          } else {
+            // altar: bloco de pedra com toalha e velas
+            box(x0 + 1, x1 - 1, y0 + 1, y1 - 1, 0, 1, SEC_D); // degrau
+            box(x0, x1, y0, y1, 2, H - 1, (lx, ly, lz) => ((Math.floor(lz / 3) + Math.floor((lx + 100) / 4)) & 1) ? SEC : SEC_L);
+            if (detail >= 1) {
+              box(-3, 2, y0, y1, H, H, ACC); // toalha
+              box(-3, 2, y1 + 1, y1 + 1, H - 5, H, ACC);
+            }
+            if (detail >= 2) for (const cx0 of [x0 + 1, x1 - 1]) { box(cx0, cx0, 0, 0, H, H + 2, WHITE); box(cx0, cx0, 0, 0, H + 3, H + 3, ACC_L); }
           }
         } else {
           // plant: mushroom, cluster, flower, cactus
