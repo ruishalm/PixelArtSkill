@@ -16,7 +16,8 @@
       const PLAYER = () => !!window.__STUDIO_BOOT__;
 
       // ---------- definição (salva no projeto / arquivo de jogo) ----------
-      const emptyDef = () => ({ v: 1, items: [], gathers: [], recipes: [], start: [], modules: [] });
+      const emptyDef = () => ({ v: 1, items: [], gathers: [], recipes: [], start: [], shops: [], chests: [], texts: [], modules: [] });
+      const TEXT_ON = ['any', 'read', 'door', 'enter', 'use', 'open', 'shop'];
       let def = emptyDef();
       const clone = (o) => JSON.parse(JSON.stringify(o));
       const slugId = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
@@ -40,6 +41,23 @@
           out.recipes.push({ id: slugId(r.id || r.out) || 'receita', in: ins, out: slugId(r.out), n: num(r.n, 1, 999, 1), near: r.near ? String(r.near) : '' });
         }
         for (const s of d.start || []) { const id = slugId(s.item); if (id) out.start.push({ item: id, n: num(s.n, 1, 9999, 1) }); }
+        const lines = (list, f) => (Array.isArray(list) ? list : []).map(f).filter(Boolean).slice(0, 40);
+        for (const sh of d.shops || []) {
+          if (!sh || !sh.at) continue;
+          out.shops.push({
+            name: String(sh.name || 'Loja').slice(0, 40), at: String(sh.at), coin: slugId(sh.coin) || 'moeda',
+            sells: lines(sh.sells, (x) => (x && slugId(x.item) ? { item: slugId(x.item), price: num(x.price, 0, 99999, 1) } : null)),
+            buys: lines(sh.buys, (x) => (x && slugId(x.item) ? { item: slugId(x.item), price: num(x.price, 0, 99999, 1) } : null))
+          });
+        }
+        for (const c of d.chests || []) {
+          if (!c || !c.at) continue;
+          out.chests.push({ at: String(c.at), loot: lines(c.loot, (x) => (x && slugId(x.item) ? { item: slugId(x.item), n: num(x.n, 1, 9999, 1) } : null)) });
+        }
+        for (const t of d.texts || []) {
+          if (!t || !t.at) continue;
+          out.texts.push({ at: String(t.at), on: TEXT_ON.includes(t.on) ? t.on : 'any', title: String(t.title || '').slice(0, 60), text: String(t.text || '').slice(0, 4000) });
+        }
         for (const m of d.modules || []) out.modules.push({ name: String(m.name || 'módulo').slice(0, 60), code: String(m.code || ''), on: m.on !== false });
         return out;
       }
@@ -59,7 +77,7 @@
         try { return JSON.parse(localStorage.getItem(saveKey()) || '{}'); } catch (_) { return {}; }
       }
       function writeSave(data) {
-        if (!PLAYER()) { Object.keys(memSave).forEach((k) => delete memSave[k]); Object.assign(memSave, data); return; }
+        if (!PLAYER()) { if (data !== memSave) { Object.keys(memSave).forEach((k) => delete memSave[k]); Object.assign(memSave, data); } return; } // mesmo objeto: limpar apagaria o progresso
         try { localStorage.setItem(saveKey(), JSON.stringify(data)); } catch (_) {}
       }
       let saveData = {};
@@ -233,6 +251,14 @@
       function sources(how) {
         const out = [];
         const add = (key, name) => { if (!out.some((o) => o.key === key)) out.push({ key, name }); };
+        if (how === 'shop' || how === 'open' || how === 'text') {
+          const IM = window.INTERACT_META || {};
+          const has = (key) => (IM[key] || []).some((p) => how === 'text' || p.type === how);
+          add('*', how === 'shop' ? 'Qualquer banca/balcão' : (how === 'open' ? 'Qualquer baú/armário' : 'Qualquer objeto'));
+          if (S.groups && S.groups.list) for (const g of S.groups.list) if (has(`grp_${g.id}_0`)) add(`grp_${g.id}_*`, g.name);
+          if (window.StudioModeler) for (const a of window.StudioModeler.exportAssets()) if (has(a.key)) add(a.key, a.name);
+          return out;
+        }
         if (how === 'pick') { add('wood_log', BUILTIN_NAMES.wood_log); add('stone_chunk', BUILTIN_NAMES.stone_chunk); }
         if (how === 'break') {
           add('flora_*', 'Qualquer árvore/arbusto');
@@ -364,6 +390,59 @@
         } catch (err) { reportError(err, m.name); return false; }
       }
 
+      // ---------- lojas, baús e textos (tabelas da aba Jogo) ----------
+      // regra mais específica vence: chave exata > grupo/prefixo* > '*'
+      function bestRule(list, key, ok = () => true) {
+        let best = null, rank = -1;
+        for (const r of list) {
+          if (!ok(r) || !matchKey(r.at, key)) continue;
+          const k = r.at === '*' ? 0 : (r.at.endsWith('*') ? 1 : 2);
+          if (k > rank) { rank = k; best = r; }
+        }
+        return best;
+      }
+      function openShop(sh) {
+        const coin = itemOf(sh.coin);
+        const html = `<p>Você tem <b>${count(sh.coin)}</b> ${esc(coin.name)}.</p>`
+          + (sh.sells.length || sh.buys.length ? '' : '<p>Nada à venda.</p>');
+        const buttons = [];
+        for (const x of sh.sells) {
+          const it = itemOf(x.item);
+          buttons.push({ label: `Comprar ${it.name} · ${x.price} ${coin.name}`, onClick: () => {
+            if (count(sh.coin) < x.price) toast(`Falta ${coin.name}`);
+            else if (addItem(x.item, 1, true)) { removeItem(sh.coin, x.price); toast(`Comprou ${it.name}`); emit('buy', x.item, x.price, sh.name); }
+            openShop(sh);
+          } });
+        }
+        for (const x of sh.buys) {
+          const it = itemOf(x.item);
+          buttons.push({ label: `Vender ${it.name} · ${x.price} ${coin.name}`, onClick: () => {
+            if (!count(x.item)) toast(`Você não tem ${it.name}`);
+            else { removeItem(x.item, 1); addItem(sh.coin, x.price, true); toast(`Vendeu ${it.name}`); emit('sell', x.item, x.price, sh.name); }
+            openShop(sh);
+          } });
+        }
+        api.ui.open(sh.name, html, buttons);
+      }
+      function openChest(ch, e) {
+        const id = `${e.key}@${Math.round(e.x)},${Math.round(e.y)}`;
+        saveData.looted = saveData.looted || {};
+        if (saveData.looted[id] || !ch.loot.length) { toast('Vazio.'); return; }
+        const got = [];
+        for (const l of ch.loot) { const n = addItem(l.item, l.n, true); if (n) got.push(`${n} ${itemOf(l.item).name}`); }
+        saveData.looted[id] = 1;
+        persistSoon();
+        toast(got.length ? 'Achou: ' + got.join(', ') : 'Mochila cheia.');
+        emit('loot', e.key, ch.loot.map((l) => ({ ...l })));
+      }
+      function tableInteract(e) {
+        if (!e || e.handled) return;
+        if (e.type === 'shop') { const sh = bestRule(def.shops, e.key); if (sh) { e.preventDefault(); openShop(sh); return; } }
+        if (e.type === 'open') { const ch = bestRule(def.chests, e.key); if (ch) { e.preventDefault(); openChest(ch, e); return; } }
+        const tx = bestRule(def.texts, e.key, (t) => t.on === 'any' || t.on === e.type);
+        if (tx) { e.preventDefault(); api.ui.open(tx.title || sourceName(e.key), tx.text.split(String.fromCharCode(10))); }
+      }
+
       // ---------- início / fim de uma partida ----------
       function start() {
         if (playing) return;
@@ -374,11 +453,13 @@
         recipes = def.recipes.map(clone);
         gathers = def.gathers.map(clone);
         saveData = readSave();
+        if (!PLAYER()) Object.keys(memSave).forEach((k) => delete memSave[k]); // editor: cada Testar começa do zero
         inv = new Map();
         if (saveData.inv) for (const [id, n] of Object.entries(saveData.inv)) inv.set(id, n);
         else for (const s of def.start) inv.set(s.item, (inv.get(s.item) || 0) + s.n);
         for (const m of def.modules) if (m.on) runModule(m);
-        const anything = items.size || recipes.length || gathers.length || inv.size || def.modules.some((m) => m.on);
+        (hooks.interact = hooks.interact || []).push(tableInteract);
+        const anything = items.size || recipes.length || gathers.length || inv.size || def.modules.some((m) => m.on) || def.shops.length || def.chests.length;
         hud.hidden = !anything;
         panel.hidden = true; panelUi = null;
         renderBar();

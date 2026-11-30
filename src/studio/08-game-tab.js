@@ -8,6 +8,7 @@
       if (!S || !S.gameDef || !box || window.__STUDIO_BOOT__) return;
       const G = S.gameDef;
       const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const TEXT_ON = [['any', 'qualquer ação'], ['read', 'Ler'], ['door', 'Porta'], ['enter', 'Entrar'], ['use', 'Usar / orar'], ['open', 'Abrir'], ['shop', 'Comprar']];
       const EQUIP = [['', '—'], ['tool_axe', 'Machado'], ['tool_pickaxe', 'Picareta'], ['tool_hoe', 'Enxada']];
       const COLORS = ['#8B5A2B', '#9CA3AF', '#D97706', '#16A34A', '#2563EB', '#DC2626', '#A855F7', '#F59E0B'];
       let d = G.get();
@@ -60,7 +61,7 @@ export default function (game) {
         d = G.get();
         const errs = S.gameApi && S.gameApi.api.errors.length ? S.gameApi.api.errors.slice(-3) : [];
         box.innerHTML = `
-          <div class="gd-intro">Regras do jogo. Valem no <b>Testar</b> e no jogo exportado. No jogo: <b>F</b> quebra, <b>G</b> pega, <b>I</b> abre a mochila.</div>
+          <div class="gd-intro">Regras do jogo. Valem no <b>Testar</b> e no jogo exportado. No jogo: <b>F</b> quebra ou interage (sentar, porta, loja…), <b>G</b> pega, <b>I</b> abre a mochila.</div>
           <div class="sec-title gd-head">Itens <button class="gd-add" data-add="item">+ item</button></div>
           ${d.items.map((it, i) => `<div class="gd-row" data-i="${i}">
               <input type="color" data-f="item.color" value="${esc(it.color)}" title="Cor do item">
@@ -89,6 +90,29 @@ export default function (game) {
           <div class="sec-title gd-head">Mochila inicial <button class="gd-add" data-add="start" ${d.items.length ? '' : 'disabled'}>+ item</button></div>
           ${d.start.map((s, i) => `<div class="gd-row" data-i="${i}"><input class="seed-input gd-num" type="number" min="1" data-f="start.n" value="${s.n}">
               <select class="seed-input gd-grow" data-f="start.item">${itemOpts(s.item)}</select><button class="gd-del" data-del="start">✕</button></div>`).join('') || '<div class="gd-empty">Começa vazia.</div>'}
+          <div class="sec-title gd-head">Lojas <button class="gd-add" data-add="shop" ${d.items.length ? '' : 'disabled'}>+ loja</button></div>
+          ${d.shops.map((sh, i) => `<div class="gd-recipe" data-i="${i}">
+              <div class="gd-row"><input class="mtxt gd-grow" data-f="shop.name" value="${esc(sh.name)}" maxlength="40" title="Nome da loja">
+                <button class="gd-del" data-del="shop" title="Remover loja">✕</button></div>
+              <div class="gd-row"><small>em</small><select class="seed-input gd-grow" data-f="shop.at">${srcOpts('shop', sh.at)}</select></div>
+              <div class="gd-row"><small>moeda</small><select class="seed-input gd-grow" data-f="shop.coin">${itemOpts(sh.coin)}</select></div>
+              ${sh.sells.map((x, j) => `<div class="gd-row"><small>vende</small><select class="seed-input gd-grow" data-f="sell.item" data-j="${j}">${itemOpts(x.item)}</select>
+                <input class="seed-input gd-num" type="number" min="0" data-f="sell.price" data-j="${j}" value="${x.price}" title="Preço"><button class="gd-del" data-del="sell" data-j="${j}">✕</button></div>`).join('')}
+              ${sh.buys.map((x, j) => `<div class="gd-row"><small>compra</small><select class="seed-input gd-grow" data-f="buy.item" data-j="${j}">${itemOpts(x.item)}</select>
+                <input class="seed-input gd-num" type="number" min="0" data-f="buy.price" data-j="${j}" value="${x.price}" title="Paga"><button class="gd-del" data-del="buy" data-j="${j}">✕</button></div>`).join('')}
+              <div class="gd-row"><button class="gd-add gd-small" data-add="sell">+ vende</button><button class="gd-add gd-small" data-add="buy">+ compra</button></div></div>`).join('') || '<div class="gd-empty">F numa banca ou balcão abre a loja: compra e venda por uma moeda (um item).</div>'}
+          <div class="sec-title gd-head">Baús <button class="gd-add" data-add="chest" ${d.items.length ? '' : 'disabled'}>+ baú</button></div>
+          ${d.chests.map((c, i) => `<div class="gd-recipe" data-i="${i}">
+              <div class="gd-row"><small>em</small><select class="seed-input gd-grow" data-f="chest.at">${srcOpts('open', c.at)}</select><button class="gd-del" data-del="chest" title="Remover">✕</button></div>
+              ${c.loot.map((l, j) => `<div class="gd-row"><span class="gd-arrow">dá</span><input class="seed-input gd-num" type="number" min="1" data-f="loot.n" data-j="${j}" value="${l.n}">
+                <select class="seed-input gd-grow" data-f="loot.item" data-j="${j}">${itemOpts(l.item)}</select><button class="gd-del" data-del="loot" data-j="${j}">✕</button></div>`).join('')}
+              <button class="gd-add gd-small" data-add="loot">+ item</button></div>`).join('') || '<div class="gd-empty">F num baú, armário ou caixote dá itens (uma vez por objeto no mapa).</div>'}
+          <div class="sec-title gd-head">Textos <button class="gd-add" data-add="text">+ texto</button></div>
+          ${d.texts.map((t, i) => `<div class="gd-recipe" data-i="${i}">
+              <div class="gd-row"><small>em</small><select class="seed-input gd-grow" data-f="text.at">${srcOpts('text', t.at)}</select><button class="gd-del" data-del="text" title="Remover">✕</button></div>
+              <div class="gd-row"><small>quando</small><select class="seed-input gd-grow" data-f="text.on">${TEXT_ON.map(([k, n]) => `<option value="${k}" ${k === t.on ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+              <input class="mtxt" data-f="text.title" value="${esc(t.title)}" maxlength="60" placeholder="Título">
+              <textarea class="mtxt gd-text" data-f="text.text" rows="3" placeholder="Texto (uma linha por parágrafo)">${esc(t.text)}</textarea></div>`).join('') || '<div class="gd-empty">Livro da estante, placa, porta, tenda: F mostra um texto.</div>'}
           <div class="sec-title gd-head">Módulos JS <span><button class="gd-add" data-add="module">+ novo</button><button class="gd-add" data-act="loadjs" title="Carregar arquivo .js">.js</button></span></div>
           ${d.modules.map((m, i) => `<div class="gd-mod" data-i="${i}"><div class="gd-row">
               <input type="checkbox" data-f="module.on" ${m.on ? 'checked' : ''} title="Ligado">
@@ -126,13 +150,20 @@ export default function (game) {
           else if (v && v !== k) { const n = r.in[k]; delete r.in[k]; r.in[v] = (r.in[v] || 0) + n; }
         } else if (kind === 'start') d.start[i][field] = field === 'n' ? +v : v;
         else if (kind === 'module') d.modules[i][field] = v;
+        else if (kind === 'shop') d.shops[i][field] = v;
+        else if (kind === 'sell' || kind === 'buy') { const j = +e.target.dataset.j; d.shops[i][kind === 'sell' ? 'sells' : 'buys'][j][field] = field === 'price' ? +v : v; }
+        else if (kind === 'chest') d.chests[i][field] = v;
+        else if (kind === 'loot') { const j = +e.target.dataset.j; d.chests[i].loot[j][field] = field === 'n' ? +v : v; }
+        else if (kind === 'text') d.texts[i][field] = v;
         commit();
         if (f === 'gather.how' || f === 'in.item' || f === 'item.name') render();
       });
       // código do módulo: salva enquanto digita (sem redesenhar)
       box.addEventListener('input', (e) => {
-        if (e.target.dataset.f !== 'module.code') return;
-        d.modules[pick(e)].code = e.target.value;
+        const f = e.target.dataset.f;
+        if (f === 'module.code') d.modules[pick(e)].code = e.target.value;
+        else if (f === 'text.text' || f === 'text.title') d.texts[pick(e)][f.slice(5)] = e.target.value;
+        else return;
         commit();
       });
       box.addEventListener('keydown', (e) => {
@@ -161,6 +192,13 @@ export default function (game) {
           const free = d.items.find((it) => !(it.id in r.in));
           if (free) r.in[free.id] = 1;
         } else if (b.dataset.add === 'start') d.start.push({ item: first, n: 1 });
+        else if (b.dataset.add === 'shop') {
+          const coin = (d.items.find((it) => /moeda|ouro|coin/.test(it.id)) || d.items[0]).id;
+          d.shops.push({ name: 'Loja ' + (d.shops.length + 1), at: (G.sources('shop')[1] || G.sources('shop')[0]).key, coin, sells: [], buys: [] });
+        } else if (b.dataset.add === 'sell' || b.dataset.add === 'buy') d.shops[i][b.dataset.add === 'sell' ? 'sells' : 'buys'].push({ item: first, price: 1 });
+        else if (b.dataset.add === 'chest') d.chests.push({ at: (G.sources('open')[1] || G.sources('open')[0]).key, loot: [{ item: first, n: 1 }] });
+        else if (b.dataset.add === 'loot') d.chests[i].loot.push({ item: first, n: 1 });
+        else if (b.dataset.add === 'text') d.texts.push({ at: (G.sources('text')[1] || G.sources('text')[0]).key, on: 'any', title: '', text: '' });
         else if (b.dataset.add === 'module') {
           d.modules.push({ name: 'Módulo ' + (d.modules.length + 1), on: true, code: 'export default function (game) {\n  game.on(\'start\', () => {\n    game.ui.toast(\'Olá!\');\n  });\n}\n' });
           openModule = d.modules.length - 1;
@@ -173,10 +211,18 @@ export default function (game) {
             d.gathers = d.gathers.filter((g) => g.item !== id);
             d.recipes = d.recipes.filter((r) => r.out !== id && !(id in r.in));
             d.start = d.start.filter((s) => s.item !== id);
+            for (const sh of d.shops) { sh.sells = sh.sells.filter((x) => x.item !== id); sh.buys = sh.buys.filter((x) => x.item !== id); }
+            d.shops = d.shops.filter((sh) => sh.coin !== id);
+            for (const c of d.chests) c.loot = c.loot.filter((l) => l.item !== id);
           } else if (kind === 'gather') d.gathers.splice(i, 1);
           else if (kind === 'recipe') d.recipes.splice(i, 1);
           else if (kind === 'in') { const r = d.recipes[i]; if (Object.keys(r.in).length > 1) delete r.in[b.dataset.k]; }
           else if (kind === 'start') d.start.splice(i, 1);
+          else if (kind === 'shop') d.shops.splice(i, 1);
+          else if (kind === 'sell' || kind === 'buy') d.shops[i][kind === 'sell' ? 'sells' : 'buys'].splice(+b.dataset.j, 1);
+          else if (kind === 'chest') d.chests.splice(i, 1);
+          else if (kind === 'loot') d.chests[i].loot.splice(+b.dataset.j, 1);
+          else if (kind === 'text') d.texts.splice(i, 1);
           else if (kind === 'module') { if (!confirm(`Remover o módulo "${d.modules[i].name}"?`)) return; d.modules.splice(i, 1); openModule = -1; }
         } else if (b.dataset.act === 'edit') openModule = openModule === i ? -1 : i;
         else if (b.dataset.act === 'loadjs') { box.querySelector('[data-f="file"]').click(); return; }
@@ -198,7 +244,8 @@ export default function (game) { ... }   // um módulo
 Eventos — game.on(nome, fn), devolve a função para desligar
   start, stop, tick(dt), key(code), break({key,x,y}), pick({key}),
   pickup(item, n), inventory(item, total), craft(item, receita), use(item),
-  interact({type,label,key,prop,x,y,z,preventDefault()}), stand({type,key})
+  interact({type,label,key,prop,x,y,z,preventDefault()}), stand({type,key}),
+  buy(item, preço, loja), sell(item, preço, loja), loot(chave, itens)
   tipos de interação: sit, lie, door, shop, open, read, enter, use
 
 game.player   x, y, z, angle, tool, pose ('sit'|'lie'|null), stand(), say(msg),
