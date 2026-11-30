@@ -31,6 +31,18 @@
           if (y === 0 && z >= 3) return 4;              // cabelo (nuca)
           if (y === 5 && z === 3 && (x === 1 || x === 4)) return 6; // olhos (frente = +y)
           return 1;
+        }),
+        // poses: coxa deitada para a frente (+y), canela curta; corpo deitado ao longo de y (rosto para cima)
+        thigh: _humBox(3, 8, 3, () => 3),
+        shin: _humBox(3, 3, 8, (x, y, z) => (z < 2 ? 5 : 3)),
+        legLie: _humBox(3, 11, 3, (x, y) => (y >= 9 ? 5 : 3)),
+        torsoLie: _humBox(8, 9, 4, () => 2),
+        armLie: _humBox(2, 9, 2, (x, y) => (y >= 7 ? 1 : 2)),
+        headLie: _humBox(6, 8, 6, (x, y, z) => {
+          if (y <= 1) return 4;                         // cabelo (topo da cabeça, para trás)
+          if (z === 0 && y <= 4) return 4;              // cabelo no travesseiro
+          if (z === 5 && y === 4 && (x === 1 || x === 4)) return 6; // olhos para cima
+          return 1;
         })
       };
       return humanoidModels;
@@ -64,6 +76,27 @@
         if (topZ > maxTop) maxTop = topZ;
       };
 
+      // poses (cadeira, banco, cama): who.z = topo do assento/colchão
+      if (who.pose && who.pose.type === 'sit') {
+        part(M.thigh, -2.2, 3.5, 0, 0.40);
+        part(M.thigh, 2.2, 3.5, 0, 0.40);
+        part(M.shin, -2.2, 7.5, -8, 0.40);
+        part(M.shin, 2.2, 7.5, -8, 0.40);
+        part(M.torso, 0, 0, 1, 0.50);
+        part(M.head, 0, 0.5, 10, 0.60);
+        part(M.arm, -5, 1.5, 1.5, 0.55);
+        part(M.arm, 5, 1.5, 1.5, 0.55);
+        return maxTop;
+      }
+      if (who.pose && who.pose.type === 'lie') {
+        part(M.headLie, 0, -11, 0, 0.60);
+        part(M.torsoLie, 0, -3, 0, 0.50);
+        part(M.armLie, -5, -3, 0, 0.55);
+        part(M.armLie, 5, -3, 0, 0.55);
+        part(M.legLie, -2, 7, 0, 0.40);
+        part(M.legLie, 2, 7, 0, 0.40);
+        return maxTop;
+      }
       const swing = (phase) => (walking && !inAir ? Math.sin(t + phase) : 0);
       // Pernas
       part(M.leg, -2.2, inAir ? -1.8 : swing(0) * 3.0, Math.max(0, swing(0)) * 2.2, 0.40);

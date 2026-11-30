@@ -672,6 +672,7 @@ body[data-ws="game"] .sidebar-left { display: none; }
 .game-toast { padding: 5px 12px; border-radius: 8px; background: rgba(28, 25, 23, .85); animation: gameToast .25s ease-out; max-width: 520px; text-align: center; }
 @keyframes gameToast { from { opacity: 0; transform: translateY(-6px); } }
 .game-panel { position: absolute; right: 14px; bottom: 156px; width: 300px; max-height: calc(100% - 230px); overflow: auto; padding: 10px; border-radius: 12px; background: rgba(28, 25, 23, .94); border: 1px solid #44403C; pointer-events: auto; display: flex; flex-direction: column; gap: 5px; }
+.game-panel[hidden], .game-prompt[hidden], .game-hud[hidden] { display: none; }
 .game-panel-head { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; color: #FDE68A; }
 .game-panel-head button { background: none; border: 0; color: #A8A29E; cursor: pointer; font-size: 14px; }
 .game-row { display: flex; align-items: center; gap: 7px; padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, .06); }
@@ -707,3 +708,6 @@ body[data-ws="game"] .sidebar-left { display: none; }
 .gd-foot { margin-top: 6px; }
 .gd-foot .btn { flex: 1; justify-content: center; }
 .gd-help pre { font: 11.5px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; color: #E7E5E4; max-height: 70vh; overflow: auto; }
+
+/* ---------- interação: aviso "F · Sentar" ---------- */
+.game-prompt { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); z-index: 41; pointer-events: none; padding: 5px 12px; border-radius: 8px; background: rgba(28, 25, 23, .86); border: 1px solid rgba(253, 230, 138, .35); color: #FDE68A; font: 700 12px/1.3 system-ui, sans-serif; letter-spacing: .02em; }

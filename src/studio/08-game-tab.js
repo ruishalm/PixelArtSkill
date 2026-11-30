@@ -197,9 +197,14 @@ export default function (game) { ... }   // um módulo
 
 Eventos — game.on(nome, fn), devolve a função para desligar
   start, stop, tick(dt), key(code), break({key,x,y}), pick({key}),
-  pickup(item, n), inventory(item, total), craft(item, receita), use(item)
+  pickup(item, n), inventory(item, total), craft(item, receita), use(item),
+  interact({type,label,key,prop,x,y,z,preventDefault()}), stand({type,key})
+  tipos de interação: sit, lie, door, shop, open, read, enter, use
 
-game.player   x, y, z, angle, tool, say(msg), teleport(x, y), equip('tool_axe')
+game.player   x, y, z, angle, tool, pose ('sit'|'lie'|null), stand(), say(msg),
+              teleport(x, y), equip('tool_axe')
+game.interact near(), doNear(), points(chave),
+              set(chave, [{type,label,x,y,z,face}])   // pontos próprios num asset
 game.world    ground(x,y), material(x,y), propsNear(x,y,r,'padrão*'),
               spawn(chave,x,y,{angle,scale}), remove(obj), near('campfire', r)
 game.items    define(id,{name,color,stack,equip}), get(id), list()
