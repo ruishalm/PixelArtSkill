@@ -108,6 +108,7 @@
         if (S.groups) S.groups.reset();
         if (S.scatter) { S.scatter.reset(); S.scatter.loadVeg(null); }
         if (S.cover) S.cover.reset();
+        if (S.gameDef) S.gameDef.reset();
         if (S.flora) S.flora.reset(); // e flora padrão (não herda as árvores clássicas de um projeto antigo)
         regenInPlace(base, seed);
         await saveNewProject(name, slot);

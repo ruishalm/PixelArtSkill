@@ -465,6 +465,7 @@
           cover: S.cover ? S.cover.save() : undefined,
           void: S.voidTools ? S.voidTools.save() : undefined,
           infinite: S.infinite ? S.infinite.payload() : undefined,
+          gameDef: S.gameDef ? S.gameDef.save() : undefined,
           customAssets: window.StudioModeler ? window.StudioModeler.exportAssets() : [],
           pinnedCells,
           caveSparse,
@@ -516,6 +517,7 @@
         if (S.scatter) { S.scatter.load(data.mixes); S.scatter.loadVeg(data.vegMix); }
         if (S.cover) S.cover.load(data.cover);
         if (S.voidTools) S.voidTools.loadCfg(data.void);
+        if (S.gameDef) S.gameDef.load(data.gameDef || null);
         if (data.baseKind && baseKindSel) baseKindSel.value = data.baseKind;
         if (data.generationMode && genModeSel) genModeSel.value = data.generationMode;
         if (S.infinite) S.infinite.prepareLoad(data.infinite || null);
