@@ -2476,6 +2476,29 @@
         };
       }
 
+      // Engrossa para 2 voxels tudo que, numa camada, tem 1 voxel de espessura em X ou em Y
+      // (paredes de pano, grades, travessas, linhas diagonais). Cresce para dentro do modelo,
+      // só ocupa vazios e usa a mesma cor; cálculo sobre uma cópia da camada (sem efeito cascata).
+      function thickenThinWalls() {
+        const c = (N - 1) / 2;
+        for (let z = 0; z < N; z++) {
+          const src = vol[z].slice(), dst = vol[z];
+          const at = (x, y) => (x < 0 || y < 0 || x >= N || y >= N ? 0 : src[y * N + x]);
+          const fill = (x, y, v) => { if (x >= 0 && y >= 0 && x < N && y < N && !dst[y * N + x]) dst[y * N + x] = v; };
+          for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+            const v = src[y * N + x];
+            if (!v) continue;
+            const thinX = !at(x - 1, y) && !at(x + 1, y);
+            const thinY = !at(x, y - 1) && !at(x, y + 1);
+            if (!thinX && !thinY) continue;
+            const dx = x < c ? 1 : -1, dy = y < c ? 1 : -1;
+            if (thinX) fill(x + dx, y, v);
+            if (thinY) fill(x, y + dy, v);
+            if (thinX && thinY) fill(x + dx, y + dy, v);
+          }
+        }
+      }
+
       function generateModularProp(opts = {}, seed = propSeed) {
         const ui = getPropUiOpts();
         const o = { ...ui, ...(opts || {}) };
@@ -3437,6 +3460,10 @@
             if (detail >= 2) pEllip(2.8, 2.5, 1.2, 1.3, 1.3, 1.0, GEM_L);
           }
         }
+
+        // regra de construção: nada de parede/grade/pano com 1 voxel de espessura (some ao girar, vira pontilhado).
+        // Ferramentas (lâmina fina é escala real) e plantas ficam de fora.
+        if (family === 'house' || family === 'stall' || family === 'furniture' || family === 'chest') thickenThinWalls();
 
         const outName = `${subtype}_${seed}`;
         setUiKindAndName(outKind, outName, dropKey);
