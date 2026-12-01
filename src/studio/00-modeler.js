@@ -44,6 +44,7 @@
       let vol = [];
       let front2D = new Uint8Array(N * N);
       let side2D = new Uint8Array(N * N);
+      let top2D = new Uint8Array(N * N); // vista de cima: linha do canvas = Y (em cima = fundo), guardada como as outras (r = N-1-linha)
       let curZ = 0;
       let tool = 'pencil';
       let curColor = 2;
@@ -75,6 +76,7 @@
         vol = Array.from({ length: N }, () => new Uint8Array(N * N));
         front2D = new Uint8Array(N * N);
         side2D = new Uint8Array(N * N);
+        top2D = new Uint8Array(N * N);
         curZ = 0;
         editPanX = 0;
         editPanY = 0;
@@ -96,13 +98,14 @@
       const UNDO_MAX = 60;
       let lastUndoTag = '';
       let lastUndoAt = 0;
-      const snapState = () => ({ N, vol: vol.map((l) => l.slice()), pal: pal.slice(), front2D: front2D.slice(), side2D: side2D.slice(), handEdited });
+      const snapState = () => ({ N, vol: vol.map((l) => l.slice()), pal: pal.slice(), front2D: front2D.slice(), side2D: side2D.slice(), top2D: top2D.slice(), handEdited });
       function restoreState(st) {
         if (st.N !== N) newVolume(st.N, GRID_HARD_MAX);
         for (let z = 0; z < N; z++) vol[z].set(st.vol[z]);
         pal = st.pal.slice();
         if (st.front2D) front2D.set(st.front2D);
         if (st.side2D) side2D.set(st.side2D);
+        if (st.top2D) top2D.set(st.top2D); else top2D.fill(0);
         handEdited = !!st.handEdited;
         if (typeof drawAll2d === 'function') drawAll2d();
         const sizeEl = document.getElementById('mSize');
@@ -3964,6 +3967,7 @@
       // ---------- 8.2 Conversor Matemático 2D -> 3D (Sem IA) ----------
       const f2dCv = document.getElementById('m2dFrontCanvas');
       const s2dCv = document.getElementById('m2dSideCanvas');
+      const t2dCv = document.getElementById('m2dTopCanvas');
 
       function draw2dCanvas(cv, buf) {
         if (!cv || typeof cv.getContext !== 'function') return;
@@ -3990,6 +3994,7 @@
       function drawAll2d() {
         draw2dCanvas(f2dCv, front2D);
         draw2dCanvas(s2dCv, side2D);
+        draw2dCanvas(t2dCv, top2D);
       }
 
       function bind2dCanvasPaint(cv, getBuf) {
@@ -4051,6 +4056,7 @@
       }
       bind2dCanvasPaint(f2dCv, () => front2D);
       bind2dCanvasPaint(s2dCv, () => side2D);
+      bind2dCanvasPaint(t2dCv, () => top2D);
 
       const btn2dFromSlice = document.getElementById('m2dFromSlice');
       if (btn2dFromSlice) {
@@ -4080,6 +4086,7 @@
           pushUndo();
           front2D.fill(0);
           side2D.fill(0);
+          top2D.fill(0);
           drawAll2d();
           say('Grades 2D limpas.');
         });
@@ -4141,6 +4148,7 @@
         pushUndo();
         front2D.fill(0);
         side2D.fill(0);
+        top2D.fill(0);
         const s = N / 24;
         const cx = (N - 1) / 2;
         if (presetName === 'sword') {
@@ -4317,6 +4325,7 @@
           }
         }
 
+        if (mode === 'carve3') return carve3Views(thickness);
         pushUndo();
         editingKey = null;
         for (let z = 0; z < N; z++) vol[z].fill(0);
@@ -4387,6 +4396,46 @@
         drawEdit();
         say(`Conversão "${mode}" gerou ${count} voxels 3D!`);
         return { ok: true, mode, voxels: count };
+      }
+
+      // Esculpir por 3 vistas: o bloco começa cheio e cada vista desenhada recorta o que não aparece nela
+      // (frente recorta X×Z, lado recorta Y×Z, cima recorta X×Y). Vista sem desenho não recorta; sem lado,
+      // a espessura vem do controle. Cor: cada voxel da casca pega a cor da vista que olha para a face
+      // mais próxima dele (frente/costas → frente, lados → lado, topo → cima), então dá para pintar cada face.
+      function carve3Views(thickness) {
+        const any = (b) => { for (let i = 0; i < b.length; i++) if (b[i] > 0) return true; return false; };
+        const hasSide = any(side2D), hasTop = any(top2D);
+        pushUndo();
+        editingKey = null;
+        for (let z = 0; z < N; z++) vol[z].fill(0);
+        const yc = (N - 1) / 2, half = thickness / 2;
+        const F = (x, z) => front2D[z * N + x];
+        const S = (y, z) => side2D[z * N + y];
+        const T = (x, y) => top2D[(N - 1 - y) * N + x];
+        const inside = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < N && y < N && z < N && F(x, z) > 0
+          && (hasSide ? S(y, z) > 0 : Math.abs(y - yc) < half) && (!hasTop || T(x, y) > 0);
+        const occ = new Uint8Array(N * N * N);
+        for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (inside(x, y, z)) occ[(z * N + y) * N + x] = 1;
+        const at = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < N && y < N && z < N && occ[(z * N + y) * N + x] === 1;
+        const far = 6;
+        const run = (x, y, z, dx, dy, dz) => { for (let k = 1; k <= far; k++) if (!at(x + dx * k, y + dy * k, z + dz * k)) return k; return far + 1; };
+        let count = 0;
+        for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+          if (!occ[(z * N + y) * N + x]) continue;
+          const dF = Math.min(run(x, y, z, 0, 1, 0), run(x, y, z, 0, -1, 0));
+          const dS = hasSide ? Math.min(run(x, y, z, 1, 0, 0), run(x, y, z, -1, 0, 0)) : far + 2;
+          const dT = hasTop ? Math.min(run(x, y, z, 0, 0, 1), run(x, y, z, 0, 0, -1)) : far + 2;
+          let c = F(x, z);
+          if (dT < dF && dT <= dS) c = T(x, y) || c;
+          else if (dS < dF && dS < dT) c = S(y, z) || c;
+          vol[z][y * N + x] = c;
+          count++;
+        }
+        voxCache = null;
+        handEdited = true;
+        drawEdit();
+        say(`Esculpido por ${1 + hasSide + hasTop} vista(s): ${count} voxels.`);
+        return { ok: true, mode: 'carve3', voxels: count };
       }
 
       const btnConvert2d = document.getElementById('mBtnConvert2d3d');
@@ -4552,7 +4601,7 @@
         PROP_SUBTYPES,
         convert2dTo3d,
         load2dPreset,
-        get2dBuffers: () => ({ front2D, side2D }),
+        get2dBuffers: () => ({ front2D, side2D, top2D }),
         getPalette: () => pal,
         getSize: () => N,
         getVol: () => vol,

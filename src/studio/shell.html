@@ -610,6 +610,10 @@
       <span>Vista Lateral (Y×Z)</span>
       <canvas id="m2dSideCanvas" width="144" height="144"></canvas>
      </div>
+     <div class="m-2d-col">
+      <span>Vista de Cima (X×Y)</span>
+      <canvas id="m2dTopCanvas" width="144" height="144"></canvas>
+     </div>
     </div>
     <div class="mrow">
      <button class="btn" id="m2dFromSlice" style="flex:1;" title="Copia a fatia Z atual para a Vista Frontal">📋 Copiar Fatia</button>
@@ -634,6 +638,7 @@
      <option value="edt_organic">🧸 Inflação EDT (Orgânico / Arredondado)</option>
      <option value="lathe">🏺 Torno 360° (Revolução / Lathe)</option>
      <option value="visual_hull">📐 Cruzamento Frente × Lado (Visual Hull)</option>
+     <option value="carve3">🧱 Esculpir 3 vistas (Frente × Lado × Cima, cor por face)</option>
     </select>
     <div class="slider-row" style="margin-bottom:0;">
      <div class="slider-head"><span>Espessura (voxels)</span><span id="m2dThicknessVal">10</span></div>
