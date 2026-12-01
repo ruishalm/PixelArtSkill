@@ -362,9 +362,20 @@
     let targetTurn = turn;
     // Câmera gira em passos de 45°: parada fica sempre em um dos 8 ângulos (pixel art sem serrilhar em
     // ângulo quebrado; impostores só desses ângulos). Q/E = um passo por toque (segurar continua);
-    // arrastar gira livre e encaixa no passo mais perto ao soltar.
+    // arrastar também anda em passos (cada ~70 px = um passo), nunca gira livre.
     const TURN_STEP = Math.PI / 4;
     const snapTurn = (a) => Math.round(a / TURN_STEP) * TURN_STEP;
+    const TURN_DRAG_PX = 70;
+    let turnDragAcc = 0;
+    function dragCameraTurn(dx) {
+      if (dx === null) { turnDragAcc = 0; return; }
+      turnDragAcc += dx;
+      while (Math.abs(turnDragAcc) >= TURN_DRAG_PX) {
+        const s = Math.sign(turnDragAcc);
+        targetTurn = snapTurn(targetTurn) - s * TURN_STEP;
+        turnDragAcc -= s * TURN_DRAG_PX;
+      }
+    }
     let turnKeyDir = 0, turnHold = 0, turnLastFrame = -1;
     function stepCameraTurn(dt) {
       // editor e jogo podem chamar no mesmo quadro: só a primeira chamada conta
@@ -546,6 +557,7 @@
       if (window.__STUDIO_EDIT_MODE__) return;
       isDraggingCam = true;
       dragStartX = e.clientX;
+      dragCameraTurn(null);
       pointerDownX = e.clientX;
       pointerDownY = e.clientY;
       canvas.setPointerCapture(e.pointerId);
@@ -555,8 +567,7 @@
       if (!isDraggingCam) return;
       const dx = e.clientX - dragStartX;
       dragStartX = e.clientX;
-      targetTurn -= dx * 0.0085;
-      turn = targetTurn;
+      dragCameraTurn(dx);
     });
     canvas.addEventListener('pointerup', (e) => {
       if (window.__STUDIO_EDIT_MODE__) return;
@@ -564,7 +575,7 @@
         triggerAction();
       }
       isDraggingCam = false;
-      targetTurn = snapTurn(targetTurn);
+      dragCameraTurn(null);
       try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
     });
 

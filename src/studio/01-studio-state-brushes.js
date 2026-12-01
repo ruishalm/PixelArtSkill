@@ -673,6 +673,7 @@
         if (!window.__STUDIO_EDIT_MODE__) return;
         if (e.button === 2 || e.altKey) {
           isOrbiting = true;
+          dragCameraTurn(null);
           orbitLastX = e.clientX;
           canvas.setPointerCapture(e.pointerId);
           return;
@@ -690,8 +691,7 @@
         if (isOrbiting) {
           const dx = e.clientX - orbitLastX;
           orbitLastX = e.clientX;
-          targetTurn -= dx * 0.0085;
-          turn = targetTurn;
+          dragCameraTurn(dx);
           return;
         }
         hoverWorld = pickTerrainAtClient(e.clientX, e.clientY);
@@ -731,7 +731,7 @@
         if (S.coverDirty) scheduleCoverBake(true);
         lastWaterCellKey = -1;
         isPainting = false;
-        if (isOrbiting) targetTurn = snapTurn(targetTurn);
+        if (isOrbiting) dragCameraTurn(null);
         isOrbiting = false;
         lastVecWorld = null;
         try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
