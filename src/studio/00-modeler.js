@@ -2803,12 +2803,17 @@
                 const r = roofProfile(wg, x, y);
                 if (r >= 0) roofZ = Math.max(roofZ, Math.round(wg.wallTop + r));
               }
-              // fachada: lado de fora desta coluna
-              const nx = isIn(ix + 1, iy) && isIn(ix - 1, iy) ? 0 : 1;
-              const ny = isIn(ix, iy + 1) && isIn(ix, iy - 1) ? 0 : 1;
+              // fachada com FD voxels de profundidade: a parede é maciça e, vista de cima achatada, a tela
+              // amostra fileiras de dentro; com 1 voxel só, janelas/porta/vigas sumiam (fachada branca lisa)
+              const FD = 3;
+              let nx = 0, ny = 0, frontOut = false;
+              for (let k = 1; k <= FD; k++) {
+                if (!isIn(ix + k, iy) || !isIn(ix - k, iy)) nx = 1;
+                if (!isIn(ix, iy + k)) { ny = 1; frontOut = true; } else if (!isIn(ix, iy - k)) ny = 1;
+              }
               const edge = inside && (nx || ny);
               const corner = inside && nx && ny;
-              const front = inside && !isIn(ix, iy + 1) && inRect(H.main, x, y) && y > H.main.y1 - 1.5;
+              const front = inside && frontOut && inRect(H.main, x, y) && y > H.main.y1 - FD - 0.5;
               const t = ny ? ix : iy; // coordenada ao longo da parede
               const zTop = Math.min(N - 1, Math.max(inside ? roofZ : roofZ, inside ? wallTop : -1));
               for (let z = 0; z <= zTop; z++) {
