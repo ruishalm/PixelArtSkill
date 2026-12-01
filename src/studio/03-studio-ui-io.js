@@ -102,7 +102,8 @@
         return new Uint8Array(await new Response(stream).arrayBuffer());
       }
       async function encodeWorld(extra = {}) {
-        const secs = { ...WORLD_SECTIONS(), ...extra };
+        const mapsPack = S.maps && S.maps.count() > 1 ? S.maps.pack() : null; // mapas fechados do projeto
+        const secs = { ...WORLD_SECTIONS(), ...(mapsPack ? { mapsPack } : {}), ...extra };
         const sections = Object.entries(secs).map(([k, a]) => ({ k, t: a.constructor.name, n: a.length }));
         const header = new TextEncoder().encode(JSON.stringify({ v: 1, N: mw, sections }));
         let total = 8 + header.length;
@@ -138,6 +139,7 @@
           if (secs[k] && secs[k].length === a.length) secs[k].set(a);
         }
         if (S.infinite && S.infinite.on) S.infinite.unpackStore(w.arrays.chunkStore || null);
+        if (S.maps) S.maps.unpack(w.arrays.mapsPack || null);
         syncSculptFromHmap();
         if (typeof buildStandableMap === 'function') buildStandableMap();
         if (typeof initFlowStreaks === 'function') initFlowStreaks();
@@ -184,6 +186,7 @@
       async function resizeWorld(newSize) {
         const M = normSize(newSize);
         if (M === mw) return false;
+        if (S.maps && S.maps.count() > 1) throw new Error('projeto com vários mapas ainda não muda de tamanho.');
         const payload = buildProjectPayload();
         delete payload.pinnedCells; // o terreno vai inteiro nos arrays abaixo
         await transferPut({
@@ -466,6 +469,7 @@
           void: S.voidTools ? S.voidTools.save() : undefined,
           infinite: S.infinite ? S.infinite.payload() : undefined,
           gameDef: S.gameDef ? S.gameDef.save() : undefined,
+          maps: S.maps ? S.maps.meta() : undefined,
           customAssets: window.StudioModeler ? window.StudioModeler.exportAssets() : [],
           pinnedCells,
           caveSparse,
@@ -518,6 +522,7 @@
         if (S.cover) S.cover.load(data.cover);
         if (S.voidTools) S.voidTools.loadCfg(data.void);
         if (S.gameDef) S.gameDef.load(data.gameDef || null);
+        if (S.maps) S.maps.loadMeta(data.maps || null);
         if (data.baseKind && baseKindSel) baseKindSel.value = data.baseKind;
         if (data.generationMode && genModeSel) genModeSel.value = data.generationMode;
         if (S.infinite) S.infinite.prepareLoad(data.infinite || null);

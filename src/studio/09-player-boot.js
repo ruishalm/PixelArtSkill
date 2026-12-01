@@ -16,6 +16,7 @@
       veil.textContent = 'Carregando…';
       document.body.appendChild(veil);
       S.game.loadAny(data).then(() => {
+        if (S.maps) S.maps.goStart(); // o jogo começa no mapa marcado como início
         document.getElementById('btnModeTest').click();
         window.dispatchEvent(new Event('resize'));
         S.player = { ready: true };

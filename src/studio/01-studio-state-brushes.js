@@ -897,6 +897,9 @@
           }
         }
 
+        // Portais do mapa (07c-maps)
+        if (S.drawMapMarks) S.drawMapMarks(octx, project, pixelScale);
+
         // Anel 3D do pincel sob o cursor
         const activeTool = S.activeTool;
         const brushRadius = S.brushRadius;

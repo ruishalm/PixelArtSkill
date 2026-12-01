@@ -183,5 +183,5 @@
 
       S.toolPanels = S.toolPanels || {};
       S.toolPanels.biome = renderPanel;
-      S.biomes = { DEFS, ORDER, apply, finish, zoneWorld, zoneRegion, zoneAt, scatterZones, ZID, zones: () => zone, clearZones: () => { zone = null; } };
+      S.biomes = { DEFS, ORDER, apply, finish, zoneWorld, zoneRegion, zoneAt, scatterZones, ZID, zones: () => zone, clearZones: () => { zone = null; }, setZones: (z) => { zone = z && z.length === mw * mh ? z : null; } };
     })();

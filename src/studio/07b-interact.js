@@ -61,6 +61,9 @@
           }
         }
         if (best) return best;
+        // portal com F (ou de porta) no chão, sem objeto na frente
+        const pt = S.maps && S.maps.portalNear ? S.maps.portalNear(c) : null;
+        if (pt) return { kind: 'portal', portal: pt };
         // item pegável (G) na frente
         const near = nearestPickable(c);
         return near ? { kind: 'pick', name: near } : null;
@@ -90,6 +93,7 @@
         let txt = '';
         if (cur && cur.kind === 'pose') txt = 'WASD · Levantar';
         else if (cur && cur.kind === 'interact') txt = `F · ${cur.point.label || cur.point.type}`;
+        else if (cur && cur.kind === 'portal') txt = `F · ${cur.portal.name || 'Entrar'}`;
         else if (cur && cur.kind === 'pick' && !carrying) txt = `G · Pegar ${itemName(cur.name)}`;
         prompt.hidden = !txt;
         if (txt && prompt.textContent !== txt) prompt.textContent = txt;
@@ -116,6 +120,7 @@
         emit(ev);
         if (ev.handled) return;
         if (it.point.type === 'sit' || it.point.type === 'lie') { enterPose(c, it); return; }
+        if (S.maps && S.maps.tryDoor(ev)) return; // porta/entrada com portal perto: troca de mapa
         if (S.notify) S.notify(DEFAULT_TEXT[it.point.type] || it.point.label || '…');
       }
       window.__onPoseEnd = (p) => {
@@ -132,6 +137,7 @@
           if (playing()) {
             const it = scan();
             if (it && it.kind === 'interact') { interact(it); return; }
+            if (it && it.kind === 'portal') { S.maps.travel(it.portal); return; }
             if (it && it.kind === 'pose') return;
           }
           return orig.apply(this, arguments);
