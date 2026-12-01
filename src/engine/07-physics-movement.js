@@ -360,6 +360,28 @@
     const keys = {};
     let turn = -Math.PI * 0.25;
     let targetTurn = turn;
+    // Câmera gira em passos de 45°: parada fica sempre em um dos 8 ângulos (pixel art sem serrilhar em
+    // ângulo quebrado; impostores só desses ângulos). Q/E = um passo por toque (segurar continua);
+    // arrastar gira livre e encaixa no passo mais perto ao soltar.
+    const TURN_STEP = Math.PI / 4;
+    const snapTurn = (a) => Math.round(a / TURN_STEP) * TURN_STEP;
+    let turnKeyDir = 0, turnHold = 0, turnLastFrame = -1;
+    function stepCameraTurn(dt) {
+      // editor e jogo podem chamar no mesmo quadro: só a primeira chamada conta
+      const now = performance.now();
+      if (now - turnLastFrame < 4) return;
+      turnLastFrame = now;
+      const dir = (keys['KeyQ'] ? 1 : 0) - (keys['KeyE'] ? 1 : 0);
+      turnHold = dir && dir === turnKeyDir ? turnHold + dt : 0;
+      if (dir && (dir !== turnKeyDir || (turnHold >= 0.32 && Math.abs(targetTurn - turn) < 0.01))) { // segurar: repete a cada passo assentado
+        targetTurn = snapTurn(targetTurn) + dir * TURN_STEP;
+        if (dir === turnKeyDir) turnHold = 0.12;
+      }
+      turnKeyDir = dir;
+      const d = targetTurn - turn;
+      const v = Math.max(2.2, Math.abs(d) * 9) * dt; // rápido no começo, assenta no fim (~0,2 s por passo)
+      turn = Math.abs(d) <= v ? targetTurn : turn + Math.sign(d) * v;
+    }
     let squash = 0.72;
     let camX = cat.x;
     let camY = cat.y;
@@ -542,6 +564,7 @@
         triggerAction();
       }
       isDraggingCam = false;
+      targetTurn = snapTurn(targetTurn);
       try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
     });
 
@@ -632,10 +655,7 @@
       if (swingTimer > 0) swingTimer = Math.max(0, swingTimer - dt);
       if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
 
-      // giro mais calmo (1,4 rad/s): menos ângulos novos por segundo para os impostores
-      if (keys['KeyQ']) targetTurn += 1.4 * dt;
-      if (keys['KeyE']) targetTurn -= 1.4 * dt;
-      turn += (targetTurn - turn) * Math.min(1, dt * 14);
+      stepCameraTurn(dt);
 
       updateNPCs(dt);
 
