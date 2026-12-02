@@ -696,7 +696,7 @@
         top: 'Vista de Cima (frente embaixo)'
       };
       const VIEW_HINTS = {
-        front: 'Desenhe a frente: o 3D aparece na hora, com a espessura escolhida abaixo. Desenhar aqui refaz o modelo a partir das vistas (Ctrl+Z desfaz).',
+        front: 'Desenhe a frente: o 3D aparece na hora. Para espessuras diferentes em cada parte (ex.: lâmina fina + guarda grossa), ajuste por altura em ◧ Lado ou por coluna em ⬒ Cima.',
         side: 'Lado direito, com a frente à direita. O fantasma é o bloco visto daqui: apague para afinar, pinte para engrossar. A linha em que você mexe passa a valer o desenho; as outras seguem o automático.',
         top: 'Vista de cima, com a frente embaixo. Apague o fantasma para recortar, pinte para alargar. A coluna em que você mexe passa a valer o desenho; as outras seguem o automático.'
       };
@@ -840,10 +840,12 @@
         const straightT = Math.min(N, lim || (xMax - xMin + 1));
         const rScale = lim && maxRun ? lim / maxRun : 1;
 
-        // Auto: cada parte ligada da frente é redonda se for parecida com a elipse da caixa dela (85%+ das células batem).
+        // Auto: cada parte ligada da frente é redonda se for parecida com a elipse da caixa dela (85%+ das células batem),
+        // e guarda a própria largura (compWidth) caso o usuário desenhe partes separadas com larguras distintas.
         const roundCell = new Uint8Array(N * N);
+        const compWidth = new Uint16Array(N * N);
         if (mode === 'round') roundCell.fill(1);
-        else if (mode === 'auto') {
+        if (mode !== 'round') {
           const seen = new Uint8Array(N * N);
           for (let i0 = 0; i0 < N * N; i0++) {
             if (!front2D[i0] || seen[i0]) continue;
@@ -860,7 +862,8 @@
               for (const j of nb) if (j >= 0 && front2D[j] && !seen[j]) { seen[j] = 1; st.push(j); }
             }
             const w = bx1 - bx0 + 1, h = bz1 - bz0 + 1;
-            if (w < 3 || h < 3) continue;
+            for (const i of cells) compWidth[i] = w;
+            if (mode !== 'auto' || w < 3 || h < 3) continue;
             const rx = w / 2, rz = h / 2, cx = bx0 + rx, cz = bz0 + rz;
             const inPart = new Set(cells);
             let match = 0;
@@ -879,7 +882,8 @@
         for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
           if (!F(x, z)) continue;
           const i = z * N + x;
-          const t = roundCell[i] ? Math.max(1, Math.min(N, Math.round(roundRaw[i] * rScale))) : straightT;
+          const partT = Math.min(N, lim || compWidth[i] || straightT);
+          const t = roundCell[i] ? Math.max(1, Math.min(N, Math.round(roundRaw[i] * rScale))) : partT;
           const y0 = (N - t) >> 1, y1 = y0 + t - 1;
           span0[i] = y0; span1[i] = y1;
           for (let y = y0; y <= y1; y++) { autoSide[z * N + y] = 1; autoTop[y * N + x] = 1; }
@@ -5277,34 +5281,6 @@
         a.download = `${slug(name)}-sheet-${N}x${N}x${slices.length}.png`;
         a.click();
         say(`Sprite Sheet PNG exportado (${cv.width}×${cv.height}px, ${slices.length} fatias).`);
-      });
-
-      // Campos numéricos arrastáveis (Scrubbable Inputs) para sliders do Studio
-      document.querySelectorAll('.scrub-num[data-for]').forEach((badge) => {
-        badge.addEventListener('pointerdown', (e) => {
-          const inp = document.getElementById(badge.dataset.for);
-          if (!inp) return;
-          e.preventDefault();
-          badge.setPointerCapture(e.pointerId);
-          const startX = e.clientX;
-          const startVal = parseFloat(inp.value) || 0;
-          const min = parseFloat(inp.min) || 0;
-          const max = parseFloat(inp.max) || 100;
-          const step = parseFloat(inp.step) || 1;
-          const pxPerStep = Math.max(4, Math.round(140 / Math.max(1, (max - min) / step)));
-          const onMove = (ev) => {
-            const deltaSteps = Math.round((ev.clientX - startX) / pxPerStep);
-            const next = Math.max(min, Math.min(max, startVal + deltaSteps * step));
-            inp.value = String(next);
-            inp.dispatchEvent(new Event('input', { bubbles: true }));
-          };
-          const onUp = () => {
-            badge.removeEventListener('pointermove', onMove);
-            badge.removeEventListener('pointerup', onUp);
-          };
-          badge.addEventListener('pointermove', onMove);
-          badge.addEventListener('pointerup', onUp);
-        });
       });
 
       // Carrega um modelo ({slices, palette|pal, name, kind, hp, dropKey}) no editor para edição.

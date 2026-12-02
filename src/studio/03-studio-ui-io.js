@@ -1154,6 +1154,78 @@ ThreeDish.onKeyDown((code) => {
           window.dispatchEvent(new Event('resize'));
         });
       });
+
+      // Todo slider (.slider-row) aceita clicar no valor para digitar ou arrastar horizontalmente
+      document.addEventListener?.('pointerdown', (e) => {
+        const badge = e.target.closest?.('.slider-head > span:last-child, .scrub-num[data-for]');
+        if (!badge || badge.querySelector('.slider-num-input')) return;
+        const row = badge.closest('.slider-row');
+        const inp = (badge.dataset?.for && document.getElementById(badge.dataset.for)) || row?.querySelector('input[type="range"]');
+        if (!inp) return;
+        e.preventDefault();
+        const startX = e.clientX;
+        const startVal = parseFloat(inp.value) || 0;
+        const min = inp.min !== '' ? parseFloat(inp.min) : 0;
+        const max = inp.max !== '' ? parseFloat(inp.max) : 100;
+        const step = inp.step && inp.step !== 'any' ? parseFloat(inp.step) : 1;
+        const dec = (String(step).split('.')[1] || '').length;
+        const pxPerStep = Math.max(4, Math.round(140 / Math.max(1, (max - min) / step)));
+        let dragged = false;
+
+        const openEditor = () => {
+          const prevDisplay = badge.style.display;
+          const num = document.createElement('input');
+          num.type = 'number';
+          num.className = 'slider-num-input';
+          num.min = String(min);
+          num.max = String(max);
+          num.step = String(step);
+          num.value = String(parseFloat(inp.value) || 0);
+          badge.style.display = 'none';
+          badge.parentNode.insertBefore(num, badge.nextSibling);
+          num.focus();
+          num.select();
+          let done = false;
+          const finish = (apply) => {
+            if (done) return;
+            done = true;
+            if (apply) {
+              const raw = parseFloat(String(num.value).replace(',', '.'));
+              if (Number.isFinite(raw)) {
+                const clamped = Math.max(min, Math.min(max, raw));
+                inp.value = String(dec > 0 ? +clamped.toFixed(dec) : Math.round(clamped));
+                inp.dispatchEvent(new Event('input', { bubbles: true }));
+                inp.dispatchEvent(new Event('change', { bubbles: true }));
+              }
+            }
+            num.remove();
+            badge.style.display = prevDisplay;
+          };
+          num.addEventListener('keydown', (ke) => {
+            if (ke.key === 'Enter') { ke.preventDefault(); finish(true); }
+            else if (ke.key === 'Escape') { ke.preventDefault(); finish(false); }
+          });
+          num.addEventListener('blur', () => finish(true));
+        };
+
+        const onMove = (ev) => {
+          const dx = ev.clientX - startX;
+          if (!dragged && Math.abs(dx) < 4) return;
+          dragged = true;
+          const deltaSteps = Math.round(dx / pxPerStep);
+          const next = Math.max(min, Math.min(max, startVal + deltaSteps * step));
+          inp.value = String(dec > 0 ? +next.toFixed(dec) : Math.round(next));
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          if (dragged) inp.dispatchEvent(new Event('change', { bubbles: true }));
+          else openEditor();
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
       btnLogout?.addEventListener('click', () => { cloud.signOut(); });
 
       const canUseFirebase = !window.__STUDIO_BOOT__ && typeof window.location === 'object' && /^https?:$/.test(window.location.protocol);
