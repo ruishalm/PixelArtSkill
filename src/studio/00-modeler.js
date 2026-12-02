@@ -647,12 +647,16 @@
         pushUndo(); vol[curZ].fill(0); voxCache = null; handEdited = true; drawEdit();
       });
       document.getElementById('mBtnNew').addEventListener('click', () => {
-        if (!confirm('Descartar o modelo atual e começar um novo? (Ctrl+Z desfaz)')) return;
         pushUndo();
         editingKey = null;
         newVolume(parseInt(document.getElementById('mSize').value, 10));
+        front2D.fill(0);
+        side2D.fill(0);
+        top2D.fill(0);
+        voxCache = null;
         drawEdit();
         if (typeof drawAll2d === 'function') drawAll2d();
+        say('Modelo limpo (Ctrl+Z para desfazer).');
       });
       document.getElementById('mSize').addEventListener('change', () => {
         const s = clampGrid(parseInt(document.getElementById('mSize').value, 10));

@@ -298,6 +298,21 @@ input[type="range"] { width: 100%; accent-color: #F59E0B; cursor: pointer; }
 }
 .swatch { transition: transform 0.1s, border-color 0.1s; }
 .swatch:hover { transform: scale(1.12); border-color: #A8A29E; }
+.m-stage-center { position: relative; }
+.sidebar, .m-sidebar-left, .m-sidebar-right { transition: width 0.15s ease, padding 0.15s ease; }
+.sidebar.collapsed, .m-sidebar-left.collapsed, .m-sidebar-right.collapsed {
+  width: 0 !important; min-width: 0 !important; padding: 0 !important; border: none !important; overflow: hidden !important;
+}
+.collapse-pill {
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 22;
+  background: rgba(41, 37, 36, 0.9); color: #FDE68A; border: 1px solid #57534E;
+  width: 18px; height: 42px; font-size: 10px; font-weight: 800; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.collapse-pill:hover { background: #44403C; border-color: #F59E0B; }
+.collapse-left { left: 0; border-left: none; border-radius: 0 6px 6px 0; }
+.collapse-right { right: 0; border-right: none; border-radius: 6px 0 0 6px; }
+.play-only .collapse-pill { display: none !important; }
 
 /* Modelador Voxel — Layout 3 Colunas (Barra Esq. + Palco Central + Barra Dir.) */
 .modeler { flex: 1; display: none; min-height: 0; overflow: hidden; background: #1C1917; }

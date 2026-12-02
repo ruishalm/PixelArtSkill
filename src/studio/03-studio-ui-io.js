@@ -1143,6 +1143,17 @@ ThreeDish.onKeyDown((code) => {
       document.getElementById('btnCloseCloudModal')?.addEventListener('click', () => {
         if (cloudModal) cloudModal.style.display = 'none';
       });
+
+      document.querySelectorAll('.collapse-pill[data-collapse]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const panel = document.querySelector(btn.dataset.collapse);
+          if (!panel) return;
+          const collapsed = panel.classList.toggle('collapsed');
+          const isLeft = btn.classList.contains('collapse-left');
+          btn.textContent = isLeft ? (collapsed ? '▶' : '◀') : (collapsed ? '◀' : '▶');
+          window.dispatchEvent(new Event('resize'));
+        });
+      });
       btnLogout?.addEventListener('click', () => { cloud.signOut(); });
 
       const canUseFirebase = !window.__STUDIO_BOOT__ && typeof window.location === 'object' && /^https?:$/.test(window.location.protocol);

@@ -128,6 +128,8 @@
    </div>
   </aside>
   <main class="stage">
+   <button class="collapse-pill collapse-left" data-collapse=".sidebar-left" title="Recolher/Expandir barra esquerda">◀</button>
+   <button class="collapse-pill collapse-right" data-collapse=".sidebar-right" title="Recolher/Expandir barra direita">▶</button>
    <canvas id="viewport"></canvas>
    <canvas id="studioOverlay"></canvas>
    <div class="help-pill" id="helpPill">Arraste: pincel • Shift: inverte • 1–8: ferramentas • Scroll: Zoom • [ ] raio • Dir.: orbita • WASD câmera • Q/E gira</div>
@@ -301,6 +303,8 @@
    </div>
   </aside>
   <div class="m-stage-center">
+   <button class="collapse-pill collapse-left" data-collapse=".m-sidebar-left" title="Recolher/Expandir barra esquerda">◀</button>
+   <button class="collapse-pill collapse-right" data-collapse=".m-sidebar-right" title="Recolher/Expandir barra direita">▶</button>
    <div class="mpanel">
     <div class="mrow mpanel-head">
      <div class="sec-title" style="margin-bottom:0;" id="mEditTitle">Editor de Fatias (Camada Z)</div>
@@ -313,8 +317,8 @@
     <div class="mrow">
      <span style="font-size:11px;color:#A8A29E;">Tamanho:</span>
      <input id="mSize" class="mtxt" type="number" min="8" max="64" step="1" value="24" list="mSizePresets" style="width:64px;" title="Grade quadrada de 8 a 64" /><datalist id="mSizePresets"><option value="16"></option><option value="24"></option><option value="32"></option><option value="48"></option><option value="64"></option></datalist>
-     <button class="btn" id="mBtnNew">🆕 Novo</button>
-     <button class="btn" id="mBtnClearLayer">🧹 Limpar</button>
+     <button class="btn" id="mBtnNew" title="Limpa o modelo inteiro (Ctrl+Z desfaz)">🗑️ Limpar Tudo</button>
+     <button class="btn" id="mBtnClearLayer" title="Limpa apenas a camada Z atual">🧹 Camada</button>
     </div>
     <div class="mrow m-viewbar" id="mViewBar">
      <button class="btn active" data-mview="slices" title="Edita camada por camada (vista de cima, uma altura por vez)">🧊 Fatias</button>
