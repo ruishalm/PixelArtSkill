@@ -1402,11 +1402,13 @@ vm.runInContext(
 
         center_html = studio_html[idx_mcenter:idx_mright]
         self.assertIn('id="mEditCanvas"', center_html)
-        self.assertIn('id="mPreviewCanvas"', center_html)
-        for z_id in ('id="mEditZoomOut"', 'id="mEditZoomReset"', 'id="mEditZoomIn"', 'id="mPrevZoomOut"', 'id="mPrevZoomReset"', 'id="mPrevZoomIn"'):
+        for z_id in ('id="mEditZoomOut"', 'id="mEditZoomReset"', 'id="mEditZoomIn"'):
             self.assertIn(z_id, center_html, f'Missing {z_id} in modeler center stage')
 
         right_html = studio_html[idx_mright:]
+        self.assertIn('id="mPreviewCanvas"', right_html)
+        for z_id in ('id="mPrevZoomOut"', 'id="mPrevZoomReset"', 'id="mPrevZoomIn"'):
+            self.assertIn(z_id, right_html, f'Missing {z_id} in modeler right dock')
         for req_id in (
             'id="mRightTabs"', 'id="mTabChars"', 'id="mTabProps"', 'id="mTabTrees"', 'id="mTabConv2d"',
             'id="mCharType"', 'value="biped_beast"', 'value="lizard"',

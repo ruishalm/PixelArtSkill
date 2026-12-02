@@ -223,26 +223,59 @@
   </aside>
  </div>
  <section id="modelerView" class="modeler">
+  <nav class="m-toolrail" aria-label="Ferramentas de desenho">
+   <div class="m-rail-tools" id="mTools">
+    <button class="tool-btn active" data-mtool="pencil" title="Lápis (desenhar)">✏️</button>
+    <button class="tool-btn" data-mtool="eraser" title="Borracha (apagar)">🧽</button>
+    <button class="tool-btn" data-mtool="fill" title="Balde de tinta (preencher)">🪣</button>
+    <button class="tool-btn" data-mtool="pick" title="Conta-gotas (pegar cor)">💉</button>
+   </div>
+   <div class="m-rail-sep"></div>
+   <label class="m-rail-toggle" title="Espelho X (simetria)"><input type="checkbox" id="mMirror" checked /><span>🪞</span></label>
+   <label class="m-rail-toggle" title="Onion skin (camada abaixo)"><input type="checkbox" id="mOnion" checked /><span>🧅</span></label>
+  </nav>
   <aside class="m-sidebar-left">
    <div class="m-sec">
-    <div class="sec-title">Ferramentas</div>
-    <div class="tool-grid" id="mTools">
-     <button class="tool-btn active" data-mtool="pencil">✏️ Lápis</button>
-     <button class="tool-btn" data-mtool="eraser">🧽 Borracha</button>
-     <button class="tool-btn" data-mtool="fill">🪣 Balde</button>
-     <button class="tool-btn" data-mtool="pick">💉 Conta-gotas</button>
+    <div class="sec-title">Faces &amp; Profundidade</div>
+    <div class="m-viewbar" id="mViewBar">
+     <button class="btn" data-mview="front" title="Desenhe a frente: o 3D aparece na hora com profundidade automática">🟦 Frente</button>
+     <button class="btn" data-mview="side" title="Lado direito: pinte ou apague para esculpir a espessura">◧ Lado</button>
+     <button class="btn" data-mview="top" title="Vista de cima (frente embaixo): pinte ou apague para esculpir">⬒ Cima</button>
+     <button class="btn active" data-mview="slices" title="Edita camada por camada (vista de cima, uma altura por vez)">🧊 Fatias</button>
     </div>
-    <label style="font-size:11px;color:#D6D3D1;"><input type="checkbox" id="mMirror" checked /> 🪞 Espelho X (simetria)</label>
-    <label style="font-size:11px;color:#D6D3D1;"><input type="checkbox" id="mOnion" checked /> 🧅 Onion skin (camada abaixo)</label>
-    <div class="slider-row" style="margin-bottom:0;">
-     <div class="slider-head"><span>Extrusão Z (Altura do Pincel)</span><span id="mExtrudeZVal" class="scrub-num" data-for="mExtrudeZ" title="Arraste para ajustar">1</span></div>
+    <div id="mViewCtrls" hidden>
+     <div class="m-field" style="grid-template-columns:62px 1fr;">
+      <span class="m-field-lbl">Modo:</span>
+      <select id="mViewDepth" class="mtxt">
+       <option value="auto">✨ Auto (círculo vira bola)</option>
+       <option value="straight">🧱 Reto (extruda frente)</option>
+       <option value="round">⚪ Redondo</option>
+      </select>
+     </div>
+     <div class="slider-row" style="margin-bottom:0;">
+      <div class="slider-head"><span>Espessura máx</span><span id="mViewThickVal">auto</span></div>
+      <input id="mViewThick" type="range" min="0" max="64" step="1" value="0" />
+     </div>
+     <div class="m-thick-presets" id="mViewThickPresets">
+      <button type="button" class="btn mzoom-btn" data-thick="0">Auto</button>
+      <button type="button" class="btn mzoom-btn" data-thick="2">2</button>
+      <button type="button" class="btn mzoom-btn" data-thick="4">4</button>
+      <button type="button" class="btn mzoom-btn" data-thick="6">6</button>
+      <button type="button" class="btn mzoom-btn" data-thick="8">8</button>
+      <button type="button" class="btn mzoom-btn" data-thick="12">12</button>
+     </div>
+     <div class="mrow">
+      <button class="btn" id="mViewResetFace" style="flex:1;" title="Apaga o que foi desenhado nesta vista (lado/cima voltam ao automático)">🔁 Limpar esta vista</button>
+     </div>
+    </div>
+    <div class="slider-row" id="mExtrudeRow" style="margin-bottom:0;">
+     <div class="slider-head"><span>Extrusão Z (Pincel)</span><span id="mExtrudeZVal" class="scrub-num" data-for="mExtrudeZ" title="Arraste para ajustar">1</span></div>
      <input id="mExtrudeZ" type="range" min="1" max="10" step="1" value="1" />
     </div>
    </div>
    <div class="m-sec">
-    <div class="sec-title">Paleta</div>
+    <div class="sec-title">Paleta &amp; Cor</div>
     <div class="mrow">
-     <span style="font-size:11px;color:#A8A29E;">Preset:</span>
      <select id="mPalPreset" class="mtxt" style="flex:1;">
       <option value="default">🎨 Padrão</option>
       <option value="wood">🪵 Madeira</option>
@@ -256,22 +289,21 @@
      </select>
     </div>
     <div class="mrow">
-     <input id="mLospecSlug" class="mtxt" type="text" placeholder="Lospec slug (ex: sweetie-16)" style="flex:1;min-width:110px;" />
+     <input id="mLospecSlug" class="mtxt" type="text" placeholder="Lospec slug (ex: sweetie-16)" style="flex:1;min-width:90px;" />
      <button class="btn" id="mBtnLospec" title="Importar paleta do Lospec.com">🎨 Lospec</button>
     </div>
     <label style="font-size:11px;color:#D6D3D1;" title="Converte os voxels existentes para a cor mais próxima da nova paleta (OKLab)"><input type="checkbox" id="mRemapOklab" checked /> 🎯 Remapear cores (OKLab)</label>
     <div class="mrow" id="mPalette"></div>
     <div class="mrow">
-     <span style="font-size:11px;color:#A8A29E;">Editar cor:</span>
-     <input type="color" id="mColor" value="#ffffff" />
-     <button class="btn" id="mBtnAutoShade" title="Escurece a base e clareia o topo por altura Z">✨ Auto-Shading (Z)</button>
+     <input type="color" id="mColor" value="#ffffff" title="Cor atual" />
+     <button class="btn" id="mBtnAutoShade" style="flex:1;" title="Escurece a base e clareia o topo por altura Z">✨ Auto-Shading (Z)</button>
     </div>
    </div>
    <div class="m-sec">
-    <div class="sec-title">Salvar na Biblioteca do Mundo</div>
+    <div class="sec-title">Salvar na Biblioteca</div>
     <div class="mrow">
-     <input id="mName" class="mtxt" type="text" placeholder="Nome do modelo" value="meu_modelo" style="flex:1;min-width:95px;" />
-     <select id="mKind" class="mtxt" style="flex:1;min-width:120px;">
+     <input id="mName" class="mtxt" type="text" placeholder="Nome do modelo" value="meu_modelo" style="flex:1;min-width:90px;" />
+     <select id="mKind" class="mtxt" style="flex:1;min-width:105px;">
       <option value="decor" selected>Decoração (sem colisão)</option>
       <option value="solid">Sólido (colide)</option>
       <option value="destructible">Destrutível (HP + drop)</option>
@@ -295,8 +327,8 @@
     </div>
     <div class="mrow">
      <button class="btn" id="mBtnExport" style="flex:1;">💾 .json</button>
-     <button class="btn pin" id="mBtnExportPng" style="flex:1;" title="Exportar fatias empilhadas como Sprite Sheet PNG (Unity/Godot/GameMaker)">🖼️ .png Sheet</button>
-     <button class="btn" id="mBtnImport" style="flex:1;">📂 Importar</button>
+     <button class="btn pin" id="mBtnExportPng" style="flex:1;" title="Exportar fatias empilhadas como Sprite Sheet PNG (Unity/Godot/GameMaker)">🖼️ .png</button>
+     <button class="btn" id="mBtnImport" style="flex:1;">📂 Abrir</button>
      <input id="mFileImport" type="file" accept=".json" style="display:none" />
     </div>
     <div id="mMsg" style="font-size:11px;color:#86EFAC;min-height:14px;"></div>
@@ -305,49 +337,27 @@
   <div class="m-stage-center">
    <button class="collapse-pill collapse-left" data-collapse=".m-sidebar-left" title="Recolher/Expandir barra esquerda">◀</button>
    <button class="collapse-pill collapse-right" data-collapse=".m-sidebar-right" title="Recolher/Expandir barra direita">▶</button>
-   <div class="mpanel">
-    <div class="mrow mpanel-head">
-     <div class="sec-title" style="margin-bottom:0;" id="mEditTitle">Editor de Fatias (Camada Z)</div>
+   <div class="m-stage-head">
+    <div class="sec-title" style="margin-bottom:0;" id="mEditTitle">Editor de Fatias (Camada Z)</div>
+    <div class="m-stage-actions">
+     <span style="font-size:11px;color:#A8A29E;">Grade:</span>
+     <input id="mSize" class="mtxt" type="number" min="8" max="64" step="1" value="24" list="mSizePresets" style="width:56px;" title="Grade quadrada de 8 a 64" /><datalist id="mSizePresets"><option value="16"></option><option value="24"></option><option value="32"></option><option value="48"></option><option value="64"></option></datalist>
+     <button class="btn" id="mBtnNew" title="Limpa o modelo inteiro (Ctrl+Z desfaz)">🗑️ Limpar</button>
+     <button class="btn" id="mBtnClearLayer" title="Limpa apenas a camada Z atual">🧹 Camada</button>
      <div class="mzoom-grp">
       <button class="btn mzoom-btn" id="mEditZoomOut" title="Afastar zoom (Scroll)">−</button>
       <button class="btn mzoom-btn" id="mEditZoomReset" title="Resetar zoom 100%">100%</button>
       <button class="btn mzoom-btn" id="mEditZoomIn" title="Aproximar zoom (Scroll)">+</button>
      </div>
     </div>
-    <div class="mrow">
-     <span style="font-size:11px;color:#A8A29E;">Tamanho:</span>
-     <input id="mSize" class="mtxt" type="number" min="8" max="64" step="1" value="24" list="mSizePresets" style="width:64px;" title="Grade quadrada de 8 a 64" /><datalist id="mSizePresets"><option value="16"></option><option value="24"></option><option value="32"></option><option value="48"></option><option value="64"></option></datalist>
-     <button class="btn" id="mBtnNew" title="Limpa o modelo inteiro (Ctrl+Z desfaz)">🗑️ Limpar Tudo</button>
-     <button class="btn" id="mBtnClearLayer" title="Limpa apenas a camada Z atual">🧹 Camada</button>
-    </div>
-    <div class="mrow m-viewbar" id="mViewBar">
-     <button class="btn active" data-mview="slices" title="Edita camada por camada (vista de cima, uma altura por vez)">🧊 Fatias</button>
-     <button class="btn" data-mview="front" title="Desenhe a frente: o 3D aparece na hora com profundidade automática">🟦 Frente</button>
-     <button class="btn" data-mview="side" title="Lado direito: pinte ou apague para esculpir a espessura">◧ Lado</button>
-     <button class="btn" data-mview="top" title="Vista de cima (frente embaixo): pinte ou apague para esculpir">⬒ Cima</button>
-    </div>
-    <canvas id="mEditCanvas" width="384" height="384"></canvas>
-    <div id="mViewCtrls" hidden>
-     <div class="mrow">
-      <span style="font-size:11px;color:#A8A29E;">Onde nada foi esculpido:</span>
-      <select id="mViewDepth" class="mtxt" style="flex:1;">
-       <option value="auto">✨ Auto (redondo se parecer círculo)</option>
-       <option value="straight">🧱 Reto (empurra a frente para trás)</option>
-       <option value="round">⚪ Redondo (círculo vira bola)</option>
-      </select>
-     </div>
-     <div class="slider-row" style="margin-bottom:0;">
-      <div class="slider-head"><span>Espessura máxima</span><span id="mViewThickVal">auto</span></div>
-      <input id="mViewThick" type="range" min="0" max="64" step="1" value="0" />
-     </div>
-     <div class="mrow">
-      <button class="btn" id="mViewResetFace" style="flex:1;" title="Apaga o que foi desenhado nesta vista (lado/cima voltam ao automático)">🔁 Limpar esta vista</button>
-     </div>
-     <div id="mViewHint" class="m-view-hint"></div>
-    </div>
+   </div>
+   <div class="m-canvas-wrap">
+    <canvas id="mEditCanvas" width="448" height="448"></canvas>
+   </div>
+   <div class="m-stage-foot">
     <div class="mrow" id="mSliceCtrls">
      <button class="btn" id="mZDown">▼</button>
-     <input id="mZ" type="range" min="0" max="23" value="0" style="flex:1;min-width:110px;" />
+     <input id="mZ" type="range" min="0" max="23" value="0" style="flex:1;min-width:120px;" />
      <button class="btn" id="mZUp">▲</button>
      <span id="mZLabel" style="font-size:11px;color:#FDE68A;font-weight:700;">Z 0 / 23</span>
     </div>
@@ -355,8 +365,11 @@
      <button class="btn" id="mCopyDown" style="flex:1;">📋 Copiar abaixo</button>
      <button class="btn" id="mCopyUp" style="flex:1;">⬆️ Duplicar p/ cima</button>
     </div>
+    <div id="mViewHint" class="m-view-hint" hidden></div>
    </div>
-   <div class="mpanel">
+  </div>
+  <aside class="m-sidebar-right">
+   <div class="m-preview-dock">
     <div class="mrow mpanel-head">
      <div class="sec-title" style="margin-bottom:0;">Preview 3D ao Vivo</div>
      <div class="mzoom-grp">
@@ -365,20 +378,24 @@
       <button class="btn mzoom-btn" id="mPrevZoomIn" title="Aproximar Preview 3D (Scroll)">+</button>
      </div>
     </div>
-    <canvas id="mPreviewCanvas" width="300" height="300" title="Arraste para girar • Scroll: Zoom • Alt+Clique / Duplo Clique: escolher camada Z"></canvas>
-    <div class="mrow">
-     <label style="font-size:11px;color:#D6D3D1;"><input type="checkbox" id="mAutoSpin" checked /> Auto-girar</label>
-     <label style="font-size:11px;color:#D6D3D1;"><input type="checkbox" id="mRefHuman" /> 🧍 Referência (humanoide 28u)</label>
+    <canvas id="mPreviewCanvas" width="300" height="240" title="Arraste para girar • Scroll: Zoom • Alt+Clique / Duplo Clique: escolher camada Z"></canvas>
+    <div class="m-cam-bar" id="mCamBar">
+     <button type="button" class="btn mzoom-btn" data-cam="0" title="Vista frontal">Frente</button>
+     <button type="button" class="btn mzoom-btn" data-cam="0.55" title="Vista 3/4">3/4</button>
+     <button type="button" class="btn mzoom-btn" data-cam="1.5708" title="Vista lateral">Lado</button>
+     <button type="button" class="btn mzoom-btn" data-cam="3.1416" title="Vista traseira">Trás</button>
+     <label style="font-size:11px;color:#D6D3D1;margin-left:auto;"><input type="checkbox" id="mAutoSpin" checked /> Girar</label>
+     <label style="font-size:11px;color:#D6D3D1;"><input type="checkbox" id="mRefHuman" /> 🧍 28u</label>
     </div>
    </div>
-  </div>
-  <aside class="m-sidebar-right">
-   <div class="m-rtabs" id="mRightTabs">
-    <button class="m-rtab-btn active" data-mtab="chars">🧍 Chars</button>
-    <button class="m-rtab-btn" data-mtab="props">🛠️ Props</button>
-    <button class="m-rtab-btn" data-mtab="trees">🌳 Árvores</button>
-    <button class="m-rtab-btn" data-mtab="conv2d">🖼️ 2D → 3D</button>
-   </div>
+   <div class="m-gen-dock">
+    <div class="m-rtabs" id="mRightTabs">
+     <button class="m-rtab-btn active" data-mtab="chars">🧍 Chars</button>
+     <button class="m-rtab-btn" data-mtab="props">🛠️ Props</button>
+     <button class="m-rtab-btn" data-mtab="trees">🌳 Árvores</button>
+     <button class="m-rtab-btn" data-mtab="conv2d">🖼️ 2D → 3D</button>
+    </div>
+    <div class="m-gen-scroll">
    <div id="mTabChars" class="m-rtab-panel active">
     <div class="m-mod-block">
      <div class="m-block-title">📐 1. FORMA &amp; PROPORÇÃO</div>
@@ -696,6 +713,8 @@
     <button class="btn accent" id="mSpriteBuild" style="width:100%;">⚡ Montar 3D</button>
     <div id="mSpriteInfo" class="sprite-info"></div>
    </div>
+   </div>
+  </div>
   </aside>
  </section>
  <!-- Compat stubs para HUD de jogo quando no modo Testar -->

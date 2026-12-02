@@ -1002,7 +1002,9 @@
         const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
         show('mSliceCtrls', !inViews);
         show('mSliceCtrls2', !inViews);
+        show('mExtrudeRow', !inViews);
         show('mViewCtrls', inViews);
+        show('mViewHint', inViews);
         const hint = document.getElementById('mViewHint');
         if (hint) hint.textContent = VIEW_HINTS[viewMode] || '';
         strokeGhost = null;
@@ -1014,14 +1016,33 @@
       const viewDepthEl = document.getElementById('mViewDepth');
       const viewThickEl = document.getElementById('mViewThick');
       const viewThickVal = document.getElementById('mViewThickVal');
-      const syncThickLabel = () => { if (viewThickVal && viewThickEl) viewThickVal.textContent = viewThickEl.value === '0' ? 'auto (largura)' : viewThickEl.value; };
+      const syncThickLabel = () => {
+        if (!viewThickEl) return;
+        if (viewThickVal) viewThickVal.textContent = viewThickEl.value === '0' ? 'auto (largura)' : viewThickEl.value;
+        document.querySelectorAll('#mViewThickPresets [data-thick]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.thick === String(viewThickEl.value));
+        });
+      };
       if (viewThickEl) {
         viewThickEl.addEventListener('pointerdown', () => { viewUndoArmed = bufAny(front2D); });
         viewThickEl.addEventListener('keydown', () => { viewUndoArmed = bufAny(front2D); });
         viewThickEl.addEventListener('input', () => { syncThickLabel(); scheduleViewRebuild(); });
         syncThickLabel();
       }
+      document.querySelectorAll('#mViewThickPresets [data-thick]').forEach((b) => b.addEventListener('click', () => {
+        if (!viewThickEl) return;
+        viewUndoArmed = bufAny(front2D);
+        viewThickEl.value = b.dataset.thick;
+        syncThickLabel();
+        scheduleViewRebuild();
+      }));
       if (viewDepthEl) viewDepthEl.addEventListener('change', () => { viewUndoArmed = bufAny(front2D); scheduleViewRebuild(); });
+      document.querySelectorAll('#mCamBar [data-cam]').forEach((b) => b.addEventListener('click', () => {
+        angle = parseFloat(b.dataset.cam) || 0;
+        const spin = document.getElementById('mAutoSpin');
+        if (spin) spin.checked = false;
+        document.querySelectorAll('#mCamBar [data-cam]').forEach((btn) => btn.classList.toggle('active', btn === b));
+      }));
       function resetCurrentView() {
         pushUndo();
         viewBuf().fill(0);
@@ -1189,6 +1210,7 @@
         if (dragRotX === null) return;
         angle -= (e.clientX - dragRotX) * 0.012;
         dragRotX = e.clientX;
+        document.querySelectorAll('#mCamBar [data-cam].active').forEach((btn) => btn.classList.remove('active'));
       });
       prevCv.addEventListener('pointerup', (e) => {
         dragRotX = null;
