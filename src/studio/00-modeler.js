@@ -841,7 +841,7 @@
         const rScale = lim && maxRun ? lim / maxRun : 1;
 
         // Auto: cada parte ligada da frente é redonda se for parecida com a elipse da caixa dela (85%+ das células batem),
-        // e guarda a própria largura (compWidth) caso o usuário desenhe partes separadas com larguras distintas.
+        // e usa a mediana das larguras horizontais (compThick) para que uma aba/guarda larga não engrosse o objeto inteiro.
         const roundCell = new Uint8Array(N * N);
         const compWidth = new Uint16Array(N * N);
         if (mode === 'round') roundCell.fill(1);
@@ -862,10 +862,20 @@
               for (const j of nb) if (j >= 0 && front2D[j] && !seen[j]) { seen[j] = 1; st.push(j); }
             }
             const w = bx1 - bx0 + 1, h = bz1 - bz0 + 1;
-            for (const i of cells) compWidth[i] = w;
+            const inPart = new Set(cells);
+            const runLens = [];
+            for (let z = bz0; z <= bz1; z++) {
+              let run = 0;
+              for (let x = bx0; x <= bx1 + 1; x++) {
+                if (x <= bx1 && inPart.has(z * N + x)) run++;
+                else if (run > 0) { runLens.push(run); run = 0; }
+              }
+            }
+            runLens.sort((a, b) => a - b);
+            const medT = runLens.length ? runLens[(runLens.length - 1) >> 1] : w;
+            for (const i of cells) compWidth[i] = medT;
             if (mode !== 'auto' || w < 3 || h < 3) continue;
             const rx = w / 2, rz = h / 2, cx = bx0 + rx, cz = bz0 + rz;
-            const inPart = new Set(cells);
             let match = 0;
             for (let z = bz0; z <= bz1; z++) for (let x = bx0; x <= bx1; x++) {
               const ex = (x + 0.5 - cx) / rx, ez = (z + 0.5 - cz) / rz;
@@ -1022,7 +1032,7 @@
       const viewThickVal = document.getElementById('mViewThickVal');
       const syncThickLabel = () => {
         if (!viewThickEl) return;
-        if (viewThickVal) viewThickVal.textContent = viewThickEl.value === '0' ? 'auto (largura)' : viewThickEl.value;
+        if (viewThickVal) viewThickVal.textContent = viewThickEl.value === '0' ? 'auto (proporcional)' : viewThickEl.value;
         document.querySelectorAll('#mViewThickPresets [data-thick]').forEach((b) => {
           b.classList.toggle('active', b.dataset.thick === String(viewThickEl.value));
         });
