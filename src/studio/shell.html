@@ -645,6 +645,10 @@
      <input id="m2dThickness" type="range" min="2" max="24" step="1" value="10" />
     </div>
     <button class="btn accent" id="mBtnConvert2d3d" style="width:100%;">⚡ Converter 2D → 3D no Editor</button>
+    <div class="sec-title">📦 Importar modelo 3D</div>
+    <button class="btn" id="mMeshFile" style="width:100%;" title="Selecione o .obj junto com o .mtl e as texturas, ou um .glb sozinho">Escolher modelo (.glb, .gltf, .obj + .mtl + texturas)…</button>
+    <input id="mMeshInput" type="file" multiple accept=".glb,.gltf,.obj,.mtl,.bin,image/*" hidden />
+    <label class="chk"><input type="checkbox" id="mMeshFill" checked /> Preencher por dentro (maciço)</label>
     <div class="sec-title">📥 Importar sprite / spritesheet</div>
     <button class="btn" id="mSpriteFile" style="width:100%;">Escolher imagem (PNG, sprite ou folha)…</button>
     <input id="mSpriteInput" type="file" accept="image/*" hidden />
