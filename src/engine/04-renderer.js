@@ -582,14 +582,75 @@
 
         const catBlinkHidden = cat.hurtTimer > 0 && (Math.floor((1.0 - cat.hurtTimer) * 6) % 2 === 0);
         const bob = inAir ? 0 : (cat.isWalking ? Math.abs(Math.sin(t * 2)) * 0.7 : Math.sin(cat.idleTimer * 2.4) * 0.35);
-        const customAvModel = (typeof cat.avatar === 'string' && cat.avatar.startsWith('custom_'))
-          ? ((typeof customAvatarModels !== 'undefined' && customAvatarModels[cat.avatar]) ||
-             (typeof window !== 'undefined' && window.customAvatarModels && window.customAvatarModels[cat.avatar]) ||
-             propModels[cat.avatar])
+        const resolveEquipModel = (key) => {
+          if (!key) return null;
+          return propModels[key] ||
+            (typeof customAvatarModels !== 'undefined' && customAvatarModels[key]) ||
+            (typeof window !== 'undefined' && window.customAvatarModels && window.customAvatarModels[key]) ||
+            null;
+        };
+        const composeEquippedModel = (baseModel) => {
+          if (!baseModel || typeof EQUIP_SLOT_ORDER === 'undefined' || typeof equippedSlots === 'undefined') return baseModel;
+          const eqPairs = [];
+          for (const slot of EQUIP_SLOT_ORDER) {
+            const key = equippedSlots[slot];
+            const m = key ? resolveEquipModel(key) : null;
+            if (m) eqPairs.push([key, m]);
+          }
+          if (!eqPairs.length) return baseModel;
+          if (!baseModel._eqId) baseModel._eqId = Math.random().toString(36).slice(2, 9);
+          const sig = baseModel._eqId + '|' + eqPairs.map(([k]) => k).join(',');
+          if (typeof equippedCacheSig !== 'undefined' && equippedCacheSig === sig && equippedCacheModel) return equippedCacheModel;
+          if (typeof document === 'undefined' || typeof document.createElement !== 'function') return baseModel;
+          const models = [baseModel, ...eqPairs.map(([, m]) => m)];
+          const w = Math.max(...models.map((m) => m.w || 1));
+          const h = Math.max(...models.map((m) => m.h || 1));
+          const count = Math.max(...models.map((m) => m.count || 1));
+          const sheet = document.createElement('canvas');
+          sheet.width = w * count;
+          sheet.height = h;
+          const sctx = sheet.getContext && sheet.getContext('2d');
+          if (!sctx) return baseModel;
+          sctx.imageSmoothingEnabled = false;
+          for (let z = 0; z < count; z++) {
+            for (const m of models) {
+              if (z >= (m.count || 0)) continue;
+              const ox = Math.floor((w - m.w) / 2);
+              const oy = Math.floor((h - m.h) / 2);
+              drawSlice(sctx, m, z, z * w + ox, oy);
+            }
+          }
+          equippedCacheSig = sig;
+          equippedCacheModel = { sheet, count, w, h };
+          return equippedCacheModel;
+        };
+
+        const rawCustomAvModel = (typeof cat.avatar === 'string' && cat.avatar.startsWith('custom_'))
+          ? resolveEquipModel(cat.avatar)
           : null;
+        const customAvModel = rawCustomAvModel ? composeEquippedModel(rawCustomAvModel) : null;
         if (!catBlinkHidden && cat.avatar === 'human' && typeof pushHumanoidDrawables === 'function') {
           const humanTop = pushHumanoidDrawables(activeDrawables, cat, cosA, sinA, bob);
           if (humanTop > maxEntityTopZ) maxEntityTopZ = humanTop;
+          if (typeof EQUIP_SLOT_ORDER !== 'undefined' && typeof equippedSlots !== 'undefined') {
+            const S = cat.scale || 1;
+            const eqBaseZ = Math.round(cat.z + bob * S);
+            for (const slot of EQUIP_SLOT_ORDER) {
+              const eqModel = resolveEquipModel(equippedSlots[slot]);
+              if (!eqModel) continue;
+              const eqTopZ = eqBaseZ + Math.ceil(eqModel.count * S);
+              activeDrawables.push({
+                baseZ: eqBaseZ,
+                topZ: eqTopZ,
+                depth: dpCat + (slot === 'back' ? 0.45 : 0.55),
+                drawSlice: (z) => {
+                  const sz = Math.min(eqModel.count - 1, Math.floor((z - eqBaseZ) / S));
+                  stampModelSlice(entityCtx, eqModel, sz, cat.x, cat.y, z, cat.selfAngle, S, cosA, sinA);
+                }
+              });
+              if (eqTopZ > maxEntityTopZ) maxEntityTopZ = eqTopZ;
+            }
+          }
         } else if (!catBlinkHidden && customAvModel) {
           const S = cat.scale || 1;
           const avBaseZ = Math.round(cat.z + bob * S);

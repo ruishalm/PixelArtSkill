@@ -21,6 +21,7 @@
       let def = emptyDef();
       const clone = (o) => JSON.parse(JSON.stringify(o));
       const slugId = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
+      const EQUIP_SLOTS_VALID = ['', 'outfit', 'headgear', 'back', 'rhand', 'lhand'];
       function sanitize(d) {
         const out = emptyDef();
         if (!d || typeof d !== 'object') return out;
@@ -28,7 +29,9 @@
         for (const it of d.items || []) {
           const id = slugId(it.id || it.name);
           if (!id || out.items.some((x) => x.id === id)) continue;
-          out.items.push({ id, name: String(it.name || id).slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(it.color || '') ? it.color : '#A8A29E', stack: num(it.stack, 1, 9999, 99), equip: it.equip || '' });
+          const slot = EQUIP_SLOTS_VALID.includes(it.slot) ? it.slot : '';
+          const asset = slot && it.asset ? String(it.asset).slice(0, 80) : '';
+          out.items.push({ id, name: String(it.name || id).slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(it.color || '') ? it.color : '#A8A29E', stack: num(it.stack, 1, 9999, 99), equip: it.equip || '', slot, asset });
         }
         for (const g of d.gathers || []) {
           if (!g.from || !g.item) continue;
@@ -82,7 +85,11 @@
       }
       let saveData = {};
       let saveTimer = 0;
-      const persist = () => { saveData.inv = Object.fromEntries(inv); writeSave(saveData); };
+      const persist = () => {
+        saveData.inv = Object.fromEntries(inv);
+        if (typeof equippedSlots !== 'undefined') saveData.equips = { ...equippedSlots };
+        writeSave(saveData);
+      };
       const persistSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 400); };
 
       function emit(name, ...args) {
@@ -143,8 +150,11 @@
         }
         const invRows = [...inv.entries()].filter(([, n]) => n > 0).map(([id, n]) => {
           const it = itemOf(id);
-          const canUse = it.equip || (hooks.use && hooks.use.length);
-          return `<div class="game-row"><i style="background:${it.color}"></i><span>${esc(it.name)}</span><b>${n}</b>${canUse ? `<button class="game-btn" data-use="${esc(id)}">${it.equip ? 'Equipar' : 'Usar'}</button>` : ''}</div>`;
+          const isEqSlot = !!(it.slot && it.asset);
+          const isWearing = isEqSlot && typeof equippedSlots !== 'undefined' && equippedSlots[it.slot] === it.asset;
+          const canUse = it.equip || isEqSlot || (hooks.use && hooks.use.length);
+          const btnLbl = isWearing ? 'Tirar' : ((it.equip || isEqSlot) ? 'Equipar' : 'Usar');
+          return `<div class="game-row"><i style="background:${it.color}"></i><span>${esc(it.name)}${isWearing ? ' <small style="color:#86EFAC;">✓</small>' : ''}</span><b>${n}</b>${canUse ? `<button class="game-btn" data-use="${esc(id)}">${btnLbl}</button>` : ''}</div>`;
         }).join('') || '<div class="game-empty">Vazia.</div>';
         const recRows = recipes.map((r, i) => {
           const ok = canCraft(r);
@@ -220,6 +230,12 @@
       function useItem(id) {
         const it = itemOf(id);
         if (!count(id)) return false;
+        if (it.slot && it.asset && typeof equipSlot === 'function') {
+          const wearing = typeof equippedSlots !== 'undefined' && equippedSlots[it.slot] === it.asset;
+          equipSlot(it.slot, wearing ? '' : it.asset);
+          toast(wearing ? `Desequipou ${it.name}` : `Equipou ${it.name}`);
+          persistSoon();
+        }
         if (it.equip && typeof equipTool === 'function') equipTool(it.equip);
         emit('use', id, it);
         renderBar();
@@ -318,9 +334,12 @@
           get x() { return cat.x; }, get y() { return cat.y; }, get z() { return cat.z; },
           get angle() { return cat.selfAngle; },
           get tool() { return typeof equippedTool !== 'undefined' ? equippedTool : 'none'; },
+          get equips() { return typeof equippedSlots !== 'undefined' ? { ...equippedSlots } : {}; },
           say: (msg, frames = 90) => S.playerSay(msg, frames),
           teleport: (x, y) => { if (typeof teleportToWorld === 'function') teleportToWorld(x, y); },
-          equip: (tool) => { if (typeof equipTool === 'function') equipTool(tool); }
+          equip: (tool) => { if (typeof equipTool === 'function') equipTool(tool); },
+          equipSlot: (slot, assetKey = '') => (typeof equipSlot === 'function' ? equipSlot(slot, assetKey) : false),
+          unequipSlot: (slot) => (typeof equipSlot === 'function' ? equipSlot(slot, '') : false)
         },
         world: {
           ground: (x, y) => { const c = getCellAt(x, y); return c ? c.h : 0; },
@@ -455,6 +474,10 @@
         saveData = readSave();
         if (!PLAYER()) Object.keys(memSave).forEach((k) => delete memSave[k]); // editor: cada Testar começa do zero
         inv = new Map();
+        if (typeof clearEquippedSlots === 'function') clearEquippedSlots();
+        if (saveData.equips && typeof equipSlot === 'function') {
+          for (const [sl, ak] of Object.entries(saveData.equips)) if (ak) equipSlot(sl, ak);
+        }
         if (saveData.inv) for (const [id, n] of Object.entries(saveData.inv)) inv.set(id, n);
         else for (const s of def.start) inv.set(s.item, (inv.get(s.item) || 0) + s.n);
         for (const m of def.modules) if (m.on) runModule(m);
@@ -469,6 +492,7 @@
         if (!playing) return;
         emit('stop');
         if (PLAYER()) persist();
+        if (typeof clearEquippedSlots === 'function') clearEquippedSlots();
         playing = false;
         hooks = {};
         hud.hidden = true;

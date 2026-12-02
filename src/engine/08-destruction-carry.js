@@ -2,6 +2,24 @@
     // 8C. DESTRUIÇÃO, CARREGAMENTO (G/F), FOLHAGEM & CORPOS EM QUEDA
     // =========================================================================
     let equippedTool = 'none';
+    const EQUIP_SLOT_ORDER = ['outfit', 'headgear', 'back', 'lhand', 'rhand'];
+    let equippedSlots = { outfit: '', headgear: '', back: '', rhand: '', lhand: '' };
+    let equippedCacheSig = '';
+    let equippedCacheModel = null;
+
+    function equipSlot(slot, assetKey = '') {
+      if (!(slot in equippedSlots)) return false;
+      equippedSlots[slot] = String(assetKey || '');
+      equippedCacheSig = '';
+      return true;
+    }
+
+    function clearEquippedSlots() {
+      for (const k of EQUIP_SLOT_ORDER) equippedSlots[k] = '';
+      equippedCacheSig = '';
+      equippedCacheModel = null;
+    }
+
     let actionCooldown = 0;
     let swingTimer = 0;
     let shakeTimer = 0;

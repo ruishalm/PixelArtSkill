@@ -10,6 +10,7 @@
       const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const TEXT_ON = [['any', 'qualquer ação'], ['read', 'Ler'], ['door', 'Porta'], ['enter', 'Entrar'], ['use', 'Usar / orar'], ['open', 'Abrir'], ['shop', 'Comprar']];
       const EQUIP = [['', '—'], ['tool_axe', 'Machado'], ['tool_pickaxe', 'Picareta'], ['tool_hoe', 'Enxada']];
+      const SLOTS = [['', '— não veste'], ['outfit', '👕 Armadura/Roupa'], ['headgear', '🪖 Cabeça/Elmo'], ['back', '🧥 Costas/Capa'], ['rhand', '🗡️ Mão Dir'], ['lhand', '🛡️ Mão Esq']];
       const COLORS = ['#8B5A2B', '#9CA3AF', '#D97706', '#16A34A', '#2563EB', '#DC2626', '#A855F7', '#F59E0B'];
       let d = G.get();
       let openModule = -1;
@@ -57,18 +58,28 @@ export default function (game) {
         return keys.map(([k, n]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
       };
 
+      const assetOpts = (sel) => {
+        const list = window.StudioModeler ? window.StudioModeler.exportAssets().filter((a) => (a.kind || a.category) !== 'avatar') : [];
+        const opts = [['', '(escolha o asset)']].concat(list.map((a) => [a.key, a.name]));
+        if (sel && !opts.some(([k]) => k === sel)) opts.push([sel, G.sourceName(sel)]);
+        return opts.map(([k, n]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
+      };
+
       function render() {
         d = G.get();
         const errs = S.gameApi && S.gameApi.api.errors.length ? S.gameApi.api.errors.slice(-3) : [];
         box.innerHTML = `
           <div class="gd-intro">Regras do jogo. Valem no <b>Testar</b> e no jogo exportado. No jogo: <b>F</b> quebra ou interage (sentar, porta, loja…), <b>G</b> pega, <b>I</b> abre a mochila.</div>
           <div class="sec-title gd-head">Itens <button class="gd-add" data-add="item">+ item</button></div>
-          ${d.items.map((it, i) => `<div class="gd-row" data-i="${i}">
+          ${d.items.map((it, i) => `<div class="gd-recipe" data-i="${i}"><div class="gd-row">
               <input type="color" data-f="item.color" value="${esc(it.color)}" title="Cor do item">
               <input class="mtxt gd-grow" data-f="item.name" value="${esc(it.name)}" maxlength="40" title="Nome">
               <input class="seed-input gd-num" type="number" min="1" data-f="item.stack" value="${it.stack}" title="Máximo na mochila">
               <select class="seed-input gd-eq" data-f="item.equip" title="Usar = equipar ferramenta">${EQUIP.map(([k, n]) => `<option value="${k}" ${k === it.equip ? 'selected' : ''}>${n}</option>`).join('')}</select>
-              <button class="gd-del" data-del="item" title="Remover">✕</button></div>`).join('') || '<div class="gd-empty">Nenhum item.</div>'}
+              <button class="gd-del" data-del="item" title="Remover">✕</button></div>
+              <div class="gd-row"><small>vestir</small>
+              <select class="seed-input gd-sel" data-f="item.slot" title="Slot no personagem">${SLOTS.map(([k, n]) => `<option value="${k}" ${k === (it.slot || '') ? 'selected' : ''}>${n}</option>`).join('')}</select>
+              <select class="seed-input gd-grow" data-f="item.asset" title="Asset da Biblioteca que aparece no boneco" ${it.slot ? '' : 'hidden'}>${assetOpts(it.asset || '')}</select></div></div>`).join('') || '<div class="gd-empty">Nenhum item.</div>'}
           <div class="sec-title gd-head">Coleta <button class="gd-add" data-add="gather" ${d.items.length ? '' : 'disabled'}>+ regra</button></div>
           ${d.gathers.map((g, i) => `<div class="gd-recipe" data-i="${i}"><div class="gd-row">
               <select class="seed-input gd-sel" data-f="gather.how"><option value="break" ${g.how === 'break' ? 'selected' : ''}>Quebrar (F)</option><option value="pick" ${g.how === 'pick' ? 'selected' : ''}>Pegar (G)</option></select>
@@ -156,7 +167,7 @@ export default function (game) {
         else if (kind === 'loot') { const j = +e.target.dataset.j; d.chests[i].loot[j][field] = field === 'n' ? +v : v; }
         else if (kind === 'text') d.texts[i][field] = v;
         commit();
-        if (f === 'gather.how' || f === 'in.item' || f === 'item.name') render();
+        if (f === 'gather.how' || f === 'in.item' || f === 'item.name' || f === 'item.slot') render();
       });
       // código do módulo: salva enquanto digita (sem redesenhar)
       box.addEventListener('input', (e) => {
@@ -248,8 +259,9 @@ Eventos — game.on(nome, fn), devolve a função para desligar
   buy(item, preço, loja), sell(item, preço, loja), loot(chave, itens)
   tipos de interação: sit, lie, door, shop, open, read, enter, use
 
-game.player   x, y, z, angle, tool, pose ('sit'|'lie'|null), stand(), say(msg),
-              teleport(x, y), equip('tool_axe')
+game.player   x, y, z, angle, tool, equips, pose ('sit'|'lie'|null), stand(), say(msg),
+              teleport(x, y), equip('tool_axe'),
+              equipSlot('headgear'|'outfit'|'back'|'rhand'|'lhand', assetKey), unequipSlot(slot)
 game.interact near(), doNear(), points(chave),
               set(chave, [{type,label,x,y,z,face}])   // pontos próprios num asset
 game.world    ground(x,y), material(x,y), propsNear(x,y,r,'padrão*'),
