@@ -84,6 +84,7 @@
     const impostorCache = new Map();
     let impostorBytes = 0;
     let impostorBuildsLeft = IMPOSTOR_BUILDS_PER_FRAME;
+    let impostorFrameMs = 0; // tempo gasto montando impostores neste quadro (teto ~8 ms)
     const impostorModelIds = new WeakMap();
     let impostorNextId = 1;
     function impostorModelId(m) {
@@ -159,7 +160,54 @@
         }
       }
     }
-    function buildImpostorAt({ model, sq, nZ, maxSliceIdx, base, aq }) {
+    // Limpeza do impostor (como pixel art desenhada à mão), feita uma vez por ângulo:
+    //  1) pixel solto: um pixel cercado pelos 4 vizinhos iguais vira a cor deles (some o pontilhado
+    //     que a rotação das fatias deixa; linhas de 1 px continuam, porque os vizinhos ao longo delas são iguais);
+    //  2) buraco de 1 px dentro do sólido é tapado;
+    //  3) contorno de 1 px por fora da silhueta, na cor do vizinho escurecida.
+    const IMPOSTOR_CLEAN = { on: true, outline: true, dark: 0.42 };
+    function cleanImpostorPixels(g, W, H) {
+      let img;
+      try { img = g.getImageData(0, 0, W, H); } catch (_) { return; }
+      const px = new Uint32Array(img.data.buffer);
+      const src = px.slice();
+      const A = (v) => v >>> 24;
+      for (let y = 1; y < H - 1; y++) {
+        for (let x = 1; x < W - 1; x++) {
+          const i = y * W + x, v = src[i];
+          const l = src[i - 1], r = src[i + 1], u = src[i - W], d = src[i + W];
+          if (l === r && u === d && l === u && v !== l && A(l) > 200) px[i] = l; // solto ou buraco
+          else if (A(v) < 8 && A(l) > 200 && A(r) > 200 && A(u) > 200 && A(d) > 200) px[i] = (l === r || l === u || l === d) ? l : (r === u || r === d ? r : u);
+        }
+      }
+      if (IMPOSTOR_CLEAN.outline) {
+        const solid = px.slice();
+        const k = IMPOSTOR_CLEAN.dark;
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            const i = y * W + x;
+            if (A(solid[i]) >= 8) continue;
+            let n = 0;
+            if (x > 0 && A(solid[i - 1]) > 200) n = solid[i - 1];
+            else if (x < W - 1 && A(solid[i + 1]) > 200) n = solid[i + 1];
+            else if (y < H - 1 && A(solid[i + W]) > 200) n = solid[i + W];
+            else if (y > 0 && A(solid[i - W]) > 200) n = solid[i - W];
+            if (!n) continue;
+            const rr = (n & 255) * k, gg = ((n >>> 8) & 255) * k, bb = ((n >>> 16) & 255) * k;
+            px[i] = (255 << 24 | (bb & 255) << 16 | (gg & 255) << 8 | (rr & 255)) >>> 0;
+          }
+        }
+      }
+      g.putImageData(img, 0, 0);
+    }
+    function buildImpostorAt(job) {
+      const t0 = performance.now();
+      const imp = buildImpostorNow(job);
+      impostorFrameMs += performance.now() - t0;
+      if (impostorFrameMs > 8) impostorBuildsLeft = 0;
+      return imp;
+    }
+    function buildImpostorNow({ model, sq, nZ, maxSliceIdx, base, aq }) {
       const TWO_PI = Math.PI * 2;
       const key = `${base}|${aq}`;
       let imp;
@@ -173,13 +221,14 @@
       const ax = R + 1, ay = H - Math.ceil(R * squash) - 2;
       const cv = document.createElement('canvas');
       cv.width = W; cv.height = H;
-      const g = cv.getContext('2d');
+      const g = cv.getContext('2d', { willReadFrequently: true });
       g.imageSmoothingEnabled = false;
       for (let k = 0; k < nZ; k++) {
         const sz = Math.min(maxSliceIdx, Math.floor(k / sq));
         g.setTransform(sq * c, squash * sq * s, -sq * s, squash * sq * c, ax, ay - k);
         drawSlice(g, model, sz, -ox, -oy);
       }
+      if (IMPOSTOR_CLEAN.on) cleanImpostorPixels(g, W, H);
       // fator de curvatura por linha da imagem (linha acima da base ≈ altura da fatia)
       const rowBend = new Float32Array(H);
       for (let y = 0; y < H; y++) {
@@ -284,6 +333,7 @@
       // sobra do quadro anterior prepara ângulos vizinhos; girando, poucas construções (à frente do giro)
       prefetchImpostors();
       impostorBuildsLeft = impostorTurnDir() ? 4 : IMPOSTOR_BUILDS_PER_FRAME;
+      impostorFrameMs = 0;
       try {
       // 1. Céu + Nuvens (ou fundo do abismo / cor livre do projeto)
       const customBg = typeof drawVoidBackground === 'function' && drawVoidBackground(lowCtx, LOW_W, LOW_H);
