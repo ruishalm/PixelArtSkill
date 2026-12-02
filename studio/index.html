@@ -233,7 +233,7 @@
     <label style="font-size:11px;color:#D6D3D1;"><input type="checkbox" id="mMirror" checked /> 🪞 Espelho X (simetria)</label>
     <label style="font-size:11px;color:#D6D3D1;"><input type="checkbox" id="mOnion" checked /> 🧅 Onion skin (camada abaixo)</label>
     <div class="slider-row" style="margin-bottom:0;">
-     <div class="slider-head"><span>Extrusão Z (Altura do Pincel)</span><span id="mExtrudeZVal">1</span></div>
+     <div class="slider-head"><span>Extrusão Z (Altura do Pincel)</span><span id="mExtrudeZVal" class="scrub-num" data-for="mExtrudeZ" title="Arraste para ajustar">1</span></div>
      <input id="mExtrudeZ" type="range" min="1" max="10" step="1" value="1" />
     </div>
    </div>
@@ -248,8 +248,16 @@
       <option value="stone">🪨 Pedra</option>
       <option value="character">🧍 Personagem</option>
       <option value="pastel">🌸 Cozy Pastel</option>
+      <option value="sweetie16">🍬 Sweetie 16</option>
+      <option value="pico8">👾 Pico-8</option>
+      <option value="endesga16">🎨 Endesga 16</option>
      </select>
     </div>
+    <div class="mrow">
+     <input id="mLospecSlug" class="mtxt" type="text" placeholder="Lospec slug (ex: sweetie-16)" style="flex:1;min-width:110px;" />
+     <button class="btn" id="mBtnLospec" title="Importar paleta do Lospec.com">🎨 Lospec</button>
+    </div>
+    <label style="font-size:11px;color:#D6D3D1;" title="Converte os voxels existentes para a cor mais próxima da nova paleta (OKLab)"><input type="checkbox" id="mRemapOklab" checked /> 🎯 Remapear cores (OKLab)</label>
     <div class="mrow" id="mPalette"></div>
     <div class="mrow">
      <span style="font-size:11px;color:#A8A29E;">Editar cor:</span>
@@ -284,7 +292,8 @@
      <button class="btn accent" id="mBtnSave" style="width:100%;">➕ Salvar na Biblioteca</button>
     </div>
     <div class="mrow">
-     <button class="btn" id="mBtnExport" style="flex:1;">💾 Exportar .json</button>
+     <button class="btn" id="mBtnExport" style="flex:1;">💾 .json</button>
+     <button class="btn pin" id="mBtnExportPng" style="flex:1;" title="Exportar fatias empilhadas como Sprite Sheet PNG (Unity/Godot/GameMaker)">🖼️ .png Sheet</button>
      <button class="btn" id="mBtnImport" style="flex:1;">📂 Importar</button>
      <input id="mFileImport" type="file" accept=".json" style="display:none" />
     </div>

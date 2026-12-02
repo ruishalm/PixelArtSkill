@@ -37,6 +37,18 @@
         pastel: [
           'rgba(0,0,0,0)', '#FFF5EB', '#FDE2E4', '#FAD2E1', '#E2ECE9', '#BEE1E6', '#DFE7FD', '#CDDAFD',
           '#FDE68A', '#FDBA74', '#FCA5A5', '#A7F3D0', '#93C5FD', '#C4B5FD', '#8C6D59', '#3B2219'
+        ],
+        sweetie16: [
+          'rgba(0,0,0,0)', '#1A1C2C', '#5D275D', '#B13E53', '#EF7D57', '#FFCD75', '#A7F070', '#38B764',
+          '#257179', '#29366F', '#3B5DC9', '#41A6F6', '#73EFF7', '#F4F4F4', '#94B0C2', '#566C86', '#333C57'
+        ],
+        pico8: [
+          'rgba(0,0,0,0)', '#000000', '#1D2B53', '#7E2553', '#008751', '#AB5236', '#5F574F', '#C2C3C7',
+          '#FFF1E8', '#FF004D', '#FFA300', '#FFEC27', '#00E436', '#29ADFF', '#83769C', '#FF77A8', '#FFCCAA'
+        ],
+        endesga16: [
+          'rgba(0,0,0,0)', '#E4A672', '#B86F50', '#743F39', '#3F2832', '#9E2835', '#E53B44', '#FB922B',
+          '#FFE762', '#63C64D', '#327345', '#193D3F', '#4F6781', '#AFBFD2', '#FFFFFF', '#2CE8F4', '#0484D1'
         ]
       };
       let pal = DEFAULT_PAL.slice();
@@ -179,19 +191,68 @@
         drawEdit();
       });
 
+      function applyPaletteNext(nextPal, label) {
+        if (!Array.isArray(nextPal) || nextPal.length < 2) return;
+        pushUndo();
+        const doRemap = document.getElementById('mRemapOklab')?.checked;
+        if (doRemap && pal.length > 1) {
+          const nextLabs = nextPal.map((c, idx) => idx === 0 ? null : rgbToOklab(parseHexRGB(c)));
+          const mapIdx = new Uint8Array(pal.length);
+          for (let i = 1; i < pal.length; i++) {
+            const lab = rgbToOklab(parseHexRGB(pal[i]));
+            let best = 1, bestD = Infinity;
+            for (let j = 1; j < nextLabs.length; j++) {
+              const nl = nextLabs[j];
+              const d = (lab[0] - nl[0]) ** 2 + (lab[1] - nl[1]) ** 2 + (lab[2] - nl[2]) ** 2;
+              if (d < bestD) { bestD = d; best = j; }
+            }
+            mapIdx[i] = best;
+          }
+          for (let z = 0; z < N; z++) {
+            const layer = vol[z];
+            for (let k = 0; k < layer.length; k++) {
+              const v = layer[k];
+              if (v > 0 && v < mapIdx.length) layer[k] = mapIdx[v];
+            }
+          }
+        }
+        pal = nextPal.slice(0, 36);
+        curColor = Math.min(Math.max(1, curColor), pal.length - 1);
+        document.getElementById('mColor').value = pal[curColor];
+        voxCache = null;
+        renderPalette();
+        drawEdit();
+        say(`Paleta "${label}" aplicada.`);
+      }
+
       const palPresetEl = document.getElementById('mPalPreset');
       if (palPresetEl) {
         palPresetEl.addEventListener('change', () => {
           const next = PAL_PRESETS[palPresetEl.value];
           if (!next) return;
-          pushUndo();
-          pal = next.slice();
-          curColor = Math.min(Math.max(1, curColor), pal.length - 1);
-          document.getElementById('mColor').value = pal[curColor];
-          voxCache = null;
-          renderPalette();
-          drawEdit();
-          say(`Paleta "${palPresetEl.options[palPresetEl.selectedIndex].textContent}" aplicada.`);
+          applyPaletteNext(next, palPresetEl.options[palPresetEl.selectedIndex].textContent);
+        });
+      }
+
+      const btnLospec = document.getElementById('mBtnLospec');
+      if (btnLospec) {
+        btnLospec.addEventListener('click', async () => {
+          const raw = (document.getElementById('mLospecSlug')?.value || '').trim();
+          const slugName = raw.replace(/^https?:\/\/lospec\.com\/palette-list\//i, '').replace(/\.json$/i, '').replace(/[^a-z0-9-]/gi, '').toLowerCase();
+          if (!slugName) { say('Digite um slug do Lospec (ex: sweetie-16).', false); return; }
+          btnLospec.disabled = true;
+          try {
+            const res = await fetch(`https://lospec.com/palette-list/${slugName}.json`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            if (!Array.isArray(data.colors) || !data.colors.length) throw new Error('Paleta vazia');
+            const nextPal = ['rgba(0,0,0,0)', ...data.colors.slice(0, 35).map(h => h.startsWith('#') ? h : '#' + h)];
+            applyPaletteNext(nextPal, data.name || slugName);
+          } catch (err) {
+            say('Erro Lospec: ' + err.message, false);
+          } finally {
+            btnLospec.disabled = false;
+          }
         });
       }
 
@@ -5155,6 +5216,62 @@
           hp, dropKey
         });
         say('Modelo exportado.');
+      });
+
+      document.getElementById('mBtnExportPng')?.addEventListener('click', () => {
+        const slices = currentSlices();
+        if (!slices) { say('Modelo vazio: nada para exportar.', false); return; }
+        const name = document.getElementById('mName').value.trim() || 'modelo';
+        const cv = document.createElement('canvas');
+        cv.width = N * slices.length;
+        cv.height = N;
+        const cx = cv.getContext('2d');
+        for (let z = 0; z < slices.length; z++) {
+          const offX = z * N;
+          for (let y = 0; y < N; y++) {
+            const row = slices[z][y];
+            for (let x = 0; x < N; x++) {
+              const v = parseInt(row[x], 36) || 0;
+              if (v > 0 && v < pal.length) {
+                cx.fillStyle = pal[v];
+                cx.fillRect(offX + x, y, 1, 1);
+              }
+            }
+          }
+        }
+        const a = document.createElement('a');
+        a.href = cv.toDataURL('image/png');
+        a.download = `${slug(name)}-sheet-${N}x${N}x${slices.length}.png`;
+        a.click();
+        say(`Sprite Sheet PNG exportado (${cv.width}×${cv.height}px, ${slices.length} fatias).`);
+      });
+
+      // Campos numéricos arrastáveis (Scrubbable Inputs) para sliders do Studio
+      document.querySelectorAll('.scrub-num[data-for]').forEach((badge) => {
+        badge.addEventListener('pointerdown', (e) => {
+          const inp = document.getElementById(badge.dataset.for);
+          if (!inp) return;
+          e.preventDefault();
+          badge.setPointerCapture(e.pointerId);
+          const startX = e.clientX;
+          const startVal = parseFloat(inp.value) || 0;
+          const min = parseFloat(inp.min) || 0;
+          const max = parseFloat(inp.max) || 100;
+          const step = parseFloat(inp.step) || 1;
+          const pxPerStep = Math.max(4, Math.round(140 / Math.max(1, (max - min) / step)));
+          const onMove = (ev) => {
+            const deltaSteps = Math.round((ev.clientX - startX) / pxPerStep);
+            const next = Math.max(min, Math.min(max, startVal + deltaSteps * step));
+            inp.value = String(next);
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+          };
+          const onUp = () => {
+            badge.removeEventListener('pointermove', onMove);
+            badge.removeEventListener('pointerup', onUp);
+          };
+          badge.addEventListener('pointermove', onMove);
+          badge.addEventListener('pointerup', onUp);
+        });
       });
 
       // Carrega um modelo ({slices, palette|pal, name, kind, hp, dropKey}) no editor para edição.
