@@ -7,7 +7,7 @@
  <title>3Dish Studio — Engine 2.5D Sprite-Stacking</title>
  <link rel="stylesheet" href="studio.css" />
 </head>
-<body>
+<body class="home-open">
  <header class="topbar topbar-main">
   <button id="btnHome" class="brand" title="Início: projetos">3Dish</button>
   <button id="projTitle" class="proj-title" title="Renomear projeto"><span id="projName">Sem título</span><small id="projCloud">não salvo</small></button>
@@ -706,7 +706,7 @@
   <span id="statObstacle"></span>
   <button id="btnTouchJump"></button>
  </div>
- <div id="homeView" class="home" hidden></div>
+ <div id="homeView" class="home"><div class="home-shell is-login"><main class="home-main"><div class="home-busy"><span class="home-spin big"></span><b>Carregando sessão…</b></div></main></div></div>
  <!-- Modal 3 Slots de Projetos na Nuvem (Firestore) -->
  <div id="cloudProjectsModal" class="studio-modal-bg" style="display:none;">
   <div class="studio-modal-card" style="max-width:460px;">

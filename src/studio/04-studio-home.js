@@ -284,13 +284,14 @@
 
       function render() {
         if (root.hidden) return;
-        const signedOut = cloud.status === 'signed-out' || cloud.status === 'loading';
+        const signedOut = cloud.status === 'signed-out';
+        const isLoading = cloud.status === 'loading';
         let body;
-        if (cloud.status === 'signed-out') body = loginView();
+        if (signedOut) body = loginView();
         else if (busy) body = `<div class="home-busy"><span class="home-spin big"></span><b>${esc(busy)}</b></div>`;
-        else if (signedOut) body = loginView();
+        else if (isLoading) body = `<div class="home-busy"><span class="home-spin big"></span><b>Carregando sessão…</b></div>`;
         else body = view === 'new' ? newProjectView() : projectsView();
-        root.innerHTML = `<div class="home-shell${signedOut ? ' is-login' : ''}">
+        root.innerHTML = `<div class="home-shell${signedOut || isLoading ? ' is-login' : ''}">
           <header class="home-top"><div class="home-brand">🍽️ 3Dish Studio</div>${userChip()}</header>
           <main class="home-main">${body}</main>
         </div>`;

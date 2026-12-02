@@ -8,6 +8,7 @@
       if (!S || !data || !S.game) return;
       document.body.classList.add('player', 'play-only');
       document.body.classList.remove('in-modeler', 'home-open');
+      const hv = document.getElementById('homeView'); if (hv) hv.hidden = true;
       document.getElementById('modelerView')?.classList.remove('show');
       const ws = document.querySelector('.workspace');
       if (ws) ws.style.display = 'flex';
