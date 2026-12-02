@@ -294,7 +294,7 @@
   <div class="m-stage-center">
    <div class="mpanel">
     <div class="mrow mpanel-head">
-     <div class="sec-title" style="margin-bottom:0;">Editor de Fatias (Camada Z)</div>
+     <div class="sec-title" style="margin-bottom:0;" id="mEditTitle">Editor de Fatias (Camada Z)</div>
      <div class="mzoom-grp">
       <button class="btn mzoom-btn" id="mEditZoomOut" title="Afastar zoom (Scroll)">−</button>
       <button class="btn mzoom-btn" id="mEditZoomReset" title="Resetar zoom 100%">100%</button>
@@ -307,14 +307,38 @@
      <button class="btn" id="mBtnNew">🆕 Novo</button>
      <button class="btn" id="mBtnClearLayer">🧹 Limpar</button>
     </div>
+    <div class="mrow m-viewbar" id="mViewBar">
+     <button class="btn active" data-mview="slices" title="Edita camada por camada (vista de cima, uma altura por vez)">🧊 Fatias</button>
+     <button class="btn" data-mview="front" title="Desenhe a frente: o 3D aparece na hora com profundidade automática">🟦 Frente</button>
+     <button class="btn" data-mview="side" title="Lado direito: pinte ou apague para esculpir a espessura">◧ Lado</button>
+     <button class="btn" data-mview="top" title="Vista de cima (frente embaixo): pinte ou apague para esculpir">⬒ Cima</button>
+    </div>
     <canvas id="mEditCanvas" width="384" height="384"></canvas>
-    <div class="mrow">
+    <div id="mViewCtrls" hidden>
+     <div class="mrow">
+      <span style="font-size:11px;color:#A8A29E;">Onde nada foi esculpido:</span>
+      <select id="mViewDepth" class="mtxt" style="flex:1;">
+       <option value="auto">✨ Auto (redondo se parecer círculo)</option>
+       <option value="straight">🧱 Reto (empurra a frente para trás)</option>
+       <option value="round">⚪ Redondo (círculo vira bola)</option>
+      </select>
+     </div>
+     <div class="slider-row" style="margin-bottom:0;">
+      <div class="slider-head"><span>Espessura máxima</span><span id="mViewThickVal">auto</span></div>
+      <input id="mViewThick" type="range" min="0" max="64" step="1" value="0" />
+     </div>
+     <div class="mrow">
+      <button class="btn" id="mViewResetFace" style="flex:1;" title="Apaga o que foi desenhado nesta vista (lado/cima voltam ao automático)">🔁 Limpar esta vista</button>
+     </div>
+     <div id="mViewHint" class="m-view-hint"></div>
+    </div>
+    <div class="mrow" id="mSliceCtrls">
      <button class="btn" id="mZDown">▼</button>
      <input id="mZ" type="range" min="0" max="23" value="0" style="flex:1;min-width:110px;" />
      <button class="btn" id="mZUp">▲</button>
      <span id="mZLabel" style="font-size:11px;color:#FDE68A;font-weight:700;">Z 0 / 23</span>
     </div>
-    <div class="mrow">
+    <div class="mrow" id="mSliceCtrls2">
      <button class="btn" id="mCopyDown" style="flex:1;">📋 Copiar abaixo</button>
      <button class="btn" id="mCopyUp" style="flex:1;">⬆️ Duplicar p/ cima</button>
     </div>
