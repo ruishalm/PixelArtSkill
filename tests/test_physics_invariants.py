@@ -556,7 +556,7 @@ console.log('SEED_OK');
         for dirpath, dirnames, filenames in os.walk(ROOT):
             dirnames[:] = [
                 d for d in dirnames
-                if d not in {'.git', '__pycache__', '.playwright-mcp', 'pixel-plays', 'pixelart-gaussiansplat', 'shapeshift-labs-ink-studio'}
+                if d not in {'.git', '__pycache__', '.playwright-mcp', 'draenak', 'pixel-plays', 'pixelart-gaussiansplat', 'shapeshift-labs-ink-studio'}
             ]
             for fn in filenames:
                 if fn == 'temp_check.js':

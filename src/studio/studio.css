@@ -286,6 +286,18 @@ input[type="range"] { width: 100%; accent-color: #F59E0B; cursor: pointer; }
   display: flex; flex-direction: column; gap: 6px;
 }
 .cloud-slot-meta { font-size: 10px; color: #A8A29E; }
+.scrub-num {
+  cursor: ew-resize; padding: 1px 5px; border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background 0.12s, border-color 0.12s;
+}
+.scrub-num:hover { background: rgba(251, 191, 36, 0.18); border-color: #F59E0B; }
+.m-sec {
+  background: #221F1D; border: 1px solid #3D3834; border-radius: 9px;
+  padding: 9px; display: flex; flex-direction: column; gap: 7px;
+}
+.swatch { transition: transform 0.1s, border-color 0.1s; }
+.swatch:hover { transform: scale(1.12); border-color: #A8A29E; }
 
 /* Modelador Voxel — Layout 3 Colunas (Barra Esq. + Palco Central + Barra Dir.) */
 .modeler { flex: 1; display: none; min-height: 0; overflow: hidden; background: #1C1917; }
