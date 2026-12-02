@@ -86,6 +86,8 @@
         N = clampGrid(size, max);
         const sizeEl = document.getElementById('mSize');
         if (sizeEl) sizeEl.value = String(N);
+        const oddBtn = document.getElementById('mBtnOdd');
+        if (oddBtn) oddBtn.classList.toggle('active', N % 2 === 1);
         vol = Array.from({ length: N }, () => new Uint8Array(N * N));
         front2D = new Uint8Array(N * N);
         side2D = new Uint8Array(N * N);
@@ -619,6 +621,7 @@
           eCtx.moveTo(ox, i * cs + oy + 0.5); eCtx.lineTo(ox + gridSpan, i * cs + oy + 0.5);
         }
         eCtx.stroke();
+        if (document.getElementById('mMirror')?.checked) drawCenterAxis(cs, ox, oy, gridSpan);
         if (hover) {
           eCtx.strokeStyle = '#FBBF24';
           eCtx.lineWidth = 2;
@@ -670,6 +673,12 @@
         drawEdit();
         if (typeof drawAll2d === 'function') drawAll2d();
       });
+      document.getElementById('mBtnOdd')?.addEventListener('click', () => {
+        const next = (N % 2 === 0) ? Math.max(GRID_MIN, N - 1) : Math.min(GRID_MAX, N + 1);
+        const sizeEl = document.getElementById('mSize');
+        if (sizeEl) { sizeEl.value = String(next); sizeEl.dispatchEvent(new Event('change')); }
+      });
+      document.getElementById('mMirror')?.addEventListener('change', drawEdit);
       document.getElementById('mOnion').addEventListener('change', drawEdit);
       document.querySelectorAll('#mTools .tool-btn').forEach((b) => {
         b.addEventListener('click', () => {
@@ -951,6 +960,27 @@
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(go); else setTimeout(go, 0);
       }
 
+      function drawCenterAxis(cs, ox, oy, gridSpan) {
+        if (N % 2 === 1) {
+          const midCol = (N - 1) >> 1;
+          const x0 = midCol * cs + ox;
+          eCtx.fillStyle = 'rgba(251, 191, 36, 0.09)';
+          eCtx.fillRect(x0, oy, cs, gridSpan);
+          eCtx.strokeStyle = 'rgba(251, 191, 36, 0.28)';
+          eCtx.lineWidth = 1;
+          eCtx.beginPath();
+          eCtx.moveTo(x0 + 0.5, oy); eCtx.lineTo(x0 + 0.5, oy + gridSpan);
+          eCtx.moveTo(x0 + cs + 0.5, oy); eCtx.lineTo(x0 + cs + 0.5, oy + gridSpan);
+          eCtx.stroke();
+          return;
+        }
+        eCtx.strokeStyle = 'rgba(251, 191, 36, 0.28)';
+        eCtx.lineWidth = 1;
+        eCtx.beginPath();
+        eCtx.moveTo(ox + gridSpan / 2, oy); eCtx.lineTo(ox + gridSpan / 2, oy + gridSpan);
+        eCtx.stroke();
+      }
+
       function drawViewEdit() {
         const cs = cell();
         const ox = -editPanX, oy = -editPanY;
@@ -985,10 +1015,7 @@
         }
         eCtx.stroke();
         // eixo do meio (simetria na frente/cima, meio da profundidade no lado)
-        eCtx.strokeStyle = 'rgba(251, 191, 36, 0.28)';
-        eCtx.beginPath();
-        eCtx.moveTo(ox + gridSpan / 2, oy); eCtx.lineTo(ox + gridSpan / 2, oy + gridSpan);
-        eCtx.stroke();
+        drawCenterAxis(cs, ox, oy, gridSpan);
         // marca as linhas já esculpidas (lado: por altura, à esquerda; cima: por coluna, embaixo)
         if (viewMode !== 'front') {
           eCtx.fillStyle = '#F59E0B';

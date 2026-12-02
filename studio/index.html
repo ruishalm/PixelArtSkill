@@ -341,7 +341,8 @@
     <div class="sec-title" style="margin-bottom:0;" id="mEditTitle">Editor de Fatias (Camada Z)</div>
     <div class="m-stage-actions">
      <span style="font-size:11px;color:#A8A29E;">Grade:</span>
-     <input id="mSize" class="mtxt" type="number" min="8" max="64" step="1" value="24" list="mSizePresets" style="width:56px;" title="Grade quadrada de 8 a 64" /><datalist id="mSizePresets"><option value="16"></option><option value="24"></option><option value="32"></option><option value="48"></option><option value="64"></option></datalist>
+     <input id="mSize" class="mtxt" type="number" min="8" max="64" step="1" value="24" list="mSizePresets" style="width:56px;" title="Grade quadrada de 8 a 64 (use ímpar como 15, 23, 31 para centro de 1px)" /><datalist id="mSizePresets"><option value="15"></option><option value="16"></option><option value="23"></option><option value="24"></option><option value="31"></option><option value="32"></option><option value="47"></option><option value="48"></option><option value="64"></option></datalist>
+     <button class="btn mzoom-btn" id="mBtnOdd" title="Alternar para grade ímpar/par (ímpar dá 1 coluna central exata para linhas de 1px)">Ímpar</button>
      <button class="btn" id="mBtnNew" title="Limpa o modelo inteiro (Ctrl+Z desfaz)">🗑️ Limpar</button>
      <button class="btn" id="mBtnClearLayer" title="Limpa apenas a camada Z atual">🧹 Camada</button>
      <div class="mzoom-grp">
