@@ -741,7 +741,14 @@
         const buf = viewBuf();
         if (!strokeGhost) strokeGhost = viewGhost();
         const g = strokeGhost;
-        if (viewMode === 'front') { if (!bufAny(buf)) buf.set(g); return; }
+        if (viewMode === 'front') {
+          if (!bufAny(buf)) {
+            buf.set(g);
+            if (!bufAny(side2D)) side2D.set(viewGhost('side'));
+            if (!bufAny(top2D)) top2D.set(viewGhost('top'));
+          }
+          return;
+        }
         if (viewMode === 'side') {
           const o = gz * N;
           for (let c = 0; c < N; c++) if (buf[o + c] > 0) return;
