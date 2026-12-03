@@ -1195,7 +1195,8 @@
         lowCtx.drawImage(entityCanvas, 0, 0);
       }
 
-      // 5b. Dia/noite e clima: tinta sobre a cena, luzes por cima, céu por trás
+      // 5b. Dia/noite e clima: respingos nos telhados, tinta sobre a cena, luzes por cima, céu por trás
+      drawRoofSplashes(lowCtx);
       applySkyTint(lowCtx, skyL);
       drawSceneLights(lowCtx, sceneLights, skyL);
       if (!customBg) drawSkyBackdrop(lowCtx, skyL, cosA, sinA);

@@ -186,6 +186,57 @@ test('tempestade de areia sopra mais forte e os grãos andam com o vento', () =>
   assert(w.get('sandGrains.every(g => g.z >= getHeightAt(g.x, g.y))'), 'grão dentro do chão');
 });
 
+// ---------------------------------------------------------------------------
+// Abrigo: telhados, copas e cavernas
+// ---------------------------------------------------------------------------
+const CABIN = `addProp('cozy_cabin', 0, 0, { angle: 0 }); globalThis.__cab = props[props.length - 1].solidCollider;`;
+
+test('abrigo: casa cobre tudo, copa cobre parte, céu aberto fora e acima do telhado', () => {
+  const w = arena();
+  w.run(CABIN);
+  w.run(`addProp('pine_tree', -90, 70, { angle: 0, scale: 1 });`);
+  assert.strictEqual(w.get('shelterAt(0, 0)'), 1);
+  assert.strictEqual(w.get('shelterAt(0, 0, __cab.baseZ + __cab.colH + 1)'), 0, 'acima do telhado ainda coberto');
+  assert.strictEqual(w.get('shelterAt(100, 0)'), 0);
+  assert(near(w.get('shelterAt(-90, 70)'), 0.7, 1e-9), `copa ${w.get('shelterAt(-90, 70)')}`);
+  w.run('props[0].destroyed = true; invalidateShelter();');
+  assert.strictEqual(w.get('shelterAt(0, 0)'), 0, 'casa destruída ainda abriga');
+});
+
+test('abrigo: dentro da caverna é coberto, em cima dela não', () => {
+  const w = arena();
+  w.run(`{ const g = worldToGrid(30, 30), i = g.my * mw + g.mx; hmap[i] = 40; caveFloor[i] = 0; caveCeil[i] = 20; }`);
+  assert.strictEqual(w.get('shelterAt(30, 30, 2)'), 1);
+  assert.strictEqual(w.get('shelterAt(30, 30)'), 0);
+});
+
+test('chuva para no telhado: nenhum respingo no chão dentro da casa', () => {
+  const w = arena();
+  w.run(CABIN);
+  w.run(`setWeather({ rain: 1 }, 0); globalThis.__in = 0; globalThis.__roof = 0;`);
+  for (let i = 0; i < 90; i++) {
+    w.run(`updatePhysics(1/60);
+      for (const s of rainSplashes) {
+        if (s.roof) __roof++;
+        else if (isPointInPropCollider(s.x, s.y, __cab, -1)) __in++;
+      }`);
+  }
+  assert.strictEqual(w.get('__in'), 0, 'gota atravessou o telhado');
+  assert(w.get('__roof') > 20, `poucos respingos no telhado: ${w.get('__roof')}`);
+});
+
+test('chuva não molha o chão debaixo da casa', () => {
+  const w = arena();
+  w.run(CABIN);
+  w.run('updatePhysics(1/60)');
+  const under = 'Math.floor((0 - thermOriginY) / THERM_CELL) * THERM_W + Math.floor((0 - thermOriginX) / THERM_CELL)';
+  const open = 'Math.floor((0 - thermOriginY) / THERM_CELL) * THERM_W + Math.floor((100 - thermOriginX) / THERM_CELL)';
+  const u0 = w.get(`moistGrid[${under}]`), o0 = w.get(`moistGrid[${open}]`);
+  w.run('setWeather({ rain: 1 }, 0); for (let i = 0; i < 180; i++) updatePhysics(1/60);');
+  assert(near(w.get(`moistGrid[${under}]`), u0, 1e-6), `debaixo da casa ${u0} → ${w.get(`moistGrid[${under}]`)}`);
+  assert(w.get(`moistGrid[${open}]`) > o0 + 0.2, 'fora da casa não molhou');
+});
+
 test('renderiza dia, noite, amanhecer com névoa, chuva e areia (com props e fogueira)', () => {
   const w = arena();
   w.run(`addProp('campfire', 20, 0); addProp('stone_lantern', -20, 10);`);

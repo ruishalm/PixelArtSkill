@@ -810,6 +810,18 @@
     const tempNext = new Float32Array(THERM_W * THERM_H);
     const moistGrid = new Float32Array(THERM_W * THERM_H);
     const moistBase = new Float32Array(THERM_W * THERM_H); // umidade natural do material (a chuva sobe, o tempo seca de volta)
+    const thermCover = new Float32Array(THERM_W * THERM_H); // quanto da célula está sob telhado/copa (0..1)
+    let thermCoverAge = Infinity;
+    function refreshThermCover() {
+      const q = THERM_CELL * 0.25;
+      for (let iy = 0; iy < THERM_H; iy++) {
+        for (let ix = 0; ix < THERM_W; ix++) {
+          const wx = thermOriginX + (ix + 0.5) * THERM_CELL, wy = thermOriginY + (iy + 0.5) * THERM_CELL;
+          thermCover[iy * THERM_W + ix] = 0.25 * (shelterAt(wx - q, wy - q) + shelterAt(wx + q, wy - q) + shelterAt(wx - q, wy + q) + shelterAt(wx + q, wy + q));
+        }
+      }
+      thermCoverAge = 0;
+    }
     const fuelGrid = new Float32Array(THERM_W * THERM_H);
     let thermInit = false;
     let thermOriginX = 0;
@@ -840,6 +852,7 @@
         }
       }
       thermInit = true;
+      thermCoverAge = Infinity;
     }
 
     function stepThermodynamics(dt) {
@@ -904,6 +917,7 @@
       const stepDt = 1 / 15;
       while (thermAccum >= stepDt) {
         thermAccum -= stepDt;
+        thermCoverAge += stepDt;
         const alpha = 0.14;
         const cool = ENGINE_TUNING.fireCool;
         const T_IGN = 42;
@@ -912,6 +926,7 @@
         const wetGain = rain * 0.085 * stepDt;
         const rainCool = rain * 0.6 * stepDt;
         const dryRate = (0.004 + 0.012 * skyLight().daylight) * stepDt;
+        if (rain > 0.01 && thermCoverAge > 1) refreshThermCover();
         for (let iy = 1; iy < THERM_H - 1; iy++) {
           const wy = thermOriginY + (iy + 0.5) * THERM_CELL;
           const row = iy * THERM_W;
@@ -935,7 +950,10 @@
             const adv = -(w.wx * gradTx + w.wy * gradTy) * 0.04;
             T = Math.max(0, T + alpha * lap + adv - cool * T * stepDt - rainCool * T);
             // chão sendo molhado sem parar: a umidade não cai abaixo do piso da chuva (o fogo não se espalha)
-            if (rain > 0.01) moistGrid[idx] = Math.min(1, Math.max(moistGrid[idx] + wetGain, 0.06 + 0.3 * rain));
+            if (rain > 0.01) {
+              const open = 1 - thermCover[idx]; // debaixo do telhado não molha; debaixo da copa, menos
+              if (open > 0.001) moistGrid[idx] = Math.min(1, Math.max(moistGrid[idx] + wetGain * open, (0.06 + 0.3 * rain) * open));
+            }
             else if (moistGrid[idx] > moistBase[idx]) moistGrid[idx] = Math.max(moistBase[idx], moistGrid[idx] - dryRate);
 
             if (moistGrid[idx] > 0.05 && T > 6) {

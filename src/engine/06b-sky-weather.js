@@ -139,9 +139,11 @@
           const c = getCellAt(x, y);
           if (!c) continue;
           const w = sampleWind(x, y, fluidTime);
+          const roof = roofAt(x, y, surfaceAt(c));
           rainDrops.push({
-            x, y, z: Math.max(surfaceAt(c), camZ) + 40 + Math.random() * 110,
-            vx: w.wx * RAIN_WIND_GAIN, vy: w.wy * RAIN_WIND_GAIN
+            x, y, z: Math.max(surfaceAt(c), roof ? roof.top : -Infinity, camZ) + 40 + Math.random() * 110,
+            vx: w.wx * RAIN_WIND_GAIN, vy: w.wy * RAIN_WIND_GAIN,
+            roll: Math.random() // < cobertura do telhado: a gota para nele (copa segura só parte)
           });
         }
       } else {
@@ -154,6 +156,20 @@
         d.z -= RAIN_FALL * dt;
         const c = getCellAt(d.x, d.y);
         const surf = c ? surfaceAt(c) : -Infinity;
+        // cruzou um telhado/copa neste passo?
+        const roof = c ? roofAt(d.x, d.y, Math.max(d.z, surf)) : null;
+        if (roof && roof.top <= d.z + RAIN_FALL * dt && d.roll < roof.cover) {
+          if (rainSplashes.length < 160) rainSplashes.push({ x: d.x, y: d.y, z: roof.top, life: 0.12, water: false, roof: true });
+          rainDrops[i] = rainDrops[rainDrops.length - 1];
+          rainDrops.pop();
+          continue;
+        }
+        // abaixo do telhado, o vento empurrou a gota para dentro da casa: bateu na parede
+        if (roof && roof.cover >= 1 && roof.top > d.z + RAIN_FALL * dt) {
+          rainDrops[i] = rainDrops[rainDrops.length - 1];
+          rainDrops.pop();
+          continue;
+        }
         if (d.z <= surf || !c) {
           if (c) {
             if (isWetMat(c.mat)) {
@@ -218,6 +234,7 @@
     // Chamado pelo updatePhysics (e pelo loop no modo de edição do Studio).
     function stepSky(dt) {
       advanceSkyClock(dt);
+      refreshShelter(dt);
       const k = SKY.transition > 0 ? dt / SKY.transition : 1;
       for (const key of WEATHER_KEYS) {
         const d = SKY.target[key] - SKY.weather[key];
@@ -407,6 +424,7 @@
           const wx = (gx + skyHash(gx, gy, 1)) * STEP, wy = (gy + skyHash(gx, gy, 2)) * STEP;
           const c = getCellAt(wx, wy);
           if (!c || isWetMat(c.mat)) continue;
+          if (SKY.wetness > 0.02 && skyHash(gx, gy, 5) < shelterAt(wx, wy, c.h)) continue; // seco debaixo do telhado
           const z = Math.round(c.h);
           let list = out.get(z);
           if (!list) { list = []; out.set(z, list); }
@@ -428,7 +446,7 @@
       };
       const inView = (o) => o.x >= minWx && o.x <= maxWx && o.y >= minWy && o.y <= maxWy;
       for (const d of rainDrops) if (inView(d)) add(d.z, 'rain', d);
-      for (const s of rainSplashes) if (inView(s)) add(s.z, 'splash', s);
+      for (const s of rainSplashes) if (!s.roof && inView(s)) add(s.z, 'splash', s);
       for (const g of sandGrains) if (inView(g)) add(g.z, 'sand', g);
       return out;
     }
@@ -470,6 +488,20 @@
           }
           ctx.stroke();
         }
+      }
+    }
+
+    // respingos em telhados e copas: por cima das entidades (o telhado é desenhado na camada delas)
+    function drawRoofSplashes(ctx) {
+      if (!rainSplashes.length) return;
+      ctx.fillStyle = 'rgba(225, 238, 255, 0.75)';
+      for (const s of rainSplashes) {
+        if (!s.roof) continue;
+        const p = project(s.x, s.y, s.z + 0.3);
+        const px = Math.round(p.x), py = Math.round(p.y);
+        if (px < -2 || py < -2 || px > LOW_W + 2 || py > LOW_H + 2) continue;
+        ctx.fillRect(px - 1, py - 1, 1, 1);
+        ctx.fillRect(px + 1, py - 1, 1, 1);
       }
     }
 

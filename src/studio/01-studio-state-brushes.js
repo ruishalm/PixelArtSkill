@@ -61,6 +61,7 @@
         if (fi >= 0) foliageProps.splice(fi, 1);
         if (p.solidCollider) p.solidCollider.disabled = true;
         if (p.platCollider) p.platCollider.disabled = true;
+        invalidateShelter();
       }
       function clearAllProps() {
         props.length = 0;
