@@ -18,7 +18,7 @@ const ARENA_SRC = `
                    rainDrops, rainSplashes, sandGrains]) a.length = 0;
   turn = 0; targetTurn = 0; fluidTime = 0;
   teleportToWorld(0, 0, null, 0);
-  SKY.day = 0; SKY.wetness = 0; setDayLength(0); setTimeOfDay(12);
+  SKY.day = 0; SKY.wetness = 0; setIndoor(false); setDayLength(0); setTimeOfDay(12);
   setWeather({ rain: 0, dewMist: 0, sandstorm: 0 }, 0);
 `;
 function arena() {
@@ -208,6 +208,26 @@ test('abrigo: dentro da caverna é coberto, em cima dela não', () => {
   w.run(`{ const g = worldToGrid(30, 30), i = g.my * mw + g.mx; hmap[i] = 40; caveFloor[i] = 0; caveCeil[i] = 20; }`);
   assert.strictEqual(w.get('shelterAt(30, 30, 2)'), 1);
   assert.strictEqual(w.get('shelterAt(30, 30)'), 0);
+});
+
+test('mapa interior: sem chuva, areia, névoa nem sol, tudo abrigado; a noite continua', () => {
+  const w = arena();
+  const calm = w.get('sampleWind(10, 10, 0).mag');
+  w.run('setWeather({ rain: 1, sandstorm: 1, dewMist: 1 }, 0); for (let i = 0; i < 30; i++) updatePhysics(1/60)');
+  assert(w.get('rainDrops.length') > 0 && w.get('sandGrains.length') > 0, 'clima lá fora não começou');
+  w.run('setIndoor(true); for (let i = 0; i < 60; i++) updatePhysics(1/60)');
+  assert.strictEqual(w.get('rainDrops.length + sandGrains.length + rainSplashes.length'), 0, 'clima dentro de casa');
+  assert.strictEqual(w.get('shelterAt(40, -30)'), 1);
+  assert.strictEqual(w.get('mistParams(0)'), null, 'névoa dentro de casa');
+  assert(near(w.get('sampleWind(10, 10, 0).mag'), calm, 1e-9), 'tempestade venta dentro de casa');
+  w.run('updateBakeSun(skyLight())');
+  assert.strictEqual(w.get('BAKE_SUN'), null, 'sol assado dentro de casa');
+  assert.strictEqual(w.get('skyShadowParams(skyLight()).k'), 0, 'sombra esticada pelo sol dentro de casa');
+  assert.strictEqual(w.get('bucketWetGlints(-50, -50, 50, 50)'), null);
+  w.run('setTimeOfDay(0)');
+  assert(w.get('skyLight().darkness') > 0.4, 'a noite não escurece dentro de casa');
+  w.run('setIndoor(false); for (let i = 0; i < 30; i++) updatePhysics(1/60)');
+  assert(w.get('rainDrops.length') > 0, 'saiu de casa e não chove');
 });
 
 test('chuva para no telhado: nenhum respingo no chão dentro da casa', () => {

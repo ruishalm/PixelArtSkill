@@ -812,7 +812,7 @@
       // Clima: chuva/areia/respingos e brilhos de umidade por fatia; molhado escurece terra e pedra
       const weatherByZ = bucketWeatherParticles(minVisWx, minVisWy, maxVisWx, maxVisWy, Z_MIN, maxEntityTopZ);
       const glintsByZ = bucketWetGlints(minVisWx, minVisWy, maxVisWx, maxVisWy);
-      const wetDark = Math.min(0.8, SKY.wetness * 0.8);
+      const wetDark = SKY.indoor ? 0 : Math.min(0.8, SKY.wetness * 0.8);
 
       // 4. Loop Unificado Slice-by-Slice (Terreno + Destination-Out + Grama + Partículas + Entidades)
       entityCtx.globalCompositeOperation = 'source-over';

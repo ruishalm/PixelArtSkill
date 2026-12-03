@@ -922,7 +922,7 @@
         const cool = ENGINE_TUNING.fireCool;
         const T_IGN = 42;
         // chuva: molha o chão (até encharcar em ~12 s) e esfria; sem chuva a umidade volta ao natural do material
-        const rain = SKY.weather.rain;
+        const rain = SKY.indoor ? 0 : SKY.weather.rain;
         const wetGain = rain * 0.085 * stepDt;
         const rainCool = rain * 0.6 * stepDt;
         const dryRate = (0.004 + 0.012 * skyLight().daylight) * stepDt;

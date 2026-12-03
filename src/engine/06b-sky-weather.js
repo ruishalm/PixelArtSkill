@@ -20,7 +20,8 @@
       weather: { rain: 0, dewMist: 0, sandstorm: 0 }, // valores atuais (suavizados)
       target: { rain: 0, dewMist: 0, sandstorm: 0 },
       transition: 4,          // segundos para ir de 0 a 1
-      wetness: 0              // superfícies molhadas (visual): sobe com a chuva, seca com o sol
+      wetness: 0,             // superfícies molhadas (visual): sobe com a chuva, seca com o sol
+      indoor: false           // mapa interior (sala, casa por dentro): sem chuva, areia, névoa nem sol; a noite continua
     };
     const WEATHER_KEYS = ['rain', 'dewMist', 'sandstorm'];
     const RAIN_FALL = 320;        // velocidade terminal da gota (u/s)
@@ -59,7 +60,7 @@
       const warm = Math.max(0, 1 - Math.abs(sun.alt - 0.04) / 0.22); // nascer / pôr do sol
       const moonlight = Math.max(0, moon.alt) * moonIllum;
       const w = SKY.weather;
-      const overcast = skyClamp01(w.rain * 0.55 + w.sandstorm * 0.35);
+      const overcast = SKY.indoor ? 0 : skyClamp01(w.rain * 0.55 + w.sandstorm * 0.35);
       const darkness = (1 - daylight) * (0.66 - 0.16 * moonlight);
       return { sun, moon, moonPhase, moonIllum, daylight, warm, moonlight, overcast, darkness };
     }
@@ -104,7 +105,7 @@
       return {
         hour: SKY.hour, day: SKY.day, dayLength: SKY.dayLength,
         sun: L.sun, moon: { ...L.moon, phase: L.moonPhase, illum: L.moonIllum },
-        daylight: L.daylight, darkness: L.darkness, wetness: SKY.wetness,
+        daylight: L.daylight, darkness: L.darkness, wetness: SKY.wetness, indoor: SKY.indoor,
         weather: { ...SKY.weather }, target: { ...SKY.target }
       };
     }
@@ -115,6 +116,19 @@
     const sandGrains = [];
     let rainSpawnAccum = 0;
     let sandSpawnAccum = 0;
+    function clearWeatherParticles() {
+      rainDrops.length = 0; rainSplashes.length = 0; sandGrains.length = 0;
+      rainSpawnAccum = 0; sandSpawnAccum = 0;
+    }
+
+    // Mapa interior: o relógio e o clima continuam correndo (lá fora), mas aqui dentro não chove, não venta
+    // areia, não há névoa nem sombra do sol, e tudo conta como abrigado. A escuridão da noite continua.
+    // Troca de mapa (o mesmo céu vale para todos): chame também clearWeatherParticles().
+    function setIndoor(on) {
+      SKY.indoor = !!on;
+      clearWeatherParticles();
+      if (typeof invalidateShelter === 'function') invalidateShelter();
+    }
     // ponto aleatório perto da câmera, dentro do mapa
     function weatherSpawnPoint() {
       const R = Math.hypot(LOW_W * 0.5, (LOW_H * 0.5) / squash) + 24;
@@ -127,7 +141,7 @@
     function surfaceAt(c) { return isWetMat(c.mat) ? waterSurfZ(c) : c.h; }
 
     function stepRain(dt) {
-      const rain = SKY.weather.rain;
+      const rain = SKY.indoor ? 0 : SKY.weather.rain;
       if (rain > 0.01) {
         rainSpawnAccum += rain * RAIN_RATE * dt;
         while (rainSpawnAccum >= 1) {
@@ -188,7 +202,7 @@
     }
 
     function stepSand(dt) {
-      const sand = SKY.weather.sandstorm;
+      const sand = SKY.indoor ? 0 : SKY.weather.sandstorm;
       if (sand > 0.01) {
         sandSpawnAccum += sand * SAND_RATE * dt;
         while (sandSpawnAccum >= 1) {
@@ -240,7 +254,7 @@
         const d = SKY.target[key] - SKY.weather[key];
         SKY.weather[key] += Math.max(-k, Math.min(k, d));
       }
-      weatherWindMul = 1 + 1.6 * SKY.weather.sandstorm + 0.35 * SKY.weather.rain;
+      weatherWindMul = SKY.indoor ? 1 : 1 + 1.6 * SKY.weather.sandstorm + 0.35 * SKY.weather.rain;
       const rain = SKY.weather.rain;
       if (rain > 0.02) {
         SKY.wetness = Math.min(1, SKY.wetness + (rain * dt) / RAIN_WET_TIME);
@@ -359,9 +373,11 @@
       const w = SKY.weather;
       const layers = [];
       if (L.darkness > 0.01) layers.push(`rgba(14, 22, 58, ${L.darkness.toFixed(3)})`);
-      if (L.warm > 0.01) layers.push(`rgba(255, 128, 64, ${(0.18 * L.warm * L.daylight).toFixed(3)})`);
-      if (w.rain > 0.01) layers.push(`rgba(70, 82, 98, ${(0.22 * w.rain).toFixed(3)})`);
-      if (w.sandstorm > 0.01) layers.push(`rgba(196, 150, 90, ${(0.38 * w.sandstorm).toFixed(3)})`);
+      if (!SKY.indoor) { // dentro de casa só a noite escurece
+        if (L.warm > 0.01) layers.push(`rgba(255, 128, 64, ${(0.18 * L.warm * L.daylight).toFixed(3)})`);
+        if (w.rain > 0.01) layers.push(`rgba(70, 82, 98, ${(0.22 * w.rain).toFixed(3)})`);
+        if (w.sandstorm > 0.01) layers.push(`rgba(196, 150, 90, ${(0.38 * w.sandstorm).toFixed(3)})`);
+      }
       if (!layers.length) return;
       ctx.save();
       ctx.globalCompositeOperation = 'source-atop';
@@ -393,6 +409,7 @@
 
     // Sombras: comprimento e direção pelo sol (ou pela lua cheia, fraca). k = comprimento por unidade de altura
     function skyShadowParams(L) {
+      if (SKY.indoor) return { dx: 0, dy: 0, k: 0, strength: 0.75 }; // luz de cima, sem sol
       const useSun = L.daylight >= 0.15 || L.moonlight < 0.05;
       const b = useSun ? L.sun : L.moon;
       const dx = b.x - camX, dy = b.y - camY, hd = Math.hypot(dx, dy) || 1;
@@ -449,6 +466,7 @@
     // para os blocos só serem refeitos quando a diferença aparece. Sem luz que projete sombra: null (luz fixa).
     const BAKE_SUN_STEP = Math.PI / 120;
     function updateBakeSun(L) {
+      if (SKY.indoor) { BAKE_SUN = null; return; }
       const useSun = L.daylight >= 0.15 || L.moonlight < 0.05;
       const strength = Math.round((useSun ? L.daylight * (1 - 0.8 * L.overcast) : 0.45 * L.moonlight * (1 - L.overcast)) * 10) / 10;
       if (strength < 0.05) { BAKE_SUN = null; return; }
@@ -464,6 +482,7 @@
 
     // Brilhos de umidade (chuva) e de sereno (névoa) no chão, por altura: z → [wx, wy, ...]
     function bucketWetGlints(minWx, minWy, maxWx, maxWy) {
+      if (SKY.indoor) return null;
       const amt = Math.max(SKY.wetness, 0.6 * SKY.weather.dewMist);
       if (amt < 0.02) return null;
       const out = new Map();
@@ -574,7 +593,7 @@
 
     // Névoa do amanhecer: um véu leve por fatia abaixo do topo da névoa (os vales enchem, os picos ficam limpos)
     function mistParams(zFrom) {
-      const m = SKY.weather.dewMist;
+      const m = SKY.indoor ? 0 : SKY.weather.dewMist;
       if (m < 0.01) return null;
       const lo = typeof terrainZBottom !== 'undefined' ? terrainZBottom : Z_MIN;
       const hi = typeof terrainZTop !== 'undefined' ? terrainZTop : TERRAIN_Z_MAX;

@@ -45,6 +45,7 @@
           genMode: S.genModeSel ? S.genModeSel.value : 'hybrid',
           gen: S.genParams ? { relief: S.genParams.relief, sea: S.genParams.sea } : null,
           voidCfg: v,
+          indoor: SKY.indoor,
           cam: { x: camX, y: camY }
         };
       }
@@ -61,6 +62,8 @@
           if (S.syncGenUi) S.syncGenUi();
         }
         if (S.voidTools) S.voidTools.loadCfg(c.voidCfg || null);
+        setIndoor(!!c.indoor); // o céu é um só para todos os mapas; só o "debaixo de teto" é do mapa
+        if (S.syncSkyUi) S.syncSkyUi();
       }
       const propJson = (p) => ({
         modelKey: p.modelKey, wx: +p.wx.toFixed(1), wy: +p.wy.toFixed(1), liftZ: +(p.wz || 0).toFixed(1),
@@ -179,6 +182,8 @@
         if (S.baseKindSel) S.baseKindSel.value = base;
         S.regenWorld(seed, false, base);
         if (kind === 'room') makeRoom();
+        setIndoor(kind === 'room');
+        if (S.syncSkyUi) S.syncSkyUi();
         camX = 0; camY = 0;
         rebake();
         if (S.undoStack) S.undoStack.length = 0;

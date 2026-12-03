@@ -85,6 +85,7 @@
 
     // 0 = céu aberto, 1 = coberto (telhado ou dentro de caverna). Sem z: chão do ponto.
     function shelterAt(x, y, z) {
+      if (typeof SKY !== 'undefined' && SKY.indoor) return 1;
       const c = getCellAt(x, y);
       const zz = z === undefined ? (c ? c.h : 0) : z;
       if (c && c.hasCave && zz < c.caveCeil) return 1;

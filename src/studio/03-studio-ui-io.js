@@ -97,6 +97,8 @@
       bindSlider('slRain', 'valRain', v => v.toFixed(2), v => setWeather({ rain: v }, 1.5));
       bindSlider('slMist', 'valMist', v => v.toFixed(2), v => setWeather({ dewMist: v }, 1.5));
       bindSlider('slSand', 'valSand', v => v.toFixed(2), v => setWeather({ sandstorm: v }, 1.5));
+      const indoorEl = document.getElementById('chkIndoor');
+      if (indoorEl) indoorEl.addEventListener('change', () => setIndoor(indoorEl.checked));
       function syncSkyUi() {
         const set = (id, vid, val, fmt) => {
           const el = document.getElementById(id), vEl = document.getElementById(vid);
@@ -109,7 +111,9 @@
         set('slRain', 'valRain', SKY.target.rain, v => v.toFixed(2));
         set('slMist', 'valMist', SKY.target.dewMist, v => v.toFixed(2));
         set('slSand', 'valSand', SKY.target.sandstorm, v => v.toFixed(2));
+        if (indoorEl) indoorEl.checked = SKY.indoor;
       }
+      S.syncSkyUi = syncSkyUi;
       // com o ciclo rodando, o slider de hora acompanha o relógio
       onEngine('hour', () => {
         const el = document.getElementById('slHour'), vEl = document.getElementById('valHour');
@@ -492,6 +496,7 @@
           avatarScale: player.scale,
           tuning: { ...ENGINE_TUNING, gravity: GRAVITY },
           sky: { hour: SKY.hour, dayLength: SKY.dayLength, weather: { ...SKY.target } },
+          indoor: SKY.indoor, // do mapa aberto (os outros guardam no cfg deles)
           customScript: currentCustomScript,
           flora: S.flora ? S.flora.save() : undefined,
           gen: S.genParams ? { relief: S.genParams.relief, sea: S.genParams.sea } : undefined,
@@ -539,12 +544,14 @@
           syncSl('slCool', 'valCool', ENGINE_TUNING.fireCool, v => v.toFixed(2));
           syncSl('slTalus', 'valTalus', ENGINE_TUNING.sandTalus, v => `${v}`);
         }
-        if (data.sky) {
-          setTimeOfDay(data.sky.hour ?? 12);
-          setDayLength(data.sky.dayLength ?? 0);
-          setWeather({ rain: 0, dewMist: 0, sandstorm: 0, ...(data.sky.weather || {}) }, 0);
-          syncSkyUi();
-        }
+        // sem `sky` no arquivo: volta ao padrão (meio-dia, parado, tempo bom), não herda o projeto anterior
+        const sky = data.sky || {};
+        setTimeOfDay(sky.hour ?? 12);
+        setDayLength(sky.dayLength ?? 0);
+        setWeather({ rain: 0, dewMist: 0, sandstorm: 0, ...(sky.weather || {}) }, 0);
+        SKY.wetness = 0;
+        setIndoor(!!data.indoor);
+        syncSkyUi();
         if (window.StudioModeler) {
           // o projeto carregado substitui a biblioteca do anterior (sem vazar assets entre projetos)
           if (typeof window.StudioModeler.clearAssets === 'function') window.StudioModeler.clearAssets();
