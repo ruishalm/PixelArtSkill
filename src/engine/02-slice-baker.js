@@ -299,7 +299,8 @@
 
     // Calcula as camadas de uma REGIÃO do mapa (retângulo de células inclusivo) em buffers recortados.
     // Mesma lógica de cores de sempre; só os laços ficam limitados à região (chunks de desenho).
-    function bakeRegion(rx0, ry0, rx1, ry1) {
+    // sun: posição/força do sol para assar sombra projetada e relevo (02e-sun-shade.js); null = luz fixa antiga
+    function bakeRegion(rx0, ry0, rx1, ry1, sun = null) {
       const nTerrain = TERRAIN_Z_MAX - Z_MIN + 1;
       const tMinX = new Int16Array(nTerrain).fill(mw);
       const tMaxX = new Int16Array(nTerrain).fill(-1);
@@ -318,6 +319,9 @@
       const hasCavesSystem = typeof caveFloor !== 'undefined' && typeof caveCeil !== 'undefined';
       const caveWallMaxArr = hasCavesSystem ? scr.cwMax : null;
       const caveWallMinArr = hasCavesSystem ? scr.cwMin : null;
+      const useSun = !!(sun && sun.strength > 0 && typeof computeSunCast === 'function');
+      const sunCast = useSun ? computeSunCast(rx0, ry0, rx1, ry1, sun) : null;
+      const sunRW = rx1 - rx0 + 1;
 
       const markT = (z, mx, my) => {
         const si = z - Z_MIN;
@@ -692,7 +696,20 @@
           const hD = my < mh - 1 ? hmap[idx + mw] : h;
           const gx = hR - hL;
           const gy = hD - hU;
-          const sunShade = Math.max(-22, Math.min(22, Math.round((-gx - gy) * 1.4)));
+          let sunShade = Math.max(-22, Math.min(22, Math.round((-gx - gy) * 1.4))); // luz fixa (noroeste)
+          let topDark = 0, wallDark = 0;
+          if (useSun) {
+            // paredes viradas para o sol mais claras; encosta de costas para ele e sombra projetada mais escuras
+            const L = sunDirAt(sun, mx, my, h);
+            sunShade = Math.max(-22, Math.min(22, Math.round((-gx * L.lx - gy * L.ly) * 2.0 * (0.4 + 0.6 * sun.strength))));
+            const nx = -gx / (2 * VOX), ny = -gy / (2 * VOX), nl = Math.hypot(nx, ny, 1);
+            const lh = 1 / Math.hypot(1, L.tanE), lz = L.tanE * lh;
+            const ndl = (nx * L.lx * lh + ny * L.ly * lh + lz) / nl;
+            const slope = Math.max(0, Math.min(SUN_SLOPE_PCT, (lz - ndl) * 80)) * sun.strength;
+            const cast = sunCast[(my - ry0) * sunRW + (mx - rx0)] * SUN_CAST_PCT * 0.01 * sun.strength;
+            topDark = Math.round(Math.min(70, cast + slope));
+            wallDark = Math.round(cast * 0.7);
+          }
           const exposedEdge = (hL < h || hU < h) ? 10 : 0;
           let zStart = hasCave ? cc : Math.max(Z_MIN, min8 - 2);
           if (!hasCave && wallMax >= wallMin) {
@@ -741,6 +758,7 @@
                 col = shadePack(PAL_ROCK[nHash & 1], sunShade + strata, sh * 0.3);
               }
             }
+            if (topDark || wallDark) col = darkenPacked(col, z === h ? topDark : wallDark);
             terrainBufs[si][(my - tMinY[si]) * tW[si] + (mx - tMinX[si])] = col;
           }
 
@@ -750,27 +768,28 @@
             if (tips) {
               for (let k = 0; k < tips.length; k++) {
                 const z = h + 1 + k;
+                const tipCol = topDark ? darkenPacked(tips[k], topDark) : tips[k];
                 if (k === 0) {
-                  if (z <= TERRAIN_Z_MAX) { const s1 = z - Z_MIN; terrainBufs[s1][(my - tMinY[s1]) * tW[s1] + (mx - tMinX[s1])] = tips[k]; }
+                  if (z <= TERRAIN_Z_MAX) { const s1 = z - Z_MIN; terrainBufs[s1][(my - tMinY[s1]) * tW[s1] + (mx - tMinX[s1])] = tipCol; }
                 } else if (z <= Z_GRASS_MAX) {
                   const g1 = z - Z_MIN;
-                  grassBufs[g1][(my - gMinY[g1]) * gW[g1] + (mx - gMinX[g1])] = tips[k];
+                  grassBufs[g1][(my - gMinY[g1]) * gW[g1] + (mx - gMinX[g1])] = tipCol;
                 }
               }
             }
           } else if (gt > 0) {
             if (h + 1 <= TERRAIN_Z_MAX) {
               const si1 = (h + 1) - Z_MIN;
-              terrainBufs[si1][(my - tMinY[si1]) * tW[si1] + (mx - tMinX[si1])] = COL_GRASS_TIP_BASE;
+              terrainBufs[si1][(my - tMinY[si1]) * tW[si1] + (mx - tMinX[si1])] = topDark ? darkenPacked(COL_GRASS_TIP_BASE, topDark) : COL_GRASS_TIP_BASE;
             }
             if (h + 2 <= Z_GRASS_MAX) {
               const gi2 = (h + 2) - Z_MIN;
-              grassBufs[gi2][(my - gMinY[gi2]) * gW[gi2] + (mx - gMinX[gi2])] = COL_GRASS_TIP_MID;
+              grassBufs[gi2][(my - gMinY[gi2]) * gW[gi2] + (mx - gMinX[gi2])] = topDark ? darkenPacked(COL_GRASS_TIP_MID, topDark) : COL_GRASS_TIP_MID;
             }
             if (gt >= 2 && h + 3 <= Z_GRASS_MAX) {
               const gi3 = (h + 3) - Z_MIN;
               const tipCol = gt >= 3 ? COL_WILDFLOWERS[gt - 3] : COL_GRASS_TIP_HIGH;
-              grassBufs[gi3][(my - gMinY[gi3]) * gW[gi3] + (mx - gMinX[gi3])] = tipCol;
+              grassBufs[gi3][(my - gMinY[gi3]) * gW[gi3] + (mx - gMinX[gi3])] = topDark ? darkenPacked(tipCol, topDark) : tipCol;
             }
           }
         }
@@ -871,11 +890,11 @@
     const TS = TILE + 1; // espaço de cada nível no atlas (bloco + 1 célula de sobreposição)
     // Monta o atlas de um bloco (puro, sem DOM: roda na página ou no Worker de blocos).
     // meta: t/g = [z, sx, sy] (posição do nível no atlas), tb/gb = [z, x0, y0, x1, y1] (retângulo com conteúdo)
-    function buildTileAtlas(tx, ty) {
+    function buildTileAtlas(tx, ty, sun = null) {
       const x0 = tx * TILE, y0 = ty * TILE;
       // +1 célula à direita/abaixo: os blocos se sobrepõem 1 célula e a borda suavizada do desenho rotacionado não abre fresta
       const x1 = Math.min(mw - 1, x0 + TILE), y1 = Math.min(mh - 1, y0 + TILE);
-      const R = bakeRegion(x0, y0, x1, y1);
+      const R = bakeRegion(x0, y0, x1, y1, sun);
       const meta = { t: [], g: [], tb: [], gb: [] };
       // níveis com conteúdo + folga contígua acima/abaixo
       const span = (bufs) => { let lo = 1e9, hi = -1e9; bufs.forEach((b, i) => { if (b) { lo = Math.min(lo, i + Z_MIN); hi = Math.max(hi, i + Z_MIN); } }); return lo <= hi ? [lo, hi] : null; };
@@ -909,9 +928,9 @@
       return cv;
     }
     // registra um bloco pronto no cache (image = canvas ou ImageBitmap vindo do Worker)
-    function installTile(tx, ty, meta, W, H, image) {
+    function installTile(tx, ty, meta, W, H, image, sunKey = null) {
       const toMap = (list) => new Map(list.map(([z, ...r]) => [z, r]));
-      const tile = { tx, ty, x0: tx * TILE, y0: ty * TILE, t: toMap(meta.t), g: toMap(meta.g), tb: toMap(meta.tb), gb: toMap(meta.gb), canvas: image, bytes: image ? W * H * 4 : 0, used: ++tileTick };
+      const tile = { tx, ty, x0: tx * TILE, y0: ty * TILE, t: toMap(meta.t), g: toMap(meta.g), tb: toMap(meta.tb), gb: toMap(meta.gb), canvas: image, bytes: image ? W * H * 4 : 0, used: ++tileTick, sunKey };
       const k = tileKey(tx, ty);
       const old = tileCache.get(k);
       if (old) { tileBytes -= old.bytes; if (old.canvas && old.canvas.close) old.canvas.close(); }
@@ -919,9 +938,21 @@
       tileBytes += tile.bytes;
       return tile;
     }
+    // sol com que os blocos são assados agora (atualizado pelo renderer; a chave muda → blocos refeitos aos poucos)
+    const bakeSunKey = () => (typeof BAKE_SUN !== 'undefined' && BAKE_SUN ? BAKE_SUN.key : null);
     function bakeTile(tx, ty) {
-      const A = buildTileAtlas(tx, ty);
-      return installTile(tx, ty, A.meta, A.W, A.H, A.atlas ? atlasToCanvas(A.atlas, A.W, A.H) : null);
+      const sun = typeof BAKE_SUN !== 'undefined' ? BAKE_SUN : null;
+      const A = buildTileAtlas(tx, ty, sun);
+      return installTile(tx, ty, A.meta, A.W, A.H, A.atlas ? atlasToCanvas(A.atlas, A.W, A.H) : null, sun ? sun.key : null);
+    }
+    // blocos assados com outro sol: continuam na tela até a versão nova ficar pronta
+    function markTilesSunStale(mx0, my0, mx1, my1) {
+      const tx0 = Math.max(0, Math.floor((mx0 - 1) / TILE)), ty0 = Math.max(0, Math.floor((my0 - 1) / TILE));
+      const tx1 = Math.floor(Math.min(mw - 1, mx1) / TILE), ty1 = Math.floor(Math.min(mh - 1, my1) / TILE);
+      for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+        const t = tileCache.get(tileKey(tx, ty));
+        if (t) t.sunKey = -1;
+      }
     }
     // o pincel cola pixels no atlas: um bloco vindo do Worker (ImageBitmap) vira canvas na primeira edição
     function tileCanvas(tile) {
@@ -943,6 +974,8 @@
     // com folga, pré-carrega um anel de 1 bloco em volta da tela (já prontos quando a câmera chegar).
     // Primeiro quadro (nenhum visível pronto): gera todos os visíveis de uma vez.
     let _visTiles = [], _visT = new Set(), _visG = new Set();
+    const STALE_EVERY_FRAMES = 12; // sem Worker: 1 bloco com sol velho refeito a cada N quadros (sem engasgo)
+    let _staleCooldown = 0;
     const TILE_MS_BUDGET = 4;
     function prepareVisibleTiles(vx0, vy0, vx1, vy1) {
       const maxTx = Math.floor((mw - 1) / TILE), maxTy = Math.floor((mh - 1) / TILE);
@@ -963,11 +996,24 @@
         if (!tileCache.has(tileKey(tx, ty))) ring.push([tx, ty, (tx - ccx) ** 2 + (ty - ccy) ** 2]);
       }
       ring.sort((p, q) => p[2] - q[2]);
-      const useWorker = !firstFrame && typeof tileWorkerRequest === 'function' && tileWorkerRequest(missing, ring, t0);
+      // sol mudou: blocos visíveis assados com outro sol (do centro para fora)
+      const curSun = bakeSunKey();
+      const stale = [];
+      for (const t of list) if (t.sunKey !== curSun) stale.push([t.tx, t.ty, (t.tx - ccx) ** 2 + (t.ty - ccy) ** 2]);
+      stale.sort((p, q) => p[2] - q[2]);
+      const useWorker = !firstFrame && typeof tileWorkerRequest === 'function' && tileWorkerRequest(missing, ring, t0, stale);
       if (!useWorker) {
         for (const [tx, ty] of missing) {
           if (!firstFrame && list.length && performance.now() - t0 > TILE_MS_BUDGET) break;
           list.push(bakeTile(tx, ty));
+        }
+        if (_staleCooldown > 0) _staleCooldown--;
+        else if (stale.length && performance.now() - t0 <= TILE_MS_BUDGET) {
+          const [tx, ty] = stale[0];
+          const i = list.indexOf(tileCache.get(tileKey(tx, ty)));
+          const nt = bakeTile(tx, ty);
+          if (i >= 0) list[i] = nt;
+          _staleCooldown = STALE_EVERY_FRAMES - 1;
         }
         // pré-carrega o anel em volta da tela com o tempo que sobrou
         for (const [tx, ty] of ring) { if (performance.now() - t0 > TILE_MS_BUDGET) break; bakeTile(tx, ty); }
@@ -1088,7 +1134,9 @@
       if (x1 < x0 || y1 < y0) return;
       if (typeof tileWorkerPatch === 'function') tileWorkerPatch(x0, y0, x1, y1);
       recomputeTerrainRange(x0, y0, x1, y1, true);
-      const R = bakeRegion(x0, y0, x1, y1);
+      const sun = typeof BAKE_SUN !== 'undefined' ? BAKE_SUN : null;
+      const R = bakeRegion(x0, y0, x1, y1, sun);
+      if (sun) markSunShadowStale(x0, y0, x1, y1);
       // inclui o bloco à esquerda/acima: a célula de sobreposição dele pode estar no retângulo
       const tx0 = Math.max(0, Math.floor((x0 - 1) / TILE)), ty0 = Math.max(0, Math.floor((y0 - 1) / TILE)), tx1 = Math.floor(x1 / TILE), ty1 = Math.floor(y1 / TILE);
       for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {

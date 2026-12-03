@@ -762,7 +762,7 @@ const vm = require('vm');
 
 const root = process.cwd();
 const mathCode = fs.readFileSync(path.join(root, 'src/engine/00-math-noise.js'), 'utf8') + ';' + fs.readFileSync(path.join(root, 'src/engine/00b-events.js'), 'utf8');
-const bakerCode = fs.readFileSync(path.join(root, 'src/engine/02-slice-baker.js'), 'utf8');
+const bakerCode = fs.readFileSync(path.join(root, 'src/engine/02-slice-baker.js'), 'utf8') + ';' + fs.readFileSync(path.join(root, 'src/engine/02e-sun-shade.js'), 'utf8');
 const sculptorCode = fs.readFileSync(path.join(root, 'src/engine/03-terrain-sculptor.js'), 'utf8');
 const rendererCode = fs.readFileSync(path.join(root, 'src/engine/04-renderer.js'), 'utf8');
 const fluidsCode = fs.readFileSync(path.join(root, 'src/engine/06-fluids-weather.js'), 'utf8') + ';' + fs.readFileSync(path.join(root, 'src/engine/06b-sky-weather.js'), 'utf8') + ';' + fs.readFileSync(path.join(root, 'src/engine/03c-shelter.js'), 'utf8');

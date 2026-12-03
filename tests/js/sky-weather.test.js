@@ -290,6 +290,65 @@ test('sol a pino ou noite sem lua: um disco só, na base', () => {
   assert.deepStrictEqual(Array.from(a), [5, 7, 0, 6]);
 });
 
+// ---------------------------------------------------------------------------
+// Sol no terreno: sombra projetada assada nos blocos
+// ---------------------------------------------------------------------------
+const SUN_EAST_LOW = "{ x: 4000, y: 0, z: 800, strength: 1, key: 'leste' }"; // ~11° de altura, vindo do leste
+const castAt = (w, wx, wy, sun = SUN_EAST_LOW) =>
+  w.get(`(() => { const g = worldToGrid(${wx}, ${wy}); return computeSunCast(g.mx, g.my, g.mx, g.my, ${sun})[0]; })()`);
+
+test('sol baixo: muro faz sombra do lado oposto ao sol, não do lado dele', () => {
+  const w = arena();
+  w.run(paint(10, -30, 20, 30, 30));
+  assert.strictEqual(castAt(w, 0, 0), 100, 'oeste do muro devia estar na sombra');
+  assert.strictEqual(castAt(w, -60, 0), 100, 'sombra curta demais (30u a ~11° ≈ 150u)');
+  assert.strictEqual(castAt(w, 40, 0), 0, 'leste do muro (lado do sol) na sombra');
+  assert.strictEqual(castAt(w, 0, 60), 0, 'fora da faixa do muro na sombra');
+});
+
+test('sol alto no plano: nenhuma sombra', () => {
+  const w = arena();
+  const n = w.get(`computeSunCast(10, 10, 60, 60, { x: 0, y: 300, z: 3000, strength: 1, key: 'a' }).reduce((a, b) => a + b, 0)`);
+  assert.strictEqual(n, 0);
+});
+
+test('props barram o sol: casa por inteiro, copa de árvore só em parte; quebrar tira a sombra', () => {
+  const w = arena();
+  w.run(`addProp('cozy_cabin', 0, 0, { angle: 0 }); addProp('pine_tree', 0, 100, { angle: 0, scale: 1 }); refreshShelter(0); refreshSunOccluders();`);
+  const house = castAt(w, -60, 0), tree = castAt(w, -40, 100);
+  assert.strictEqual(house, 100, `casa ${house}`);
+  assert(tree > 40 && tree < 100, `copa ${tree}`);
+  w.run(`props[0].destroyed = true; invalidateShelter(); refreshShelter(0);`);
+  assert.strictEqual(castAt(w, -60, 0), 0, 'casa quebrada ainda faz sombra');
+});
+
+test('bloco assado com sol: chão na sombra é mais escuro que no sol', () => {
+  const w = arena();
+  w.run(paint(10, -30, 20, 30, 30));
+  const lum = (wx, wy) => w.get(`(() => {
+    const g = worldToGrid(${wx}, ${wy});
+    const R = bakeRegion(g.mx - 2, g.my - 2, g.mx + 2, g.my + 2, ${SUN_EAST_LOW});
+    const i = 0 - Z_MIN, c = R.terrainBufs[i][(g.my - R.tMinY[i]) * R.tW[i] + (g.mx - R.tMinX[i])];
+    return (c & 255) + ((c >>> 8) & 255) + ((c >>> 16) & 255);
+  })()`);
+  const shade = lum(0, 0), sun = lum(60, 0);
+  assert(shade < sun * 0.7, `sombra ${shade} vs sol ${sun}`);
+});
+
+test('mudou a hora: os blocos visíveis são refeitos com o sol novo', () => {
+  const w = arena();
+  w.run('setTimeOfDay(9); renderScene();');
+  const k1 = w.get('BAKE_SUN.key');
+  assert(w.get('_visTiles.length') > 0 && w.get(`_visTiles.every(t => t.sunKey === '${k1}')`));
+  // sem Worker: 1 bloco desatualizado a cada 12 quadros
+  w.run('setTimeOfDay(15); for (let i = 0; i < 12 * _visTiles.length + 1; i++) renderScene();');
+  const k2 = w.get('BAKE_SUN.key');
+  assert.notStrictEqual(k1, k2);
+  assert(w.get(`_visTiles.every(t => t.sunKey === '${k2}')`), 'bloco ficou com o sol velho');
+  w.run('setTimeOfDay(0); SKY.day = 0; renderScene();'); // noite sem lua: luz fixa
+  assert.strictEqual(w.get('BAKE_SUN'), null);
+});
+
 test('renderiza dia, noite, amanhecer com névoa, chuva e areia (com props e fogueira)', () => {
   const w = arena();
   w.run(`addProp('campfire', 20, 0); addProp('stone_lantern', -20, 10);`);

@@ -12,6 +12,7 @@
       const a = { hmap, caveFloor, caveCeil, waterDepth, waterfallDropMask, matMap, shadowMask, noGrassMask };
       if (typeof voidMask !== 'undefined') a.voidMask = voidMask;
       if (typeof coverMap !== 'undefined') a.coverMap = coverMap;
+      if (typeof sunOccH !== 'undefined') { a.sunOccH = sunOccH; a.sunOccA = sunOccA; }
       return a;
     }
     function twState() {
@@ -20,7 +21,8 @@
         bridges: typeof bridges !== 'undefined' ? bridges.map((b) => Object.assign({}, b)) : [],
         voidCfg: typeof VOID_CFG !== 'undefined' ? Object.assign({}, VOID_CFG) : null,
         flowers: FLOWER_PALETTES.map((p) => (p ? p.slice() : null)),
-        origin: typeof WORLD_OX !== 'undefined' ? [WORLD_OX, WORLD_OY] : [0, 0]
+        origin: typeof WORLD_OX !== 'undefined' ? [WORLD_OX, WORLD_OY] : [0, 0],
+        sunOccTop: typeof sunOccTop !== 'undefined' ? sunOccTop : 0
       };
     }
     function twStop() {
@@ -28,7 +30,7 @@
       TW.w = null; TW.state = 'none'; TW.pending.clear(); TW.inFlight = 0;
     }
     // Jogo exportado em .html único: os scripts estão embutidos (data-src); o Worker é montado em Blobs.
-    const TW_LIBS = ['00-math-noise.js', '00-world-config.js', '02-slice-baker.js', '02b-void.js', '03-terrain-sculptor.js', '00c-world-grid.js'];
+    const TW_LIBS = ['00-math-noise.js', '00-world-config.js', '02-slice-baker.js', '02b-void.js', '03-terrain-sculptor.js', '00c-world-grid.js', '02e-sun-shade.js'];
     function twInlineUrls() {
       if (!window.__BAKE_WORKER_INLINE__ || typeof document === 'undefined' || typeof Blob === 'undefined') return null;
       const byName = (n) => [...document.querySelectorAll('script[data-src]')].find((el) => el.dataset.src.endsWith(n) && (n !== '02-slice-baker.js' || el.dataset.src.includes('engine/')));
@@ -70,8 +72,11 @@
       const k = tileKey(m.tx, m.ty);
       TW.pending.delete(k);
       TW.inFlight = Math.max(0, TW.inFlight - 1);
-      if (m.seq < TW.fullSeq || m.seq < (TW.stamps.get(k) || 0) || tileCache.has(k)) { if (m.bmp) m.bmp.close(); return; }
-      installTile(m.tx, m.ty, m.meta, m.W, m.H, m.bmp || null);
+      const cur = tileCache.get(k);
+      // já existe: só troca se o que está na tela tem sol velho e este veio com o sol atual
+      const upgrade = cur && cur.sunKey !== bakeSunKey() && m.sunKey === bakeSunKey();
+      if (m.seq < TW.fullSeq || m.seq < (TW.stamps.get(k) || 0) || (cur && !upgrade)) { if (m.bmp) m.bmp.close(); return; }
+      installTile(m.tx, m.ty, m.meta, m.W, m.H, m.bmp || null, m.sunKey ?? null);
       TW.since.delete(k);
       TW.done++;
     }
@@ -100,7 +105,7 @@
     }
     // prepareVisibleTiles: pede ao Worker os blocos que faltam (visíveis primeiro, depois o anel).
     // Devolve false sem Worker (o chamador gera tudo aqui, como antes).
-    function tileWorkerRequest(missing, ring, t0) {
+    function tileWorkerRequest(missing, ring, t0, stale = []) {
       if (!twStart()) return false;
       if (TW.dirtyFull) twSendSync();
       const now = performance.now();
@@ -112,13 +117,15 @@
         since.set(k, s0);
       }
       TW.since = since;
-      for (const list of [missing, ring]) for (const [tx, ty] of list) {
+      const sun = typeof BAKE_SUN !== 'undefined' ? BAKE_SUN : null;
+      for (const list of [missing, stale, ring]) for (const [tx, ty] of list) {
         if (TW.inFlight >= TW_MAX_IN_FLIGHT) return true;
         const k = tileKey(tx, ty);
-        if (tileCache.has(k) || TW.pending.has(k)) continue;
+        if (TW.pending.has(k)) continue;
+        if (list !== stale && tileCache.has(k)) continue;
         TW.pending.add(k);
         TW.inFlight++;
-        TW.w.postMessage({ type: 'bake', tx, ty, seq: TW.seq });
+        TW.w.postMessage({ type: 'bake', tx, ty, seq: TW.seq, sun });
       }
       return true;
     }

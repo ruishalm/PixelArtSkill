@@ -11,9 +11,10 @@ function applyState(m) {
   if (m.voidCfg) Object.assign(VOID_CFG, m.voidCfg);
   (m.flowers || []).forEach((p, i) => { if (p) setFlowerPalette(i, p); });
   if (m.origin && typeof setWorldOrigin === 'function') setWorldOrigin(m.origin[0], m.origin[1]);
+  if (typeof m.sunOccTop === 'number') sunOccTop = m.sunOccTop;
 }
 function arraysByName() {
-  return { hmap, caveFloor, caveCeil, waterDepth, waterfallDropMask, matMap, shadowMask, noGrassMask, voidMask, coverMap };
+  return { hmap, caveFloor, caveCeil, waterDepth, waterfallDropMask, matMap, shadowMask, noGrassMask, voidMask, coverMap, sunOccH, sunOccA };
 }
 
 self.onmessage = (e) => {
@@ -24,7 +25,8 @@ self.onmessage = (e) => {
       // jogo exportado em .html único: as bibliotecas já vieram no mesmo Blob; no Studio/zip, pelos caminhos
       if (m.libs !== 'inline') importScripts(
         '../engine/00-math-noise.js', '../engine/00-world-config.js', '../engine/02-slice-baker.js',
-        '../engine/02b-void.js', '../engine/03-terrain-sculptor.js', '../engine/00c-world-grid.js'
+        '../engine/02b-void.js', '../engine/03-terrain-sculptor.js', '../engine/00c-world-grid.js',
+        '../engine/02e-sun-shade.js'
       );
       booted = true;
       return;
@@ -48,14 +50,14 @@ self.onmessage = (e) => {
       return;
     }
     if (m.type === 'bake') {
-      const A = buildTileAtlas(m.tx, m.ty);
+      const A = buildTileAtlas(m.tx, m.ty, m.sun || null);
       let bmp = null;
       if (A.atlas) {
         const oc = new OffscreenCanvas(A.W, A.H);
         oc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(A.atlas.buffer), A.W, A.H), 0, 0);
         bmp = oc.transferToImageBitmap();
       }
-      self.postMessage({ type: 'tile', tx: m.tx, ty: m.ty, seq: m.seq, meta: A.meta, W: A.W, H: A.H, bmp }, bmp ? [bmp] : []);
+      self.postMessage({ type: 'tile', tx: m.tx, ty: m.ty, seq: m.seq, sunKey: m.sun ? m.sun.key : null, meta: A.meta, W: A.W, H: A.H, bmp }, bmp ? [bmp] : []);
     }
   } catch (err) {
     self.postMessage({ type: 'error', message: String(err && err.stack || err) });

@@ -435,7 +435,8 @@
       const footR = meta.mode === 'box'
         ? Math.max(meta.halfW, meta.halfD) * scale
         : (meta.r || 4) * scale;
-      stampPropShadowAndClearGrass(wx, wy, (meta.shadowR || 0) * scale, meta.mode !== 'none' ? footR : 0);
+      // só sombra de contato (a sombra do sol é assada no terreno pelos oclusores: 02e-sun-shade.js)
+      stampPropShadowAndClearGrass(wx, wy, Math.min((meta.shadowR || 0) * scale, footR * 1.6), meta.mode !== 'none' ? footR : 0);
 
       if (meta.mode === 'solid') {
         const sc = {

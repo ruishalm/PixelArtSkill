@@ -396,6 +396,9 @@
       const viewMinMy = Math.max(0, Math.floor(minGy) - 4);
       const viewMaxMx = Math.min(mw, Math.ceil(maxGx) + 4);
       const viewMaxMy = Math.min(mh, Math.ceil(maxGy) + 4);
+      // sol do terreno e oclusores dos props atualizados antes de gerar blocos
+      refreshShelter(0);
+      updateBakeSun(skyL);
       // chunks de desenho: garante os blocos visíveis (gera os que faltam com orçamento por quadro)
       prepareVisibleTiles(viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
 
@@ -474,7 +477,8 @@
         });
         if (maxDrawZ > maxEntityTopZ) maxEntityTopZ = maxDrawZ;
         const propH = maxDrawZ - p.baseZ;
-        if (propH >= 6 && !p.noShadow && p.model) {
+        // a sombra do prop no chão vem assada no terreno (sunOccH, 02e-sun-shade.js); props pequenos sem oclusor ganham uma mancha
+        if (propH >= 6 && !p.noShadow && p.model && !(BAKE_SUN && sunOccShapes.has(p))) {
           const r = Math.max(3, p.model.w * p.scale * 0.32);
           registerPropShadow(p.wx, p.wy, p.baseZ, r, r * 0.62, 0.2, propH);
         }

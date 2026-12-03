@@ -445,6 +445,23 @@
       return out;
     }
 
+    // Sol com que o terreno é assado (sombra projetada e relevo): posição quantizada a 1,5° no arco e força a 0,1,
+    // para os blocos só serem refeitos quando a diferença aparece. Sem luz que projete sombra: null (luz fixa).
+    const BAKE_SUN_STEP = Math.PI / 120;
+    function updateBakeSun(L) {
+      const useSun = L.daylight >= 0.15 || L.moonlight < 0.05;
+      const strength = Math.round((useSun ? L.daylight * (1 - 0.8 * L.overcast) : 0.45 * L.moonlight * (1 - L.overcast)) * 10) / 10;
+      if (strength < 0.05) { BAKE_SUN = null; return; }
+      const phi = ((SKY.hour - 6 - (useSun ? 0 : 12)) / 12) * Math.PI;
+      // relógio rápido: passo maior (no máximo uma troca a cada ~0,75 s), senão o Worker refaz blocos sem parar
+      const step = SKY.dayLength > 0 ? Math.max(BAKE_SUN_STEP, (2 * Math.PI / SKY.dayLength) * 0.75) : BAKE_SUN_STEP;
+      const q = Math.round(phi / step);
+      const key = `${useSun ? 's' : 'm'}${q}@${step.toFixed(4)}|${strength}`;
+      if (BAKE_SUN && BAKE_SUN.key === key) return;
+      const pq = q * step, R = Math.max(mw, mh) * VOX * 0.5, s = Math.sin(pq);
+      BAKE_SUN = { x: R * Math.cos(pq), y: R * SKY.sunTilt * s, z: R * 0.9 * s, strength, key };
+    }
+
     // Brilhos de umidade (chuva) e de sereno (névoa) no chão, por altura: z → [wx, wy, ...]
     function bucketWetGlints(minWx, minWy, maxWx, maxWy) {
       const amt = Math.max(SKY.wetness, 0.6 * SKY.weather.dewMist);
