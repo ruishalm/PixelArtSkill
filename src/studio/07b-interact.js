@@ -8,7 +8,7 @@
       const S = window.__STUDIO__;
       if (!S || !document.body || typeof document.createElement !== 'function') return;
       const IM = () => window.INTERACT_META || {};
-      const C = () => (typeof cat !== 'undefined' ? cat : null);
+      const C = () => (typeof player !== 'undefined' ? player : null);
       const RANGE = 15, RANGE_LIE = 24;
       const DEFAULT_TEXT = {
         door: 'A porta está trancada.', shop: 'Nada à venda por enquanto.', open: 'Vazio.',

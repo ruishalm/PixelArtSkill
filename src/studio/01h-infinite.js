@@ -264,7 +264,7 @@
         if (has('verletChains')) for (const ch of verletChains) for (const nd of ch.nodes || []) moveObj(nd, sx, sy);
         // rastros da correnteza: posição + histórico (pares x, y); os que saem renascem sozinhos ao envelhecer
         if (has('flowStreaks')) for (const s of flowStreaks) { s.x += sx; s.y += sy; if (s.hist) for (let k = 0; k < s.hLen; k++) { s.hist[k * 2] += sx; s.hist[k * 2 + 1] += sy; } }
-        moveObj(cat, sx, sy);
+        moveObj(player, sx, sy);
         if (has('carriedDrop') && carriedDrop) moveObj(carriedDrop, sx, sy);
         camX += sx; camY += sy;
         for (const p of st.parked) moveObj(p.o, sx, sy);
@@ -429,7 +429,7 @@
         if (!st.on || st.busy) return;
         const edit = !!window.__STUDIO_EDIT_MODE__;
         if (edit && pointerDown) return; // pincelando/arrastando: espera soltar
-        const fx = edit ? camX : cat.x, fy = edit ? camY : cat.y;
+        const fx = edit ? camX : player.x, fy = edit ? camY : player.y;
         const cx = Math.floor((fx / VOX + HALF_GRID) / CH), cy = Math.floor((fy / VOX + HALF_GRID) / CH);
         if (cx !== MID || cy !== MID) { shift(cx - MID, cy - MID); return; }
         const fcx = (fx / VOX + HALF_GRID) / CH - 0.5, fcy = (fy / VOX + HALF_GRID) / CH - 0.5;

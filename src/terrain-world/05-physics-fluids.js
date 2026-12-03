@@ -3,10 +3,10 @@
     // =========================================================================
     {
       const spawnH = getHeightAt(SPAWN_X, SPAWN_Y) || 0;
-      cat.z = spawnH;
-      cat.groundZ = spawnH;
-      cat.lastSafeZ = spawnH;
-      cat.maxJumpReached = spawnH;
+      player.z = spawnH;
+      player.groundZ = spawnH;
+      player.lastSafeZ = spawnH;
+      player.maxJumpReached = spawnH;
       camZ = spawnH;
       syncWaveOrigin();
     }
@@ -54,9 +54,9 @@
 
     function triggerMeow() {
       sfxMeow();
-      catSpeak('Miau! 🐾', 110);
+      playerSay('Miau! 🐾', 110);
       for (const npc of npcs) {
-        if (Math.hypot(npc.x - cat.x, npc.y - cat.y) < 110) {
+        if (Math.hypot(npc.x - player.x, npc.y - player.y) < 110) {
           npc.speech = { text: npc.kind === 'chicken' ? 'Có có!! 💕' : 'Piu piu! 💛', timer: 110 };
         }
       }
@@ -65,13 +65,13 @@
     const btnSkin = document.getElementById('btnSkin');
     const btnHat = document.getElementById('btnHat');
     if (btnSkin) btnSkin.addEventListener('click', () => {
-      cat.skinIdx = (cat.skinIdx + 1) % CAT_SKINS.length;
-      btnSkin.textContent = `🐱 ${CAT_SKINS[cat.skinIdx].name}`;
+      player.skinIdx = (player.skinIdx + 1) % CAT_SKINS.length;
+      btnSkin.textContent = `🐱 ${CAT_SKINS[player.skinIdx].name}`;
       sfxMeow();
     });
     if (btnHat) btnHat.addEventListener('click', () => {
-      cat.hatIdx = (cat.hatIdx + 1) % HAT_PRESETS.length;
-      btnHat.textContent = `🎩 ${HAT_PRESETS[cat.hatIdx].name}`;
+      player.hatIdx = (player.hatIdx + 1) % HAT_PRESETS.length;
+      btnHat.textContent = `🎩 ${HAT_PRESETS[player.hatIdx].name}`;
     });
     const btnToolEl = document.getElementById('btnTool');
     if (btnToolEl) btnToolEl.addEventListener('click', () => {
@@ -87,7 +87,7 @@
     const btnRotREl = document.getElementById('btnRotR');
     if (btnRotREl) btnRotREl.addEventListener('click', () => { targetTurn -= Math.PI / 4; });
     const btnResetEl = document.getElementById('btnReset');
-    if (btnResetEl) btnResetEl.addEventListener('click', resetCatToSpawn);
+    if (btnResetEl) btnResetEl.addEventListener('click', resetPlayerToSpawn);
     const btnSeedEl = document.getElementById('btnSeed');
     if (btnSeedEl) {
       btnSeedEl.textContent = `🎲 Seed: ${WORLD_SEED}`;

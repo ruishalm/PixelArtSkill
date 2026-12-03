@@ -77,8 +77,8 @@
         mmCtx.fillRect(Math.round(toMm(npc.x)) - 1, Math.round(toMm(npc.y)) - 1, 3, 3);
       }
 
-      const cx = toMm(cat.x);
-      const cy = toMm(cat.y);
+      const cx = toMm(player.x);
+      const cy = toMm(player.y);
       mmCtx.fillStyle = '#EF4444';
       mmCtx.beginPath();
       mmCtx.arc(cx, cy, 3, 0, Math.PI * 2);
@@ -87,8 +87,8 @@
       mmCtx.lineWidth = 1;
       mmCtx.stroke();
 
-      const fx = -Math.sin(cat.selfAngle);
-      const fy = Math.cos(cat.selfAngle);
+      const fx = -Math.sin(player.selfAngle);
+      const fy = Math.cos(player.selfAngle);
       mmCtx.beginPath();
       mmCtx.moveTo(cx, cy);
       mmCtx.lineTo(cx + fx * 6, cy + fy * 6);
@@ -135,19 +135,19 @@
       getState: () => ({
         fps: currentFps,
         startupMs: STARTUP_MS,
-        x: cat.x, y: cat.y, z: cat.z, vz: cat.vz,
-        groundZ: cat.groundZ, onGround: cat.onGround,
-        hurtTimer: cat.hurtTimer,
-        selfAngle: cat.selfAngle, turn,
-        maxJumpReached: cat.maxJumpReached,
-        obstacleHint: cat.obstacleHint,
-        obstacleLabel: cat.obstacleLabel,
-        speech: cat.speech ? cat.speech.text : null,
+        x: player.x, y: player.y, z: player.z, vz: player.vz,
+        groundZ: player.groundZ, onGround: player.onGround,
+        hurtTimer: player.hurtTimer,
+        selfAngle: player.selfAngle, turn,
+        maxJumpReached: player.maxJumpReached,
+        obstacleHint: player.obstacleHint,
+        obstacleLabel: player.obstacleLabel,
+        speech: player.speech ? player.speech.text : null,
         collectedFish: fishes.filter(f => f.collected).length,
         visitedBiomes: Array.from(visitedBiomes),
         viewport: { viewW, viewH, LOW_W, LOW_H, pixelScale, camZoom, dpr }
       }),
-      setCatWorld: (wx, wy, z = null) => {
+      setPlayerWorld: (wx, wy, z = null) => {
         teleportToWorld(wx, wy, null, z);
       },
       getHeightAt: (wx, wy) => getHeightAt(wx, wy),
@@ -169,8 +169,8 @@
         ]
       }),
       setTurn: (rad) => { turn = rad; targetTurn = rad; },
-      triggerJump: () => { cat.jumpBuffer = 0.14; },
-      speak: (text) => { catSpeak(text, 240); },
+      triggerJump: () => { player.jumpBuffer = 0.14; },
+      speak: (text) => { playerSay(text, 240); },
       sampleWind: (wx, wy, t = fluidTime) => sampleWind(wx, wy, t),
       sampleWaterFlow: (wx, wy) => sampleWaterFlow(wx, wy),
       getWaterfallSplitStats: () => getWaterfallSplitStats(),
@@ -188,18 +188,18 @@
           total,
           deflectedCount,
           obsCount: cachedWaterObstacles.length,
-          obsPositions: cachedWaterObstacles.map(o => ({ wx: o.wx, wy: o.wy, r: o.r, isCat: !!o.isCat }))
+          obsPositions: cachedWaterObstacles.map(o => ({ wx: o.wx, wy: o.wy, r: o.r, isPlayer: !!o.isPlayer }))
         };
       },
       getShallowState: () => {
-        const c = getCellAt(cat.x, cat.y);
-        const br = getBridgeAt(cat.x, cat.y);
-        const onBr = br && cat.z >= getBridgeDeckZ(br, cat.x, cat.y) - AUTO_STEP_MAX - 1;
+        const c = getCellAt(player.x, player.y);
+        const br = getBridgeAt(player.x, player.y);
+        const onBr = br && player.z >= getBridgeDeckZ(br, player.x, player.y) - AUTO_STEP_MAX - 1;
         return {
-          inShallow: !!(c && c.mat === MAT_SHALLOW && !onBr && cat.onGround),
+          inShallow: !!(c && c.mat === MAT_SHALLOW && !onBr && player.onGround),
           mat: c ? c.mat : null,
-          pos: { x: cat.x, y: cat.y, z: cat.z },
-          hurtTimer: cat.hurtTimer
+          pos: { x: player.x, y: player.y, z: player.z },
+          hurtTimer: player.hurtTimer
         };
       },
       injectWaterRipple: (wx, wy, strength = 1.0, radiusCells = 2) => injectWaterRipple(wx, wy, strength, radiusCells),
@@ -207,7 +207,7 @@
       getFluidStats: () => ({
         floatingCount: floatingItems.length,
         activeImpulses: windImpulses.length,
-        windAtCat: sampleWind(cat.x, cat.y, fluidTime)
+        windAtPlayer: sampleWind(player.x, player.y, fluidTime)
       }),
       getWaveStats: () => {
         let sum = 0, max = 0, nan = 0;
@@ -222,7 +222,7 @@
       },
       stepFluidForTest: (dt) => {
         syncWaveOrigin();
-        injectWaterRipple(cat.x, cat.y, 0, 0);
+        injectWaterRipple(player.x, player.y, 0, 0);
         updatePhysics(dt);
       },
       getPropsByType: (key) => props.filter(p => p.modelKey === key).map(p => ({

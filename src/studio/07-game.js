@@ -122,8 +122,8 @@
 
       // personagem jogável não fala sozinho: as falas automáticas da engine viram silêncio.
       // Só fala quando o criador pede (game.player.say / ThreeDish.speak).
-      const speakRaw = typeof window.catSpeak === 'function' ? window.catSpeak : null;
-      if (speakRaw) window.catSpeak = function () {};
+      const speakRaw = typeof window.playerSay === 'function' ? window.playerSay : null;
+      if (speakRaw) window.playerSay = function () {};
       S.playerSay = (msg, frames = 90) => { if (speakRaw) speakRaw(String(msg), frames); };
       const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const itemOf = (id) => items.get(id) || { id, name: id, color: '#A8A29E', stack: 99, equip: '' };
@@ -208,7 +208,7 @@
         if (!pattern) return true;
         for (const p of props) {
           if (p.destroyed || !matchKey(pattern, p.modelKey)) continue;
-          if (Math.hypot(p.wx - cat.x, p.wy - cat.y) <= r) return true;
+          if (Math.hypot(p.wx - player.x, p.wy - player.y) <= r) return true;
         }
         return false;
       }
@@ -295,7 +295,7 @@
         hookEngine.done = true;
         const origAction = window.triggerAction;
         window.triggerAction = function () {
-          const before = playing ? props.filter((p) => !p.destroyed && p.destr && !p.destr.chopped && Math.hypot(p.wx - cat.x, p.wy - cat.y) < 90) : [];
+          const before = playing ? props.filter((p) => !p.destroyed && p.destr && !p.destr.chopped && Math.hypot(p.wx - player.x, p.wy - player.y) < 90) : [];
           const r = origAction.apply(this, arguments);
           for (const p of before) {
             if (!(p.destroyed || (p.destr && p.destr.chopped))) continue;
@@ -331,8 +331,8 @@
         emit: (name, ...args) => emit(name, ...args),
         get playing() { return playing; },
         player: {
-          get x() { return cat.x; }, get y() { return cat.y; }, get z() { return cat.z; },
-          get angle() { return cat.selfAngle; },
+          get x() { return player.x; }, get y() { return player.y; }, get z() { return player.z; },
+          get angle() { return player.selfAngle; },
           get tool() { return typeof equippedTool !== 'undefined' ? equippedTool : 'none'; },
           get equips() { return typeof equippedSlots !== 'undefined' ? { ...equippedSlots } : {}; },
           say: (msg, frames = 90) => S.playerSay(msg, frames),

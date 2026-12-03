@@ -69,14 +69,14 @@
       const avatarScaleEl = document.getElementById('slAvatarScale');
       const avatarScaleVal = document.getElementById('valAvatarScale');
       function setAvatar(kind) {
-        cat.avatar = kind;
-        cat.scale = kind === 'cat' ? 0.45 : 1.0;
-        avatarScaleEl.value = String(cat.scale);
-        avatarScaleVal.textContent = `${cat.scale.toFixed(2)}x`;
+        player.avatar = kind;
+        player.scale = kind === 'cat' ? 0.45 : 1.0;
+        avatarScaleEl.value = String(player.scale);
+        avatarScaleVal.textContent = `${player.scale.toFixed(2)}x`;
       }
       avatarSel.addEventListener('change', () => setAvatar(avatarSel.value));
       setAvatar('human');
-      bindSlider('slAvatarScale', 'valAvatarScale', v => `${v.toFixed(2)}x`, v => { cat.scale = v; });
+      bindSlider('slAvatarScale', 'valAvatarScale', v => `${v.toFixed(2)}x`, v => { player.scale = v; });
       bindSlider('slWind', 'valWind', v => `${v.toFixed(1)}x`, v => { ENGINE_TUNING.windMul = v; });
       bindSlider('slGravity', 'valGravity', v => `${v}`, v => {
         GRAVITY = v;
@@ -456,8 +456,8 @@
           seed: WORLD_SEED,
           baseKind: baseKindSel ? baseKindSel.value : 'island',
           generationMode: genModeSel ? genModeSel.value : 'hybrid',
-          avatar: cat.avatar || 'cat',
-          avatarScale: cat.scale,
+          avatar: player.avatar || 'cat',
+          avatarScale: player.scale,
           tuning: { ...ENGINE_TUNING, gravity: GRAVITY },
           customScript: currentCustomScript,
           flora: S.flora ? S.flora.save() : undefined,
@@ -581,9 +581,9 @@
           avatarSel.value = data.avatar;
           setAvatar(data.avatar);
           if (data.avatarScale) {
-            cat.scale = data.avatarScale;
-            avatarScaleEl.value = String(cat.scale);
-            avatarScaleVal.textContent = `${cat.scale.toFixed(2)}x`;
+            player.scale = data.avatarScale;
+            avatarScaleEl.value = String(player.scale);
+            avatarScaleVal.textContent = `${player.scale.toFixed(2)}x`;
           }
         }
         syncSculptFromHmap();
@@ -639,7 +639,7 @@
       let currentCustomScript = '';
 
       window.VoxelEngine = {
-        get player() { return cat; },
+        get player() { return player; },
         get props() { return props; },
         get drops() { return debrisDrops; },
         onTick: (fn) => { if (typeof fn === 'function') _scriptTickCbs.push(fn); },
@@ -647,28 +647,28 @@
         clearHooks: () => { _scriptTickCbs.length = 0; _scriptKeyCbs.length = 0; },
         getGroundAt: (wx, wy) => {
           const c = getCellAt(wx, wy);
-          return c ? (c.hasCave && cat.z < c.caveCeil - 4 ? c.caveFloor : c.h) : 0;
+          return c ? (c.hasCave && player.z < c.caveCeil - 4 ? c.caveFloor : c.h) : 0;
         },
         spawnParticles: (wx, wy, wz, count = 8, colors = ['#38BDF8', '#E0F2FE'], speed = 35) => {
           if (typeof spawnParticles === 'function') spawnParticles(wx, wy, wz, count, colors, speed);
         },
         speak: (msg, frames = 60) => { if (S.playerSay) S.playerSay(msg, frames); },
         teleportForward: (dist = 10) => {
-          const fx = -Math.sin(cat.selfAngle);
-          const fy = Math.cos(cat.selfAngle);
-          const tx = Math.max(WORLD_MIN + 4, Math.min(WORLD_MAX - 4, cat.x + fx * dist));
-          const ty = Math.max(WORLD_MIN + 4, Math.min(WORLD_MAX - 4, cat.y + fy * dist));
-          const col = checkCollisionAt(tx, ty, cat.z, cat.onGround);
+          const fx = -Math.sin(player.selfAngle);
+          const fy = Math.cos(player.selfAngle);
+          const tx = Math.max(WORLD_MIN + 4, Math.min(WORLD_MAX - 4, player.x + fx * dist));
+          const ty = Math.max(WORLD_MIN + 4, Math.min(WORLD_MAX - 4, player.y + fy * dist));
+          const col = checkCollisionAt(tx, ty, player.z, player.onGround);
           if (col && col.blocked) return false;
           if (typeof spawnParticles === 'function') {
-            spawnParticles(cat.x, cat.y, cat.z + 6, 8, ['#38BDF8', '#BAE6FD', '#FFFDF8'], 28);
+            spawnParticles(player.x, player.y, player.z + 6, 8, ['#38BDF8', '#BAE6FD', '#FFFDF8'], 28);
           }
-          cat.x = tx;
-          cat.y = ty;
+          player.x = tx;
+          player.y = ty;
           const gz = window.VoxelEngine.getGroundAt(tx, ty);
-          if (cat.onGround) { cat.z = gz; cat.groundZ = gz; }
+          if (player.onGround) { player.z = gz; player.groundZ = gz; }
           if (typeof spawnParticles === 'function') {
-            spawnParticles(tx, ty, cat.z + 6, 10, ['#38BDF8', '#FDE68A', '#FFFDF8'], 34);
+            spawnParticles(tx, ty, player.z + 6, 10, ['#38BDF8', '#FDE68A', '#FFFDF8'], 34);
           }
           if (typeof playTone === 'function') playTone(520, 880, 0.09, 'triangle', 0.07);
           return true;

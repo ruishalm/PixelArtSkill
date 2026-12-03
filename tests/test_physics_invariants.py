@@ -474,7 +474,7 @@ const sandbox = {
   cliffTopMap: new Int16Array(mw * mh),
   props: [],
   debrisDrops: [],
-  cat: { x: 0, y: 0, z: 0, onGround: true, scale: 1 },
+  player: { x: 0, y: 0, z: 0, onGround: true, scale: 1 },
   camX: 0, camY: 0,
   RIVER_SEGMENTS: [],
   PROP_COLLIDER_META: {},
@@ -838,7 +838,7 @@ const sandbox = {
   WORLD_CFG: { gridW: mw, gridH: mh, vox: VOX, isDefault: false },
   mw, mh, VOX, HALF_GRID, HALF_WORLD: HALF_GRID * VOX,
   WORLD_MIN: -HALF_GRID * VOX, WORLD_MAX: HALF_GRID * VOX,
-  Z_MIN, TERRAIN_Z_MAX, Z_GRASS_MAX, CAT_HEIGHT: 16, AUTO_STEP_MAX: 5.5,
+  Z_MIN, TERRAIN_Z_MAX, Z_GRASS_MAX, PLAYER_HEIGHT: 16, AUTO_STEP_MAX: 5.5,
   GRAVITY: 1200, JUMP_VEL: Math.sqrt(2 * 1200 * 35.0),
   MAT_GRASS, MAT_PATH, MAT_SAND, MAT_STONE, MAT_WATER, MAT_BRIDGE, MAT_PEAK, MAT_LILYPAD, MAT_SHALLOW,
   isWetMat: (m) => m === MAT_WATER || m === MAT_SHALLOW,
@@ -972,7 +972,7 @@ function runCaveSuite() {
   const mouthWx = (29 - HALF_GRID + 0.5) * VOX;
   const inCaveWx = (32 - HALF_GRID + 0.5) * VOX;
   const caveWy = (32 - HALF_GRID + 0.5) * VOX;
-  cat.scale = 1.0;
+  player.scale = 1.0;
   teleportToWorld(mouthWx, caveWy, null, 0);
   assert.strictEqual(getEffectiveGroundAt(inCaveWx, caveWy, 0, 1.0), 0, 'Lower floor effective ground must be caveFloor=0');
   assert.strictEqual(getEffectiveGroundAt(inCaveWx, caveWy, 26, 1.0), 26, 'Upper floor effective ground must be hmap=26');
@@ -989,9 +989,9 @@ function runCaveSuite() {
   assert.strictEqual(lowCtx.globalAlpha, 1.0, 'lowCtx.globalAlpha must end at 1.0');
 
   // Jump inside cave must not clip through roof (z must stay < caveCeil)
-  cat.jumpBuffer = 0.14;
+  player.jumpBuffer = 0.14;
   for (let s = 0; s < 30; s++) updatePhysics(1 / 60);
-  assert(cat.z < 14, 'Jumping inside cave must bump ceiling and stay below caveCeil=14, got z=' + cat.z);
+  assert(player.z < 14, 'Jumping inside cave must bump ceiling and stay below caveCeil=14, got z=' + player.z);
 
   // Low-ceiling cave (headroom 8 < 10*scale) must block entry
   caveCeil[32 * mw + 31] = 8;
@@ -1073,7 +1073,7 @@ function runCaveSuite() {
   S.activeTool = 'cave_carve';
   S.brushRadius = 10;
   S.applyTerrainBrush((29 - HALF_GRID + 0.5) * VOX, (32 - HALF_GRID + 0.5) * VOX, true);
-  cat.scale = 1.0;
+  player.scale = 1.0;
   teleportToWorld((29 - HALF_GRID + 0.5) * VOX, (32 - HALF_GRID + 0.5) * VOX, null, 0);
   assert.strictEqual(
     checkCollisionAt((30 - HALF_GRID + 0.5) * VOX, (32 - HALF_GRID + 0.5) * VOX, 0, true).blocked,
@@ -1108,7 +1108,7 @@ function runCaveSuite() {
     }
   }
   const cWx = (32 - HALF_GRID + 0.5) * VOX, cWy = (32 - HALF_GRID + 0.5) * VOX;
-  cat.avatar = 'human'; cat.scale = 1.0;
+  player.avatar = 'human'; player.scale = 1.0;
   teleportToWorld(cWx, cWy, null, 0);
   spawnPushableLog(cWx, cWy, 0);
   debrisDrops[debrisDrops.length - 1].z = 0;

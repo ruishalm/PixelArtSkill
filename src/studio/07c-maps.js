@@ -146,7 +146,7 @@
           const safe = S.findSafeSpawnNear(spawnAt.x, spawnAt.y);
           teleportToWorld(safe.x, safe.y, null, safe.z);
           if (pt) armedOff = pt.id;
-          if (typeof cat !== 'undefined') { camX = cat.x; camY = cat.y; }
+          if (typeof player !== 'undefined') { camX = player.x; camY = player.y; }
         } else {
           const c = pt || (target.cfg && target.cfg.cam) || { x: 0, y: 0 };
           camX = c.x; camY = c.y;
@@ -293,7 +293,7 @@
       // ---------- portais no jogo ----------
       let armedOff = null; // portal onde acabou de chegar: só arma depois de sair de perto
       const playing = () => window.__STUDIO_EDIT_MODE__ === false;
-      const C = () => (typeof cat !== 'undefined' ? cat : null);
+      const C = () => (typeof player !== 'undefined' ? player : null);
       const zAt = (p) => { const h = getHeightAt(p.x, p.y); return h === null || h === undefined ? 0 : h; };
       function portalNear(c, hows) {
         let best = null, bd = Infinity;

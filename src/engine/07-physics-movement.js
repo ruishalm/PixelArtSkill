@@ -3,7 +3,7 @@
     // =========================================================================
     const SPAWN_X = window.__IS_STUDIO__ ? 0 : -330;
     const SPAWN_Y = window.__IS_STUDIO__ ? 0 : 90;
-    const cat = {
+    const player = {
       x: SPAWN_X,
       y: SPAWN_Y,
       z: 0,
@@ -63,15 +63,15 @@
       }
     }
 
-    function catSpeak(text, timer = 140) {
-      cat.speech = { text, timer };
+    function playerSay(text, timer = 140) {
+      player.speech = { text, timer };
     }
 
-    const catGuidedFlags = new Set();
+    const guidedFlags = new Set();
     function guideSpeak(flag, text, timer = 130) {
-      if (catGuidedFlags.has(flag)) return false;
-      catGuidedFlags.add(flag);
-      catSpeak(text, timer);
+      if (guidedFlags.has(flag)) return false;
+      guidedFlags.add(flag);
+      playerSay(text, timer);
       return true;
     }
 
@@ -88,7 +88,7 @@
       return cell.h;
     }
 
-    function getEffectiveGroundForCell(c, refZ, scale = cat.scale || 1) {
+    function getEffectiveGroundForCell(c, refZ, scale = player.scale || 1) {
       if (!c) return null;
       if (c.hasCave && refZ < c.caveCeil - 4) {
         if (c.caveCeil - c.caveFloor < 10 * scale) return c.h;
@@ -99,12 +99,12 @@
         : c.h;
     }
 
-    function getEffectiveGroundAt(wx, wy, refZ, scale = cat.scale || 1) {
+    function getEffectiveGroundAt(wx, wy, refZ, scale = player.scale || 1) {
       return getEffectiveGroundForCell(getCellAt(wx, wy), refZ, scale);
     }
 
     function evaluateSupport(wx, wy, currentZ, onGround) {
-      const S = cat.scale || 1;
+      const S = player.scale || 1;
       const r = (onGround ? 2.4 : 3.2) * S;
       const samples = [
         [wx, wy],
@@ -125,7 +125,7 @@
         }
         const c = getCellAt(sx, sy);
         if (!c) continue;
-        const inLowerCave = c.hasCave && (currentZ < c.caveCeil - 4 || (!onGround && cat.groundZ < c.caveCeil - 4 && currentZ < c.caveCeil));
+        const inLowerCave = c.hasCave && (currentZ < c.caveCeil - 4 || (!onGround && player.groundZ < c.caveCeil - 4 && currentZ < c.caveCeil));
         if (!inLowerCave && (c.mat === MAT_WATER || !c.standable)) continue;
         const refZ = inLowerCave ? Math.min(currentZ, c.caveCeil - 5) : currentZ;
         const supH = getEffectiveGroundForCell(c, refZ, S);
@@ -159,19 +159,19 @@
       return Math.hypot(px - sc.wx, py - sc.wy) < sc.r + pad;
     }
 
-    function checkCollisionAt(nx, ny, catZ, onGround) {
+    function checkCollisionAt(nx, ny, playerZ, onGround) {
       if (nx < WORLD_MIN + 6 || nx > WORLD_MAX - 6 || ny < WORLD_MIN + 6 || ny > WORLD_MAX - 6) {
         return { blocked: true, reason: 'high', maxStepH: 999 };
       }
 
-      const mvX = nx - cat.x, mvY = ny - cat.y;
+      const mvX = nx - player.x, mvY = ny - player.y;
       const centerBr = getBridgeAt(nx, ny);
-      const onCenterBridge = centerBr && catZ >= getBridgeDeckZ(centerBr, nx, ny) - AUTO_STEP_MAX - 1;
+      const onCenterBridge = centerBr && playerZ >= getBridgeDeckZ(centerBr, nx, ny) - AUTO_STEP_MAX - 1;
 
-      const curBr = getBridgeAt(cat.x, cat.y);
+      const curBr = getBridgeAt(player.x, player.y);
       if (curBr && curBr.hasRailings) {
-        const curDeckZ = getBridgeDeckZ(curBr, cat.x, cat.y);
-        if (catZ >= curDeckZ - AUTO_STEP_MAX - 1 && catZ < curDeckZ + 6) {
+        const curDeckZ = getBridgeDeckZ(curBr, player.x, player.y);
+        if (playerZ >= curDeckZ - AUTO_STEP_MAX - 1 && playerZ < curDeckZ + 6) {
           const margin = 3.2;
           const hitsRailing = curBr.axis === 'x'
             ? (ny < curBr.yMin + margin || ny > curBr.yMax - margin)
@@ -183,12 +183,12 @@
       }
 
       const centerCell = getCellAt(nx, ny);
-      const centerInCave = centerCell && centerCell.hasCave && (catZ < centerCell.caveCeil - 4 || (!onGround && cat.groundZ < centerCell.caveCeil - 4 && catZ < centerCell.caveCeil));
-      if (!onCenterBridge && !centerInCave && centerCell && centerCell.mat === MAT_WATER && (onGround || catZ <= waterSurfZ(centerCell) + 0.3)) {
+      const centerInCave = centerCell && centerCell.hasCave && (playerZ < centerCell.caveCeil - 4 || (!onGround && player.groundZ < centerCell.caveCeil - 4 && playerZ < centerCell.caveCeil));
+      if (!onCenterBridge && !centerInCave && centerCell && centerCell.mat === MAT_WATER && (onGround || playerZ <= waterSurfZ(centerCell) + 0.3)) {
         return { blocked: true, reason: 'water', maxStepH: waterSurfZ(centerCell) };
       }
 
-      const S = cat.scale || 1;
+      const S = player.scale || 1;
       const r = 2.6 * S;
       const offsets = [[0, 0], [-r, -r], [r, -r], [-r, r], [r, r]];
 
@@ -203,8 +203,8 @@
         const pBr = getBridgeAt(px, py);
         if (pBr) {
           const deckZ = getBridgeDeckZ(pBr, px, py);
-          if (catZ >= deckZ - AUTO_STEP_MAX - 1) {
-            if (deckZ > catZ + allowedClimb) {
+          if (playerZ >= deckZ - AUTO_STEP_MAX - 1) {
+            if (deckZ > playerZ + allowedClimb) {
               blocked = true;
               if (deckZ > maxBlockingH) maxBlockingH = deckZ;
             }
@@ -217,25 +217,25 @@
           maxBlockingH = 999;
           continue;
         }
-        const inLowerCave = c.hasCave && (catZ < c.caveCeil - 4 || (!onGround && cat.groundZ < c.caveCeil - 4 && catZ < c.caveCeil));
+        const inLowerCave = c.hasCave && (playerZ < c.caveCeil - 4 || (!onGround && player.groundZ < c.caveCeil - 4 && playerZ < c.caveCeil));
         if (inLowerCave) {
-          const effCaveH = getEffectiveGroundForCell(c, Math.min(catZ, c.caveCeil - 5), S);
-          if (effCaveH > catZ + allowedClimb) {
+          const effCaveH = getEffectiveGroundForCell(c, Math.min(playerZ, c.caveCeil - 5), S);
+          if (effCaveH > playerZ + allowedClimb) {
             blocked = true;
             if (effCaveH > maxBlockingH) maxBlockingH = effCaveH;
           }
           continue;
         }
         if (c.mat === MAT_WATER) continue;
-        if (!c.standable && c.h > cat.groundZ + AUTO_STEP_MAX) {
+        if (!c.standable && c.h > player.groundZ + AUTO_STEP_MAX) {
           const wallH = Math.max(c.h, c.cliffTop);
-          if (wallH > catZ + allowedClimb) {
+          if (wallH > playerZ + allowedClimb) {
             blocked = true;
             if (wallH > maxBlockingH) maxBlockingH = wallH;
             continue;
           }
         }
-        if (c.h > catZ + allowedClimb) {
+        if (c.h > playerZ + allowedClimb) {
           blocked = true;
           if (c.h > maxBlockingH) maxBlockingH = c.h;
         }
@@ -243,7 +243,7 @@
 
       for (const sc of propColliders) {
         if (sc.disabled) continue;
-        if (catZ >= sc.baseZ - 2 && catZ < sc.baseZ + sc.colH - 1.5) {
+        if (playerZ >= sc.baseZ - 2 && playerZ < sc.baseZ + sc.colH - 1.5) {
           if (isPointInPropCollider(nx, ny, sc, 3.0 * S)) {
             blocked = true;
             propBlocked = true;
@@ -256,8 +256,8 @@
       for (const pc of platformColliders) {
         if (pc.disabled) continue;
         const d = Math.hypot(nx - pc.wx, ny - pc.wy);
-        const curD = Math.hypot(cat.x - pc.wx, cat.y - pc.wy);
-        if (d < pc.r + 1.2 * S && d <= curD + 0.05 && catZ < pc.topZ - 2.0 && catZ >= pc.baseZ - 4.0) {
+        const curD = Math.hypot(player.x - pc.wx, player.y - pc.wy);
+        if (d < pc.r + 1.2 * S && d <= curD + 0.05 && playerZ < pc.topZ - 2.0 && playerZ >= pc.baseZ - 4.0) {
           blocked = true;
           if (pc.topZ > maxBlockingH) maxBlockingH = pc.topZ;
         }
@@ -267,63 +267,63 @@
         if (propBlocked) {
           return { blocked: true, reason: 'prop', maxStepH: maxBlockingH };
         }
-        const diff = maxBlockingH - cat.groundZ;
+        const diff = maxBlockingH - player.groundZ;
         return {
           blocked: true,
-          reason: diff <= CAT_HEIGHT * 2.0 + 0.5 ? 'jump' : 'high',
+          reason: diff <= PLAYER_HEIGHT * 2.0 + 0.5 ? 'jump' : 'high',
           maxStepH: maxBlockingH
         };
       }
-      return { blocked: false, reason: 'ok', maxStepH: catZ };
+      return { blocked: false, reason: 'ok', maxStepH: playerZ };
     }
 
     function updateObstacleSensor(dirX, dirY) {
-      const S = cat.scale || 1;
-      const fx = dirX !== 0 || dirY !== 0 ? dirX : -Math.sin(cat.selfAngle);
-      const fy = dirX !== 0 || dirY !== 0 ? dirY : Math.cos(cat.selfAngle);
-      const probeX = cat.x + fx * (11 * S);
-      const probeY = cat.y + fy * (11 * S);
+      const S = player.scale || 1;
+      const fx = dirX !== 0 || dirY !== 0 ? dirX : -Math.sin(player.selfAngle);
+      const fy = dirX !== 0 || dirY !== 0 ? dirY : Math.cos(player.selfAngle);
+      const probeX = player.x + fx * (11 * S);
+      const probeY = player.y + fy * (11 * S);
       const c = getCellAt(probeX, probeY);
-      const curBr = getBridgeAt(cat.x, cat.y);
+      const curBr = getBridgeAt(player.x, player.y);
       const probeBr = getBridgeAt(probeX, probeY);
 
       if (!c) {
-        cat.obstacleHint = 'high';
-        cat.obstacleLabel = '⛔ Limite do Vale';
+        player.obstacleHint = 'high';
+        player.obstacleLabel = '⛔ Limite do Vale';
         return;
       }
       if (curBr && curBr.hasRailings) {
-        const curDeckZ = getBridgeDeckZ(curBr, cat.x, cat.y);
-        if (cat.groundZ >= curDeckZ - AUTO_STEP_MAX - 1 && cat.groundZ < curDeckZ + 6) {
+        const curDeckZ = getBridgeDeckZ(curBr, player.x, player.y);
+        if (player.groundZ >= curDeckZ - AUTO_STEP_MAX - 1 && player.groundZ < curDeckZ + 6) {
           const hitsRailing = curBr.axis === 'x'
             ? (probeY < curBr.yMin + 3.2 || probeY > curBr.yMax - 3.2)
             : (probeX < curBr.xMin + 3.2 || probeX > curBr.xMax - 3.2);
           if (hitsRailing) {
-            cat.obstacleHint = 'jump';
-            cat.obstacleLabel = '🪵 Corrimão da Ponte';
+            player.obstacleHint = 'jump';
+            player.obstacleLabel = '🪵 Corrimão da Ponte';
             return;
           }
         }
       }
 
-      const onProbeBr = probeBr && cat.groundZ >= getBridgeDeckZ(probeBr, probeX, probeY) - AUTO_STEP_MAX - 1;
-      const onProbeCave = c.hasCave && cat.groundZ < c.caveCeil - 4;
+      const onProbeBr = probeBr && player.groundZ >= getBridgeDeckZ(probeBr, probeX, probeY) - AUTO_STEP_MAX - 1;
+      const onProbeCave = c.hasCave && player.groundZ < c.caveCeil - 4;
       if (!onProbeBr && !onProbeCave && c.mat === MAT_WATER) {
-        cat.obstacleHint = 'water';
-        cat.obstacleLabel = '💧 Água Intransponível';
+        player.obstacleHint = 'water';
+        player.obstacleLabel = '💧 Água Intransponível';
         return;
       }
       if (onProbeCave && c.caveCeil - c.caveFloor < 10 * S) {
-        cat.obstacleHint = 'high';
-        cat.obstacleLabel = '⛔ Caverna Muito Baixa';
+        player.obstacleHint = 'high';
+        player.obstacleLabel = '⛔ Caverna Muito Baixa';
         return;
       }
 
       for (const sc of propColliders) {
         if (sc.disabled) continue;
-        if (cat.groundZ < sc.baseZ + sc.colH - 1.5 && isPointInPropCollider(probeX, probeY, sc, 3.2 * S)) {
-          cat.obstacleHint = 'high';
-          cat.obstacleLabel = sc.shape === 'box' ? '🏠 Parede / Estrutura' : '🌲 Obstáculo Sólido';
+        if (player.groundZ < sc.baseZ + sc.colH - 1.5 && isPointInPropCollider(probeX, probeY, sc, 3.2 * S)) {
+          player.obstacleHint = 'high';
+          player.obstacleLabel = sc.shape === 'box' ? '🏠 Parede / Estrutura' : '🌲 Obstáculo Sólido';
           return;
         }
       }
@@ -332,7 +332,7 @@
         ? getBridgeDeckZ(probeBr, probeX, probeY)
         : (onProbeCave
           ? c.caveFloor
-          : ((!c.standable && c.h > cat.groundZ + AUTO_STEP_MAX) ? Math.max(c.h, c.cliffTop) : c.h));
+          : ((!c.standable && c.h > player.groundZ + AUTO_STEP_MAX) ? Math.max(c.h, c.cliffTop) : c.h));
       for (const pc of platformColliders) {
         if (pc.disabled) continue;
         if (Math.hypot(probeX - pc.wx, probeY - pc.wy) <= pc.r + 2.0 * S && pc.topZ > targetH) {
@@ -340,21 +340,21 @@
         }
       }
 
-      const dz = targetH - cat.groundZ;
-      const curCell = getCellAt(cat.x, cat.y);
-      const onCurBr = curBr && cat.groundZ >= getBridgeDeckZ(curBr, cat.x, cat.y) - AUTO_STEP_MAX - 1;
-      if (curCell && curCell.mat === MAT_SHALLOW && !onCurBr && cat.onGround && dz <= AUTO_STEP_MAX) {
-        cat.obstacleHint = 'shallow';
-        cat.obstacleLabel = '💧 Água Rasa (Molhando as Patas!)';
+      const dz = targetH - player.groundZ;
+      const curCell = getCellAt(player.x, player.y);
+      const onCurBr = curBr && player.groundZ >= getBridgeDeckZ(curBr, player.x, player.y) - AUTO_STEP_MAX - 1;
+      if (curCell && curCell.mat === MAT_SHALLOW && !onCurBr && player.onGround && dz <= AUTO_STEP_MAX) {
+        player.obstacleHint = 'shallow';
+        player.obstacleLabel = '💧 Água Rasa (Molhando as Patas!)';
       } else if (dz <= AUTO_STEP_MAX) {
-        cat.obstacleHint = 'ok';
-        cat.obstacleLabel = dz > 0.5 ? '✅ Rampa Suave (≤0.35H)' : '✅ Caminho Livre';
-      } else if (dz <= CAT_HEIGHT * 2.0 + 0.5) {
-        cat.obstacleHint = 'jump';
-        cat.obstacleLabel = `🦘 Degrau ${Math.round(dz)}u — Espaço p/ Pular!`;
+        player.obstacleHint = 'ok';
+        player.obstacleLabel = dz > 0.5 ? '✅ Rampa Suave (≤0.35H)' : '✅ Caminho Livre';
+      } else if (dz <= PLAYER_HEIGHT * 2.0 + 0.5) {
+        player.obstacleHint = 'jump';
+        player.obstacleLabel = `🦘 Degrau ${Math.round(dz)}u — Espaço p/ Pular!`;
       } else {
-        cat.obstacleHint = 'high';
-        cat.obstacleLabel = `⛔ Paredão ${Math.round(dz)}u (> 2×H)`;
+        player.obstacleHint = 'high';
+        player.obstacleLabel = `⛔ Paredão ${Math.round(dz)}u (> 2×H)`;
       }
     }
 
@@ -398,9 +398,9 @@
       turn = Math.abs(d) <= v ? targetTurn : turn + Math.sign(d) * v;
     }
     let squash = 0.72;
-    let camX = cat.x;
-    let camY = cat.y;
-    let camZ = cat.z;
+    let camX = player.x;
+    let camY = player.y;
+    let camZ = player.z;
     let blockedCooldown = 0;
 
     const canvas = document.getElementById('viewport');
@@ -498,7 +498,7 @@
       }
       if (window.__STUDIO_EDIT_MODE__) return;
       if (code === 'Space') {
-        cat.jumpBuffer = 0.13;
+        player.jumpBuffer = 0.13;
       } else if (code === 'KeyR') {
         triggerAction();
       } else if (code === 'KeyF') {
@@ -506,7 +506,7 @@
       } else if (code === 'KeyG') {
         pickOrDropItem();
       } else if (code === 'KeyC') {
-        resetCatToSpawn();
+        resetPlayerToSpawn();
       } else if (code === 'KeyM') {
         if (typeof triggerMeow === 'function') triggerMeow();
       }
@@ -524,32 +524,32 @@
     });
     document.getElementById('btnTouchJump').addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      cat.jumpBuffer = 0.14;
+      player.jumpBuffer = 0.14;
     });
 
     function teleportToWorld(wx, wy, msg = null, zOverride = null) {
       const br = getBridgeAt(wx, wy);
       const c = getCellAt(wx, wy);
-      cat.x = wx;
-      cat.y = wy;
+      player.x = wx;
+      player.y = wy;
       const gz = zOverride !== null ? zOverride : (br ? getBridgeDeckZ(br, wx, wy) : (c ? c.h : 0));
-      cat.z = gz;
-      cat.vz = 0;
-      cat.groundZ = gz;
-      cat.onGround = true;
-      cat.lastSafeX = wx;
-      cat.lastSafeY = wy;
-      cat.lastSafeZ = gz;
-      cat.maxJumpReached = gz;
-      camX = cat.x;
-      camY = cat.y;
-      camZ = cat.z;
+      player.z = gz;
+      player.vz = 0;
+      player.groundZ = gz;
+      player.onGround = true;
+      player.lastSafeX = wx;
+      player.lastSafeY = wy;
+      player.lastSafeZ = gz;
+      player.maxJumpReached = gz;
+      camX = player.x;
+      camY = player.y;
+      camZ = player.z;
       syncWaveOrigin();
       refreshWaterObstaclesCache();
-      if (msg) catSpeak(msg, 125);
+      if (msg) playerSay(msg, 125);
     }
 
-    function resetCatToSpawn() {
+    function resetPlayerToSpawn() {
       teleportToWorld(SPAWN_X, SPAWN_Y, 'De volta à Vila! 🏡');
     }
 
@@ -646,10 +646,10 @@
 
     // pose: { type: 'sit'|'lie', x, y, z, angle, exitX, exitY, exitZ } — quem põe é a camada de jogo (interações)
     function standUpFromPose() {
-      const p = cat.pose;
+      const p = player.pose;
       if (!p) return;
-      cat.pose = null;
-      cat.x = p.exitX; cat.y = p.exitY; cat.z = p.exitZ; cat.vz = 0;
+      player.pose = null;
+      player.x = p.exitX; player.y = p.exitY; player.z = p.exitZ; player.vz = 0;
       if (typeof window !== 'undefined' && typeof window.__onPoseEnd === 'function') window.__onPoseEnd(p);
     }
 
@@ -663,8 +663,8 @@
         if (windImpulses[i].life <= 0) windImpulses.splice(i, 1);
       }
 
-      cat.idleTimer += dt;
-      if (cat.hurtTimer > 0) cat.hurtTimer = Math.max(0, cat.hurtTimer - dt);
+      player.idleTimer += dt;
+      if (player.hurtTimer > 0) player.hurtTimer = Math.max(0, player.hurtTimer - dt);
       if (blockedCooldown > 0) blockedCooldown -= dt;
       if (actionCooldown > 0) actionCooldown = Math.max(0, actionCooldown - dt);
       if (swingTimer > 0) swingTimer = Math.max(0, swingTimer - dt);
@@ -681,8 +681,8 @@
       if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
 
       // sentado/deitado: andar ou pular levanta (volta para onde estava antes de sentar)
-      if (cat.pose) {
-        if (ix || iy || cat.jumpBuffer > 0) { standUpFromPose(); cat.jumpBuffer = 0; }
+      if (player.pose) {
+        if (ix || iy || player.jumpBuffer > 0) { standUpFromPose(); player.jumpBuffer = 0; }
         ix = 0; iy = 0;
       }
 
@@ -695,42 +695,42 @@
         const sinA = Math.sin(turn);
         moveWorldX = ix * cosA + iy * sinA;
         moveWorldY = -ix * sinA + iy * cosA;
-        cat.isWalking = true;
+        player.isWalking = true;
 
         const desiredAngle = Math.atan2(-moveWorldX, moveWorldY);
-        let diff = desiredAngle - cat.selfAngle;
+        let diff = desiredAngle - player.selfAngle;
         while (diff < -Math.PI) diff += Math.PI * 2;
         while (diff > Math.PI) diff -= Math.PI * 2;
-        cat.selfAngle += diff * Math.min(1, dt * 18);
+        player.selfAngle += diff * Math.min(1, dt * 18);
       } else {
-        cat.isWalking = false;
+        player.isWalking = false;
       }
 
       const isSprinting = !!(keys['ShiftLeft'] || keys['ShiftRight']);
       const baseSpeed = isSprinting ? 205 : 124;
-      const preCell = getCellAt(cat.x, cat.y);
-      const preBr = getBridgeAt(cat.x, cat.y);
-      const onPreBr = preBr && cat.z >= getBridgeDeckZ(preBr, cat.x, cat.y) - AUTO_STEP_MAX - 1;
-      const isWadingPre = !onPreBr && cat.onGround && preCell && preCell.mat === MAT_SHALLOW;
+      const preCell = getCellAt(player.x, player.y);
+      const preBr = getBridgeAt(player.x, player.y);
+      const onPreBr = preBr && player.z >= getBridgeDeckZ(preBr, player.x, player.y) - AUTO_STEP_MAX - 1;
+      const isWadingPre = !onPreBr && player.onGround && preCell && preCell.mat === MAT_SHALLOW;
       const wadingDrag = isWadingPre ? 0.86 : 1.0;
-      const speed = (cat.onGround ? baseSpeed : Math.round(baseSpeed * 0.85)) * wadingDrag;
+      const speed = (player.onGround ? baseSpeed : Math.round(baseSpeed * 0.85)) * wadingDrag;
       if (ilen > 0) {
         const dx = moveWorldX * speed * dt;
         const dy = moveWorldY * speed * dt;
         let moved = false;
         let blockedNow = null;
 
-        const checkX = dx !== 0 ? checkCollisionAt(cat.x + dx, cat.y, cat.z, cat.onGround) : { blocked: false };
+        const checkX = dx !== 0 ? checkCollisionAt(player.x + dx, player.y, player.z, player.onGround) : { blocked: false };
         if (dx !== 0 && !checkX.blocked) {
-          cat.x += dx;
+          player.x += dx;
           moved = true;
         } else if (dx !== 0) {
           blockedNow = checkX;
         }
 
-        const checkY = dy !== 0 ? checkCollisionAt(cat.x, cat.y + dy, cat.z, cat.onGround) : { blocked: false };
+        const checkY = dy !== 0 ? checkCollisionAt(player.x, player.y + dy, player.z, player.onGround) : { blocked: false };
         if (dy !== 0 && !checkY.blocked) {
-          cat.y += dy;
+          player.y += dy;
           moved = true;
         } else if (dy !== 0) {
           blockedNow = checkY;
@@ -743,10 +743,10 @@
             const c = Math.cos(ang), s = Math.sin(ang);
             const sdx = (dx * c - dy * s) * 0.85;
             const sdy = (dx * s + dy * c) * 0.85;
-            const checkSlide = checkCollisionAt(cat.x + sdx, cat.y + sdy, cat.z, cat.onGround);
+            const checkSlide = checkCollisionAt(player.x + sdx, player.y + sdy, player.z, player.onGround);
             if (!checkSlide.blocked) {
-              cat.x += sdx;
-              cat.y += sdy;
+              player.x += sdx;
+              player.y += sdy;
               moved = true;
               blockedNow = null;
               break;
@@ -756,160 +756,160 @@
 
         if (!moved && blockedNow && blockedCooldown <= 0) {
           if (blockedNow.reason === 'water') {
-            catSpeak('Miau! Água não! 💦', 95);
+            playerSay('Miau! Água não! 💦', 95);
             sfxBlocked();
             blockedCooldown = 0.85;
           } else if (blockedNow.reason === 'high') {
-            catSpeak('Muito alto! (>2×H) 😿', 95);
+            playerSay('Muito alto! (>2×H) 😿', 95);
             sfxBlocked();
             blockedCooldown = 0.95;
           }
         }
       }
 
-      if (cat.onGround) cat.coyoteTimer = 0.11;
-      else cat.coyoteTimer = Math.max(0, cat.coyoteTimer - dt);
+      if (player.onGround) player.coyoteTimer = 0.11;
+      else player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
 
-      if (cat.jumpBuffer > 0) cat.jumpBuffer = Math.max(0, cat.jumpBuffer - dt);
+      if (player.jumpBuffer > 0) player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
 
-      if (cat.jumpBuffer > 0 && cat.coyoteTimer > 0) {
-        cat.vz = JUMP_VEL;
-        cat.onGround = false;
-        cat.coyoteTimer = 0;
-        cat.jumpBuffer = 0;
-        cat.maxJumpReached = cat.z;
+      if (player.jumpBuffer > 0 && player.coyoteTimer > 0) {
+        player.vz = JUMP_VEL;
+        player.onGround = false;
+        player.coyoteTimer = 0;
+        player.jumpBuffer = 0;
+        player.maxJumpReached = player.z;
         sfxJump();
-        spawnParticles(cat.x, cat.y, cat.z + 1, 7, ['#FFF8EC', '#E7D8C2'], 22);
-        injectWindImpulse(cat.x, cat.y, -Math.sin(cat.selfAngle) * 1.4, Math.cos(cat.selfAngle) * 1.4, 36, 0.5);
-        const jc = getCellAt(cat.x, cat.y);
-        if (jc && isWetMat(jc.mat)) injectWaterRipple(cat.x, cat.y, 2.2, 2);
+        spawnParticles(player.x, player.y, player.z + 1, 7, ['#FFF8EC', '#E7D8C2'], 22);
+        injectWindImpulse(player.x, player.y, -Math.sin(player.selfAngle) * 1.4, Math.cos(player.selfAngle) * 1.4, 36, 0.5);
+        const jc = getCellAt(player.x, player.y);
+        if (jc && isWetMat(jc.mat)) injectWaterRipple(player.x, player.y, 2.2, 2);
       }
 
-      const wasOnGround = cat.onGround;
-      const prevZ = cat.z;
+      const wasOnGround = player.onGround;
+      const prevZ = player.z;
       // Integração exata para aceleração constante: o apogeu do pulo não depende do FPS
-      cat.z += cat.vz * dt - 0.5 * GRAVITY * dt * dt;
-      cat.vz -= GRAVITY * dt;
-      const headCell = getCellAt(cat.x, cat.y);
-      if (headCell && headCell.hasCave && prevZ < headCell.caveCeil - 2 && cat.vz > 0) {
+      player.z += player.vz * dt - 0.5 * GRAVITY * dt * dt;
+      player.vz -= GRAVITY * dt;
+      const headCell = getCellAt(player.x, player.y);
+      if (headCell && headCell.hasCave && prevZ < headCell.caveCeil - 2 && player.vz > 0) {
         const maxHeadZ = Math.max(headCell.caveFloor, headCell.caveCeil - 4.5);
-        if (cat.z > maxHeadZ) {
-          cat.z = maxHeadZ;
-          cat.vz = 0;
+        if (player.z > maxHeadZ) {
+          player.z = maxHeadZ;
+          player.vz = 0;
         }
       }
-      if (cat.z > cat.maxJumpReached) cat.maxJumpReached = cat.z;
+      if (player.z > player.maxJumpReached) player.maxJumpReached = player.z;
 
-      const supportQueryZ = (!wasOnGround && cat.vz <= 0) ? Math.max(cat.z, prevZ) : cat.z;
-      const sup = evaluateSupport(cat.x, cat.y, supportQueryZ, wasOnGround);
-      const supInCave = sup.centerCell && sup.centerCell.hasCave && cat.z < sup.centerCell.caveCeil - 4;
+      const supportQueryZ = (!wasOnGround && player.vz <= 0) ? Math.max(player.z, prevZ) : player.z;
+      const sup = evaluateSupport(player.x, player.y, supportQueryZ, wasOnGround);
+      const supInCave = sup.centerCell && sup.centerCell.hasCave && player.z < sup.centerCell.caveCeil - 4;
       if (sup.bestH > -900) {
-        cat.groundZ = sup.bestH;
-        if (cat.z <= sup.bestH + 0.05 && cat.vz <= 0 && (wasOnGround || prevZ >= sup.bestH - 2.0)) {
-              if (!wasOnGround && cat.vz < -90) {
+        player.groundZ = sup.bestH;
+        if (player.z <= sup.bestH + 0.05 && player.vz <= 0 && (wasOnGround || prevZ >= sup.bestH - 2.0)) {
+              if (!wasOnGround && player.vz < -90) {
             if (!supInCave && sup.centerCell && sup.centerCell.mat === MAT_SHALLOW) {
               sfxShallowStep();
-              injectWaterRipple(cat.x, cat.y, 1.8, 2);
-              spawnParticles(cat.x, cat.y, waterSurfZ(sup.centerCell) + 0.5, 6, ['#E0F2FE', '#67E8F9', '#FFFFFF'], 24);
+              injectWaterRipple(player.x, player.y, 1.8, 2);
+              spawnParticles(player.x, player.y, waterSurfZ(sup.centerCell) + 0.5, 6, ['#E0F2FE', '#67E8F9', '#FFFFFF'], 24);
             } else {
               sfxLand();
-              spawnParticles(cat.x, cat.y, sup.bestH + 1, 6, ['#FDF6E9', '#D6C4AA'], 24);
+              spawnParticles(player.x, player.y, sup.bestH + 1, 6, ['#FDF6E9', '#D6C4AA'], 24);
               if (!supInCave && sup.centerCell && (sup.centerCell.mat === MAT_SAND || sup.centerCell.mat === MAT_PEAK)) {
-                disturbGranular(cat.x, cat.y, 1);
+                disturbGranular(player.x, player.y, 1);
               }
             }
           }
-          cat.z = sup.bestH;
-          cat.vz = 0;
-          cat.onGround = true;
-          cat.lastSafeX = cat.x;
-          cat.lastSafeY = cat.y;
-          cat.lastSafeZ = cat.z;
-        } else if (wasOnGround && sup.bestH > cat.z && sup.bestH - cat.z <= AUTO_STEP_MAX) {
-          cat.z = sup.bestH;
-          cat.vz = 0;
-          cat.onGround = true;
-          cat.lastSafeX = cat.x;
-          cat.lastSafeY = cat.y;
-          cat.lastSafeZ = cat.z;
-        } else if (wasOnGround && sup.bestH < cat.z && cat.z - sup.bestH <= AUTO_STEP_MAX) {
-          cat.z = sup.bestH;
-          cat.vz = 0;
-          cat.onGround = true;
-        } else if (cat.z > sup.bestH + 0.5) {
-          cat.onGround = false;
+          player.z = sup.bestH;
+          player.vz = 0;
+          player.onGround = true;
+          player.lastSafeX = player.x;
+          player.lastSafeY = player.y;
+          player.lastSafeZ = player.z;
+        } else if (wasOnGround && sup.bestH > player.z && sup.bestH - player.z <= AUTO_STEP_MAX) {
+          player.z = sup.bestH;
+          player.vz = 0;
+          player.onGround = true;
+          player.lastSafeX = player.x;
+          player.lastSafeY = player.y;
+          player.lastSafeZ = player.z;
+        } else if (wasOnGround && sup.bestH < player.z && player.z - sup.bestH <= AUTO_STEP_MAX) {
+          player.z = sup.bestH;
+          player.vz = 0;
+          player.onGround = true;
+        } else if (player.z > sup.bestH + 0.5) {
+          player.onGround = false;
         }
       } else {
-        cat.groundZ = -6;
-        cat.onGround = false;
-        const hitHighWater = !supInCave && sup.centerCell && sup.centerCell.mat === MAT_WATER && cat.z <= waterSurfZ(sup.centerCell) - 1.2;
+        player.groundZ = -6;
+        player.onGround = false;
+        const hitHighWater = !supInCave && sup.centerCell && sup.centerCell.mat === MAT_WATER && player.z <= waterSurfZ(sup.centerCell) - 1.2;
         const overVoid = !!(sup.centerCell && sup.centerCell.isVoid);
         // sem chão: na água/void cai e reaparece; em terra (buraco, cânion) só se cair muito abaixo do chão
         const cc0 = sup.centerCell;
-        const fellOut = overVoid ? cat.z < -70
-          : (!cc0 ? cat.z < -2.5 : (isWetMat(cc0.mat) ? cat.z < -2.5 : cat.z < Math.min(-2.5, cc0.h - 12)));
+        const fellOut = overVoid ? player.z < -70
+          : (!cc0 ? player.z < -2.5 : (isWetMat(cc0.mat) ? player.z < -2.5 : player.z < Math.min(-2.5, cc0.h - 12)));
         if (fellOut || hitHighWater) {
-          if (overVoid) { cat.hurtTimer = 1.0; catSpeak('Caí no abismo! 🌀', 110); }
+          if (overVoid) { player.hurtTimer = 1.0; playerSay('Caí no abismo! 🌀', 110); }
           const inWater = !supInCave && sup.centerCell && sup.centerCell.mat === MAT_WATER;
-          const splashX = cat.x;
-          const splashY = cat.y;
-          cat.x = cat.lastSafeX;
-          cat.y = cat.lastSafeY;
-          cat.vz = 0;
-          cat.onGround = true;
+          const splashX = player.x;
+          const splashY = player.y;
+          player.x = player.lastSafeX;
+          player.y = player.lastSafeY;
+          player.vz = 0;
+          player.onGround = true;
           if (inWater) {
-            cat.z = cat.lastSafeZ + 2;
-            cat.hurtTimer = 1.0;
+            player.z = player.lastSafeZ + 2;
+            player.hurtTimer = 1.0;
             sfxBlocked();
-            catSpeak('Splash! De volta à margem! 💦', 110);
-            spawnParticles(cat.x, cat.y, cat.z + 2, 10, ['#93C5FD', '#FFFFFF'], 32);
+            playerSay('Splash! De volta à margem! 💦', 110);
+            spawnParticles(player.x, player.y, player.z + 2, 10, ['#93C5FD', '#FFFFFF'], 32);
             injectWaterRipple(splashX, splashY, 2.2, 2);
           } else {
-            cat.z = cat.lastSafeZ;
+            player.z = player.lastSafeZ;
           }
         }
       }
 
-      if (cat.isWalking && cat.onGround) {
-        cat.walkPhase += dt * (isSprinting ? 17 : 12);
+      if (player.isWalking && player.onGround) {
+        player.walkPhase += dt * (isSprinting ? 17 : 12);
         if (isSprinting && Math.random() < dt * 16) {
-          spawnParticles(cat.x, cat.y, cat.z + 1, 1, ['#FFF8EC', '#E7D8C2'], 16);
+          spawnParticles(player.x, player.y, player.z + 1, 1, ['#FFF8EC', '#E7D8C2'], 16);
         }
         if (isSprinting && Math.random() < dt * 7) {
-          injectWindImpulse(cat.x, cat.y, -Math.sin(cat.selfAngle) * 1.4, Math.cos(cat.selfAngle) * 1.4, 36, 0.5);
+          injectWindImpulse(player.x, player.y, -Math.sin(player.selfAngle) * 1.4, Math.cos(player.selfAngle) * 1.4, 36, 0.5);
         }
       }
 
       // Grama rustle, água rasa wading feedback & descoberta de bioma
       const curCell = sup.centerCell;
-      const inCurCave = curCell && curCell.hasCave && cat.z < curCell.caveCeil - 4;
-      const curBr = getBridgeAt(cat.x, cat.y);
-      const onCurBr = curBr && cat.z >= getBridgeDeckZ(curBr, cat.x, cat.y) - AUTO_STEP_MAX - 1;
-      const catSubVol = (curCell && !inCurCave && isWetMat(curCell.mat) && !onCurBr && cat.z <= waterSurfZ(curCell) + 1.0) ? 1.6 : 0;
-      const prevCatSub = cat._prevSubVol || 0;
-      if (catSubVol !== prevCatSub) {
-        injectWaterRipple(cat.x, cat.y, (catSubVol - prevCatSub) * 1.1, 2);
-        cat._prevSubVol = catSubVol;
+      const inCurCave = curCell && curCell.hasCave && player.z < curCell.caveCeil - 4;
+      const curBr = getBridgeAt(player.x, player.y);
+      const onCurBr = curBr && player.z >= getBridgeDeckZ(curBr, player.x, player.y) - AUTO_STEP_MAX - 1;
+      const playerSubVol = (curCell && !inCurCave && isWetMat(curCell.mat) && !onCurBr && player.z <= waterSurfZ(curCell) + 1.0) ? 1.6 : 0;
+      const prevPlayerSub = player._prevSubVol || 0;
+      if (playerSubVol !== prevPlayerSub) {
+        injectWaterRipple(player.x, player.y, (playerSubVol - prevPlayerSub) * 1.1, 2);
+        player._prevSubVol = playerSubVol;
       }
-      if (curCell && !inCurCave && curCell.mat === MAT_SHALLOW && !onCurBr && cat.onGround) {
-        const wadeFlow = sampleWaterFlow(cat.x, cat.y);
+      if (curCell && !inCurCave && curCell.mat === MAT_SHALLOW && !onCurBr && player.onGround) {
+        const wadeFlow = sampleWaterFlow(player.x, player.y);
         if (wadeFlow.speed > 2.5) {
           const driftX = wadeFlow.vx * 0.45 * dt;
           const driftY = wadeFlow.vy * 0.45 * dt;
-          if (driftX !== 0 && !checkCollisionAt(cat.x + driftX, cat.y, cat.z, true).blocked) cat.x += driftX;
-          if (driftY !== 0 && !checkCollisionAt(cat.x, cat.y + driftY, cat.z, true).blocked) cat.y += driftY;
+          if (driftX !== 0 && !checkCollisionAt(player.x + driftX, player.y, player.z, true).blocked) player.x += driftX;
+          if (driftY !== 0 && !checkCollisionAt(player.x, player.y + driftY, player.z, true).blocked) player.y += driftY;
         }
-        if (cat.isWalking) {
+        if (player.isWalking) {
           guideSpeak('shallow_wade', 'Partindo a correnteza! 🌊', 125);
           if (shallowRippleTimer <= 0) {
             shallowRippleTimer = 0.04;
-            injectWaterRipple(cat.x, cat.y, 0.75, 2);
+            injectWaterRipple(player.x, player.y, 0.75, 2);
           }
           if (shallowSplashTimer <= 0) {
             shallowSplashTimer = isSprinting ? 0.10 : 0.16;
             spawnParticles(
-              cat.x + (Math.random() - 0.5) * 4,
-              cat.y + (Math.random() - 0.5) * 4,
+              player.x + (Math.random() - 0.5) * 4,
+              player.y + (Math.random() - 0.5) * 4,
               waterSurfZ(curCell) + 0.5,
               2, ['#E0F2FE', '#67E8F9', '#FFFFFF'], 20, { grav: 190, vz: 26, life: 0.35 }
             );
@@ -921,10 +921,10 @@
         }
       }
       if (curCell) {
-        if (!inCurCave && cat.onGround && (curCell.mat === MAT_GRASS || curCell.mat === MAT_PEAK) && cat.isWalking && curCell.idx !== lastRustleCell) {
+        if (!inCurCave && player.onGround && (curCell.mat === MAT_GRASS || curCell.mat === MAT_PEAK) && player.isWalking && curCell.idx !== lastRustleCell) {
           lastRustleCell = curCell.idx;
           if ((curCell.mx * 73 + curCell.my * 37) % 10 < 3 && Math.random() < 0.35) {
-            spawnParticles(cat.x, cat.y, cat.z + 2, 2, ['#4DB848', '#8BE064'], 14);
+            spawnParticles(player.x, player.y, player.z + 2, 2, ['#4DB848', '#8BE064'], 14);
           }
         }
         if (!visitedBiomes.has(curCell.biomeKey)) {
@@ -941,14 +941,14 @@
           collectedCount++;
           continue;
         }
-        const dx = cat.x - f.wx;
-        const dy = cat.y - f.wy;
-        const dz = Math.abs(cat.z - f.baseZ);
+        const dx = player.x - f.wx;
+        const dy = player.y - f.wy;
+        const dz = Math.abs(player.z - f.baseZ);
         if (Math.hypot(dx, dy) < 13 && dz < 14) {
           f.collected = true;
           collectedCount++;
           sfxFish();
-          catSpeak(`Peixinho! (${collectedCount}/${fishes.length}) 🐟✨`, 135);
+          playerSay(`Peixinho! (${collectedCount}/${fishes.length}) 🐟✨`, 135);
           spawnParticles(f.wx, f.wy, f.baseZ + 6, 16, ['#FBBF24', '#FEF08A', '#F97316', '#FFFFFF'], 44);
         }
       }
@@ -957,10 +957,10 @@
 
       updateObstacleSensor(moveWorldX, moveWorldY);
       document.getElementById('biomeLabel').textContent = curCell ? curCell.biome : 'Vale Felino';
-      document.getElementById('statElev').textContent = `Chão: Z=${Math.round(cat.groundZ)} | Gato: Z=${Math.round(cat.z)}`;
+      document.getElementById('statElev').textContent = `Chão: Z=${Math.round(player.groundZ)} | Gato: Z=${Math.round(player.z)}`;
       const obsEl = document.getElementById('statObstacle');
-      obsEl.textContent = cat.obstacleLabel;
-      obsEl.className = 'obstacle-chip obs-' + cat.obstacleHint;
+      obsEl.textContent = player.obstacleLabel;
+      obsEl.className = 'obstacle-chip obs-' + player.obstacleHint;
 
       refreshWaterObstaclesCache();
 
@@ -1044,8 +1044,8 @@
       // Pickups de Ferramentas (14u)
       for (let i = 0; i < toolPickups.length; i++) {
         const pk = toolPickups[i];
-        const dist = Math.hypot(cat.x - pk.wx, cat.y - pk.wy);
-        const dz = Math.abs(cat.z - pk.baseZ);
+        const dist = Math.hypot(player.x - pk.wx, player.y - pk.wy);
+        const dz = Math.abs(player.z - pk.baseZ);
         if (dist < 14 && dz < 16) {
           if (!pk.inside && equippedTool !== pk.toolId) {
             equipTool(pk.toolId);
@@ -1058,9 +1058,9 @@
         }
       }
 
-      if (cat.pose) { // preso no assento
-        cat.x = cat.pose.x; cat.y = cat.pose.y; cat.z = cat.pose.z;
-        cat.vz = 0; cat.onGround = true; cat.isWalking = false; cat.selfAngle = cat.pose.angle;
+      if (player.pose) { // preso no assento
+        player.x = player.pose.x; player.y = player.pose.y; player.z = player.pose.z;
+        player.vz = 0; player.onGround = true; player.isWalking = false; player.selfAngle = player.pose.angle;
       }
 
       // HitFlash decay nos destrutíveis
@@ -1075,9 +1075,9 @@
       updateFoliage(dt);
 
       const lerpFactor = Math.min(1, dt * 9.0);
-      camX += (cat.x - camX) * lerpFactor;
-      camY += (cat.y - camY) * lerpFactor;
-      camZ += (cat.groundZ + (cat.z - cat.groundZ) * 0.45 - camZ) * Math.min(1, dt * 6.5);
+      camX += (player.x - camX) * lerpFactor;
+      camY += (player.y - camY) * lerpFactor;
+      camZ += (player.groundZ + (player.z - player.groundZ) * 0.45 - camZ) * Math.min(1, dt * 6.5);
 
       syncWaveOrigin();
       stepFlowStreaks(dt);
@@ -1085,7 +1085,7 @@
       while (waveAccum >= 1 / 30) {
         waveAccum -= 1 / 30;
         // Micro-impulsos sutis de onda de proa e flancos de cisalhamento nos obstáculos do rio
-        const wObs = cachedWaterObstaclesNoCat;
+        const wObs = cachedWaterObstaclesNoPlayer;
         for (let i = 0; i < wObs.length; i++) {
           const o = wObs[i];
           if (Math.hypot(o.wx - camX, o.wy - camY) > 420) continue;

@@ -43,15 +43,15 @@ for (const fps of [20, 30, 60, 144]) {
   test(`apogeu do pulo ≈ 35u a ${fps} FPS`, () => {
     const w = arena();
     const dt = 1 / fps;
-    w.run('cat.jumpBuffer = 0.13');
+    w.run('player.jumpBuffer = 0.13');
     let apex = 0;
     for (let i = 0; i < fps * 2; i++) {
       w.run(`updatePhysics(${dt})`);
-      apex = Math.max(apex, w.get('cat.z'));
-      if (i > 2 && w.get('cat.onGround')) break;
+      apex = Math.max(apex, w.get('player.z'));
+      if (i > 2 && w.get('player.onGround')) break;
     }
     assert(apex > 34.5 && apex < 35.3, `apogeu ${apex.toFixed(2)}`);
-    assert(w.get('cat.onGround'), 'não voltou ao chão');
+    assert(w.get('player.onGround'), 'não voltou ao chão');
   });
 }
 
@@ -59,20 +59,20 @@ for (const fps of [20, 30, 60, 144]) {
   test(`sobe num degrau de 32u (2×H) pulando a ${fps} FPS`, () => {
     const w = arena();
     w.run(paint(14, -40, 128, 40, 32));
-    w.run(`cat.jumpBuffer = 0.13; keys['KeyD'] = true;`);
+    w.run(`player.jumpBuffer = 0.13; keys['KeyD'] = true;`);
     for (let i = 0; i < fps * 1.5; i++) w.run(`updatePhysics(${1 / fps})`);
     w.run(`keys['KeyD'] = false; updatePhysics(${1 / fps})`);
-    const z = w.get('cat.z');
-    assert(Math.abs(z - 32) < 0.1 && w.get('cat.x') > 14, `terminou em x=${w.get('cat.x').toFixed(1)} z=${z.toFixed(1)}`);
+    const z = w.get('player.z');
+    assert(Math.abs(z - 32) < 0.1 && w.get('player.x') > 14, `terminou em x=${w.get('player.x').toFixed(1)} z=${z.toFixed(1)}`);
   });
 }
 
 test('degrau de 48u (3×H) continua bloqueado', () => {
   const w = arena();
   w.run(paint(14, -40, 128, 40, 48));
-  w.run(`cat.jumpBuffer = 0.13; keys['KeyD'] = true;`);
+  w.run(`player.jumpBuffer = 0.13; keys['KeyD'] = true;`);
   for (let i = 0; i < 90; i++) w.run('updatePhysics(1/60)');
-  assert(w.get('cat.x') < 14, `atravessou para x=${w.get('cat.x').toFixed(1)}`);
+  assert(w.get('player.x') < 14, `atravessou para x=${w.get('player.x').toFixed(1)}`);
 });
 
 // ---------------------------------------------------------------------------

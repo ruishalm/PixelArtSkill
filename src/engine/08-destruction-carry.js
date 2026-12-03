@@ -30,7 +30,7 @@
       equippedTool = toolId;
       const btnTool = document.getElementById('btnTool');
       if (btnTool) btnTool.textContent = TOOLS_META[toolId].label;
-      if (!quiet) catSpeak('Equipado: ' + TOOLS_META[toolId].label, 95);
+      if (!quiet) playerSay('Equipado: ' + TOOLS_META[toolId].label, 95);
     }
 
     function spawnDebrisDrops(wx, wy, wz, modelKey, count, biasDx = 0, biasDy = 0, vzMin = 95, vzMax = 145) {
@@ -95,19 +95,19 @@
       actionCooldown = 0.22;
       swingTimer = 0.22;
 
-      const fx = -Math.sin(cat.selfAngle);
-      const fy = Math.cos(cat.selfAngle);
-      const hitX = cat.x + fx * 14;
-      const hitY = cat.y + fy * 14;
+      const fx = -Math.sin(player.selfAngle);
+      const fy = Math.cos(player.selfAngle);
+      const hitX = player.x + fx * 14;
+      const hitY = player.y + fy * 14;
 
       injectWindImpulse(hitX, hitY, fx * 2.4, fy * 2.4, 38, 0.45);
-      spawnParticles(hitX, hitY, cat.z + 6, 4, ['#FFFDF8', '#FDE68A', '#CBD5E1'], 22, { life: 0.25, grav: 80 });
+      spawnParticles(hitX, hitY, player.z + 6, 4, ['#FFFDF8', '#FDE68A', '#CBD5E1'], 22, { life: 0.25, grav: 80 });
 
       // Shake nearby non-destructible foliage (e.g. flower_tuft)
       for (let i = 0; i < foliageProps.length; i++) {
         const fp = foliageProps[i];
         if (fp.destroyed || fp.destr) continue;
-        if (Math.hypot(fp.wx - cat.x, fp.wy - cat.y) <= 34) {
+        if (Math.hypot(fp.wx - player.x, fp.wy - player.y) <= 34) {
           fp.vx += fx * 45;
           fp.vy += fy * 45;
           spawnParticles(fp.wx, fp.wy, fp.wz + 6, 5, fp.foliage.leafColors, 24, {
@@ -122,9 +122,9 @@
       for (let i = 0; i < props.length; i++) {
         const item = props[i];
         if (item.destroyed || !item.destr || item.destr.chopped) continue;
-        if (Math.abs(cat.z - item.wz) > 28) continue;
-        const dx = item.wx - cat.x;
-        const dy = item.wy - cat.y;
+        if (Math.abs(player.z - item.wz) > 28) continue;
+        const dx = item.wx - player.x;
+        const dy = item.wy - player.y;
         const dist = Math.hypot(dx, dy);
         const colR = ((PROP_COLLIDER_META[item.modelKey] && PROP_COLLIDER_META[item.modelKey].r) || 5) * (item.scale || 1);
         const maxReach = Math.max(34, 28 + colR);
@@ -154,19 +154,19 @@
       }
 
       // 3ª Lei de Newton (Ação e Reação): leve recuo do gato na direção oposta ao golpe
-      const rawDx = bestTarget.wx - cat.x;
-      const rawDy = bestTarget.wy - cat.y;
+      const rawDx = bestTarget.wx - player.x;
+      const rawDy = bestTarget.wy - player.y;
       const rawLen = Math.hypot(rawDx, rawDy) || 1;
       const hitDirX = (rawDx / rawLen) * 0.65 + fx * 0.35;
       const hitDirY = (rawDy / rawLen) * 0.65 + fy * 0.35;
       const hLen = Math.hypot(hitDirX, hitDirY) || 1;
       const dirX = hitDirX / hLen;
       const dirY = hitDirY / hLen;
-      const recX = cat.x - dirX * 2.0;
-      const recY = cat.y - dirY * 2.0;
-      if (!checkCollisionAt(recX, recY, cat.z, cat.onGround).blocked) {
-        cat.x = recX;
-        cat.y = recY;
+      const recX = player.x - dirX * 2.0;
+      const recY = player.y - dirY * 2.0;
+      if (!checkCollisionAt(recX, recY, player.z, player.onGround).blocked) {
+        player.x = recX;
+        player.y = recY;
       }
 
       if (d.hp <= 0) {
@@ -271,8 +271,8 @@
         }
       } else {
         // Sem prop alvo: se estiver sobre areia ou neve, escava matéria granular em tempo real!
-        const digX = cat.x - Math.sin(cat.selfAngle) * 8;
-        const digY = cat.y + Math.cos(cat.selfAngle) * 8;
+        const digX = player.x - Math.sin(player.selfAngle) * 8;
+        const digY = player.y + Math.cos(player.selfAngle) * 8;
         const dc = getCellAt(digX, digY);
         if (dc && (dc.mat === MAT_SAND || dc.mat === MAT_PEAK)) {
           disturbGranular(digX, digY, equippedTool === 'tool_hoe' ? 2 : 1);
@@ -284,17 +284,17 @@
     let carriedDrop = null;
 
     function pickOrDropItem() {
-      const fx = -Math.sin(cat.selfAngle);
-      const fy = Math.cos(cat.selfAngle);
+      const fx = -Math.sin(player.selfAngle);
+      const fy = Math.cos(player.selfAngle);
       if (carriedDrop) {
         const dr = carriedDrop;
         carriedDrop = null;
         dr.carried = false;
-        dr.x = cat.x + fx * 7 * (cat.scale || 1);
-        dr.y = cat.y + fy * 7 * (cat.scale || 1);
-        const dropCell = getCellAt(dr.x, dr.y) || getCellAt(cat.x, cat.y);
-        if (dropCell && dropCell.hasCave && cat.z < dropCell.caveCeil - 2) {
-          dr.z = Math.min(cat.z + 4 * (cat.scale || 1), dropCell.caveCeil - 3.5);
+        dr.x = player.x + fx * 7 * (player.scale || 1);
+        dr.y = player.y + fy * 7 * (player.scale || 1);
+        const dropCell = getCellAt(dr.x, dr.y) || getCellAt(player.x, player.y);
+        if (dropCell && dropCell.hasCave && player.z < dropCell.caveCeil - 2) {
+          dr.z = Math.min(player.z + 4 * (player.scale || 1), dropCell.caveCeil - 3.5);
         }
         dr.vx = fx * 14;
         dr.vy = fy * 14;
@@ -307,16 +307,16 @@
       for (let i = 0; i < debrisDrops.length; i++) {
         const dr = debrisDrops[i];
         if (dr.carried) continue;
-        const d = Math.hypot(dr.x - cat.x, dr.y - cat.y);
-        if (d < bestD && Math.abs(dr.z - cat.z) < 20) { bestD = d; bestDrop = dr; }
+        const d = Math.hypot(dr.x - player.x, dr.y - player.y);
+        if (d < bestD && Math.abs(dr.z - player.z) < 20) { bestD = d; bestDrop = dr; }
       }
       // Toras e itens pegáveis plantados no mapa viram drop pegável (compete por distância real)
       for (let i = 0; i < props.length; i++) {
         const p = props[i];
         const pm = PROP_COLLIDER_META[p.modelKey];
         if (p.destroyed || (p.modelKey !== 'wood_log' && !(pm && pm.pickable))) continue;
-        const d = Math.hypot(p.wx - cat.x, p.wy - cat.y);
-        if (d < bestD && Math.abs(p.wz - cat.z) < 20) {
+        const d = Math.hypot(p.wx - player.x, p.wy - player.y);
+        if (d < bestD && Math.abs(p.wz - player.z) < 20) {
           bestD = d;
           bestDrop = null;
           bestProp = p;
@@ -355,21 +355,21 @@
       best.vx = 0; best.vy = 0; best.vz = 0;
       best.life = Math.max(best.life, 30);
       carriedDrop = best;
-      catSpeak('Peguei!', 70);
+      playerSay('Peguei!', 70);
     }
 
     function throwCarriedItem() {
       if (!carriedDrop) return false;
       const dr = carriedDrop;
-      const fx = -Math.sin(cat.selfAngle);
-      const fy = Math.cos(cat.selfAngle);
+      const fx = -Math.sin(player.selfAngle);
+      const fy = Math.cos(player.selfAngle);
       carriedDrop = null;
       dr.carried = false;
-      dr.x = cat.x + fx * 6 * (cat.scale || 1);
-      dr.y = cat.y + fy * 6 * (cat.scale || 1);
-      const throwCell = getCellAt(dr.x, dr.y) || getCellAt(cat.x, cat.y);
-      if (throwCell && throwCell.hasCave && cat.z < throwCell.caveCeil - 2) {
-        dr.z = Math.min(cat.z + 4 * (cat.scale || 1), throwCell.caveCeil - 3.5);
+      dr.x = player.x + fx * 6 * (player.scale || 1);
+      dr.y = player.y + fy * 6 * (player.scale || 1);
+      const throwCell = getCellAt(dr.x, dr.y) || getCellAt(player.x, player.y);
+      if (throwCell && throwCell.hasCave && player.z < throwCell.caveCeil - 2) {
+        dr.z = Math.min(player.z + 4 * (player.scale || 1), throwCell.caveCeil - 3.5);
       }
       dr.vx = fx * 110;
       dr.vy = fy * 110;
@@ -396,18 +396,18 @@
       const maxBrushDz = modelH + 4;
 
       // Cat brush interference
-      const cdx = p.wx - cat.x;
-      const cdy = p.wy - cat.y;
+      const cdx = p.wx - player.x;
+      const cdy = p.wy - player.y;
       const cd = Math.hypot(cdx, cdy);
-      if (cd < f.pushRadius && Math.abs(cat.z - p.wz) <= maxBrushDz) {
+      if (cd < f.pushRadius && Math.abs(player.z - p.wz) <= maxBrushDz) {
         const pushMag = (1 - cd / f.pushRadius) * f.pushStrength;
         const invD = cd > 0.001 ? 1 / cd : 0;
-        const dirX = cd > 0.001 ? cdx * invD : -Math.sin(cat.selfAngle);
-        const dirY = cd > 0.001 ? cdy * invD : Math.cos(cat.selfAngle);
+        const dirX = cd > 0.001 ? cdx * invD : -Math.sin(player.selfAngle);
+        const dirY = cd > 0.001 ? cdy * invD : Math.cos(player.selfAngle);
         ax += dirX * pushMag * kStiff;
         ay += dirY * pushMag * kStiff;
 
-        if ((cat.isWalking || !cat.onGround) && p.rustleCd <= 0) {
+        if ((player.isWalking || !player.onGround) && p.rustleCd <= 0) {
           p.rustleCd = 0.28;
           const leafCount = (f.pushStrength >= 6.0 || Math.random() < 0.5) ? 2 : 1;
           spawnParticles(
@@ -581,18 +581,18 @@
         continue;
       }
       if (dr.carried) {
-        const S = cat.scale || 1;
-        const customAv = (typeof cat.avatar === 'string' && cat.avatar.startsWith('custom_'))
-          ? ((typeof customAvatarModels !== 'undefined' && customAvatarModels[cat.avatar]) ||
-             (typeof window !== 'undefined' && window.customAvatarModels && window.customAvatarModels[cat.avatar]) ||
-             propModels[cat.avatar])
+        const S = player.scale || 1;
+        const customAv = (typeof player.avatar === 'string' && player.avatar.startsWith('custom_'))
+          ? ((typeof customAvatarModels !== 'undefined' && customAvatarModels[player.avatar]) ||
+             (typeof window !== 'undefined' && window.customAvatarModels && window.customAvatarModels[player.avatar]) ||
+             propModels[player.avatar])
           : null;
-        const carryH = cat.avatar === 'human' ? 31 : (customAv ? (customAv.count + 3) : 17);
-        dr.x = cat.x - Math.sin(cat.selfAngle) * 4 * S;
-        dr.y = cat.y + Math.cos(cat.selfAngle) * 4 * S;
-        dr.z = cat.z + carryH * S;
+        const carryH = player.avatar === 'human' ? 31 : (customAv ? (customAv.count + 3) : 17);
+        dr.x = player.x - Math.sin(player.selfAngle) * 4 * S;
+        dr.y = player.y + Math.cos(player.selfAngle) * 4 * S;
+        dr.z = player.z + carryH * S;
         dr.vx = 0; dr.vy = 0; dr.vz = 0;
-        dr.selfAngle = cat.selfAngle;
+        dr.selfAngle = player.selfAngle;
         dr.inWater = false;
         dr.life = Math.max(dr.life, 30);
         continue;
@@ -640,11 +640,11 @@
         if (!dc || (!window.__IS_STUDIO__ && dr.y > 860)) dr.life = Math.min(dr.life, 0.5);
       } else {
         // Gatinho empurra troncos/pedras na margem para dentro da água!
-        const dCatDr = Math.hypot(dr.x - cat.x, dr.y - cat.y);
-        if (dCatDr < 11 && dCatDr > 0.01 && Math.abs(dr.z - cat.z) < 8) {
-          const nx = (dr.x - cat.x) / dCatDr;
-          const ny = (dr.y - cat.y) / dCatDr;
-          const pushSpd = cat.isWalking ? 64 : 26;
+        const dPlayerDr = Math.hypot(dr.x - player.x, dr.y - player.y);
+        if (dPlayerDr < 11 && dPlayerDr > 0.01 && Math.abs(dr.z - player.z) < 8) {
+          const nx = (dr.x - player.x) / dPlayerDr;
+          const ny = (dr.y - player.y) / dPlayerDr;
+          const pushSpd = player.isWalking ? 64 : 26;
           dr.vx = nx * pushSpd;
           dr.vy = ny * pushSpd;
           dr.spin = (Math.random() - 0.5) * 3.0;
@@ -679,7 +679,7 @@
           dr.vy = flow.vy;
           injectWaterRipple(dr.x, dr.y, 1.4, 2);
           spawnParticles(dr.x, dr.y, dr.z + 1, 6, ['#93C5FD', '#FFFFFF'], 24);
-          if (Math.hypot(dr.x - cat.x, dr.y - cat.y) < 140) {
+          if (Math.hypot(dr.x - player.x, dr.y - player.y) < 140) {
             guideSpeak('archimedes', 'Eureka! A água desloca! 🛁', 135);
           }
         } else {

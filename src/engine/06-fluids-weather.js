@@ -81,9 +81,9 @@
     }
 
     let cachedWaterObstacles = [];
-    let cachedWaterObstaclesNoCat = [];
+    let cachedWaterObstaclesNoPlayer = [];
 
-    function getActiveWaterObstacles(includeCat = true) {
+    function getActiveWaterObstacles(includePlayer = true) {
       const obs = [];
       for (let i = 0; i < props.length; i++) {
         const p = props[i];
@@ -112,25 +112,25 @@
         const dr = debrisDrops[i];
         if (dr.inWater) obs.push({ wx: dr.x, wy: dr.y, r: 5.2 });
       }
-      if (includeCat) {
-        const cc = getCellAt(cat.x, cat.y);
-        const br = getBridgeAt(cat.x, cat.y);
-        const onBr = br && cat.z >= getBridgeDeckZ(br, cat.x, cat.y) - AUTO_STEP_MAX - 1;
-        if (cc && cc.mat === MAT_SHALLOW && !onBr && cat.onGround) {
-          obs.push({ wx: cat.x, wy: cat.y, r: 8.2, isCat: true });
+      if (includePlayer) {
+        const cc = getCellAt(player.x, player.y);
+        const br = getBridgeAt(player.x, player.y);
+        const onBr = br && player.z >= getBridgeDeckZ(br, player.x, player.y) - AUTO_STEP_MAX - 1;
+        if (cc && cc.mat === MAT_SHALLOW && !onBr && player.onGround) {
+          obs.push({ wx: player.x, wy: player.y, r: 8.2, isPlayer: true });
         }
       }
       return obs;
     }
 
     function refreshWaterObstaclesCache() {
-      cachedWaterObstaclesNoCat = getActiveWaterObstacles(false);
-      cachedWaterObstacles = cachedWaterObstaclesNoCat.slice();
-      const cc = getCellAt(cat.x, cat.y);
-      const br = getBridgeAt(cat.x, cat.y);
-      const onBr = br && cat.z >= getBridgeDeckZ(br, cat.x, cat.y) - AUTO_STEP_MAX - 1;
-      if (cc && cc.mat === MAT_SHALLOW && !onBr && cat.onGround) {
-        cachedWaterObstacles.push({ wx: cat.x, wy: cat.y, r: 8.2, isCat: true });
+      cachedWaterObstaclesNoPlayer = getActiveWaterObstacles(false);
+      cachedWaterObstacles = cachedWaterObstaclesNoPlayer.slice();
+      const cc = getCellAt(player.x, player.y);
+      const br = getBridgeAt(player.x, player.y);
+      const onBr = br && player.z >= getBridgeDeckZ(br, player.x, player.y) - AUTO_STEP_MAX - 1;
+      if (cc && cc.mat === MAT_SHALLOW && !onBr && player.onGround) {
+        cachedWaterObstacles.push({ wx: player.x, wy: player.y, r: 8.2, isPlayer: true });
       }
     }
 
@@ -615,8 +615,8 @@
     // Deslocamento local de Arquimedes (apenas corpos submersos num raio de 64u na mesma cota d'água)
     function getLocalArchimedesRise(wx, wy, refSurfZ) {
       let localVol = 0;
-      if ((cat._prevSubVol || 0) > 0 && Math.hypot(cat.x - wx, cat.y - wy) <= 64) {
-        localVol += cat._prevSubVol;
+      if ((player._prevSubVol || 0) > 0 && Math.hypot(player.x - wx, player.y - wy) <= 64) {
+        localVol += player._prevSubVol;
       }
       for (let i = 0; i < debrisDrops.length; i++) {
         const d = debrisDrops[i];
@@ -981,11 +981,11 @@
           let ay = w.wy * 95 * ch.windScale;
           let az = -190;
 
-          const dCat = Math.hypot(n.x - cat.x, n.y - cat.y);
-          if (dCat < 12 && Math.abs(n.z - (cat.z + 8)) < 10) {
-            const inv = 1 / Math.max(0.5, dCat);
-            ax += (n.x - cat.x) * inv * 420;
-            ay += (n.y - cat.y) * inv * 420;
+          const dPlayer = Math.hypot(n.x - player.x, n.y - player.y);
+          if (dPlayer < 12 && Math.abs(n.z - (player.z + 8)) < 10) {
+            const inv = 1 / Math.max(0.5, dPlayer);
+            ax += (n.x - player.x) * inv * 420;
+            ay += (n.y - player.y) * inv * 420;
           }
 
           n.x += vx + ax * dt2;
@@ -1078,35 +1078,35 @@
         const p = props[i];
         const pMeta = PROP_COLLIDER_META[p.modelKey];
         if (p.destroyed || (p.modelKey !== 'campfire' && !(pMeta && pMeta.isFire))) continue;
-        const S = cat.scale || 1;
+        const S = player.scale || 1;
         const fireR = ((pMeta && pMeta.r) || 7.2) * (p.scale || 1);
         const fireH = ((pMeta && pMeta.h) || 13) * (p.scale || 1) + 1;
-        const dCat = Math.hypot(cat.x - p.wx, cat.y - p.wy);
-        if (dCat < fireR + 3.0 * S + 0.3 && cat.z <= p.wz + fireH) {
+        const dPlayer = Math.hypot(player.x - p.wx, player.y - p.wy);
+        if (dPlayer < fireR + 3.0 * S + 0.3 && player.z <= p.wz + fireH) {
           // Empurra radialmente para fora do colisor sólido para nunca travar em cima
-          const nx = dCat > 0.1 ? (cat.x - p.wx) / dCat : 0;
-          const ny = dCat > 0.1 ? (cat.y - p.wy) / dCat : 1;
+          const nx = dPlayer > 0.1 ? (player.x - p.wx) / dPlayer : 0;
+          const ny = dPlayer > 0.1 ? (player.y - p.wy) / dPlayer : 1;
           const safeDist = fireR + 3.0 * S + 1.8;
           // Tenta a direção radial e, se houver parede/água atrás, gira até achar uma saída livre
           for (const ang of [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, Math.PI]) {
             const ca = Math.cos(ang), sa = Math.sin(ang);
             const tx = p.wx + (nx * ca - ny * sa) * safeDist;
             const ty = p.wy + (nx * sa + ny * ca) * safeDist;
-            if (!checkCollisionAt(tx, ty, cat.z, true).blocked) { cat.x = tx; cat.y = ty; break; }
+            if (!checkCollisionAt(tx, ty, player.z, true).blocked) { player.x = tx; player.y = ty; break; }
           }
-          if (cat.hurtTimer <= 0) {
-            cat.hurtTimer = 1.0;
-            cat.vz = 145;
-            cat.onGround = false;
+          if (player.hurtTimer <= 0) {
+            player.hurtTimer = 1.0;
+            player.vz = 145;
+            player.onGround = false;
             sfxBlocked();
-            catSpeak('Ai! Quente! 🔥', 110);
+            playerSay('Ai! Quente! 🔥', 110);
           }
-        } else if (dCat >= 10.5 && dCat < 26) {
-          if (!guideSpeak('warm_near', 'Quentinho! 🔥', 100) && warmthSpeakCd <= 0 && !cat.speech) {
+        } else if (dPlayer >= 10.5 && dPlayer < 26) {
+          if (!guideSpeak('warm_near', 'Quentinho! 🔥', 100) && warmthSpeakCd <= 0 && !player.speech) {
             warmthSpeakCd = 14;
-            catSpeak('Quentinho! 🔥', 90);
+            playerSay('Quentinho! 🔥', 90);
           }
-        } else if (dCat >= 26 && dCat < 46) {
+        } else if (dPlayer >= 26 && dPlayer < 46) {
           guideSpeak('warm_far', 'Já sinto calor daqui! 🌡️', 110);
         }
 

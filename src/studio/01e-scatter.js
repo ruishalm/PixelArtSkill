@@ -256,10 +256,10 @@
         box.appendChild(list);
         const add = document.createElement('div'); add.className = 'sc-add';
         const pick = document.createElement('select'); pick.className = 'seed-input';
-        const cat = catalog().filter((c) => !current.entries.some((e) => e.ref === c.ref));
-        for (const c of cat) { const o = document.createElement('option'); o.value = c.ref; o.textContent = c.name; pick.appendChild(o); }
+        const avail = catalog().filter((c) => !current.entries.some((e) => e.ref === c.ref));
+        for (const c of avail) { const o = document.createElement('option'); o.value = c.ref; o.textContent = c.name; pick.appendChild(o); }
         const addBtn = document.createElement('button'); addBtn.className = 'btn'; addBtn.textContent = 'Adicionar';
-        addBtn.disabled = !cat.length;
+        addBtn.disabled = !player.length;
         addBtn.addEventListener('click', () => { if (pick.value) { current.entries.push({ ref: pick.value, weight: 1 }); renderPanel(box); } });
         add.append(pick, addBtn);
         box.appendChild(add);
