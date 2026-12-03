@@ -91,3 +91,44 @@
       }
       markTilesSunStale(ex0, ey0, ex1, ey1);
     }
+
+    // Quanto o sol é barrado num ponto do mundo (0..1), pulando `skip` unidades a partir dele
+    // (a coluna do próprio objeto não faz sombra nele mesmo). Usado para escurecer props e personagens.
+    function sunBlockAt(wx, wy, z, sun, skip = 0) {
+      if (!sun || sun.strength <= 0) return 0;
+      const dx = sun.x - wx, dy = sun.y - wy, hd = Math.hypot(dx, dy);
+      if (hd < 1e-6) return 0;
+      const tanE = (sun.z - z) / hd;
+      if (tanE <= 0) return 1;
+      const sx = dx / hd, sy = dy / hd;
+      const top = Math.max(sunOccTop, typeof terrainZTop !== 'undefined' ? terrainZTop : TERRAIN_Z_MAX);
+      const maxD = Math.min(SUN_MARCH_MAX * VOX, (top - z) / tanE + VOX);
+      let block = 0;
+      for (let d = Math.max(VOX, skip + VOX * 0.5); d <= maxD; d += VOX) {
+        const px = wx + sx * d, py = wy + sy * d;
+        const cx = Math.floor(px / VOX + HALF_GRID), cy = Math.floor(py / VOX + HALF_GRID);
+        if (cx < 0 || cy < 0 || cx >= mw || cy >= mh) break;
+        const ci = cy * mw + cx;
+        const rayZ = z + d * tanE;
+        if (hmap[ci] > rayZ) { block = Math.max(block, Math.min(1, (hmap[ci] - rayZ) * 0.5 + 0.5)); if (block >= 1) break; }
+        if (sunOccH[ci] > rayZ) {
+          block = Math.max(block, (sunOccA[ci] / 255) * Math.min(1, (sunOccH[ci] - rayZ) * 0.5 + 0.5));
+          if (block >= 1) break;
+        }
+      }
+      return block;
+    }
+
+    // Escurecimento (alpha 0..~0.46) de um objeto na sombra: âncora { x, y, z, r, h, prop? }.
+    // Props parados guardam o resultado até o sol (chave) mudar.
+    function objectSunShade(a) {
+      const sun = BAKE_SUN;
+      if (!sun) return 0;
+      if (a.prop && a.prop._sunKey === sun.key && a.prop._sunOccTop === sunOccTop) return a.prop._sunShade;
+      // pula a própria coluna de oclusão do prop (caixa da casa, copa da árvore)
+      const own = a.prop && typeof sunOccShapes !== 'undefined' ? sunOccShapes.get(a.prop) : null;
+      const skip = Math.max(a.r * 0.8, own ? own.r + VOX : 0);
+      const v = sunBlockAt(a.x, a.y, a.z + a.h * 0.35, sun, skip) * SUN_CAST_PCT * 0.01 * sun.strength;
+      if (a.prop) { a.prop._sunKey = sun.key; a.prop._sunOccTop = sunOccTop; a.prop._sunShade = v; }
+      return v;
+    }

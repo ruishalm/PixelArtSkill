@@ -349,6 +349,29 @@ test('mudou a hora: os blocos visíveis são refeitos com o sol novo', () => {
   assert.strictEqual(w.get('BAKE_SUN'), null);
 });
 
+// ---------------------------------------------------------------------------
+// Tinta por objeto: props/personagens na sombra escurecem; névoa pela altura de cada um
+// ---------------------------------------------------------------------------
+test('objeto na sombra da casa escurece; a casa não faz sombra em si mesma', () => {
+  const w = arena();
+  w.run(`addProp('cozy_cabin', 0, 0, { angle: 0 }); refreshShelter(0); refreshSunOccluders(); BAKE_SUN = ${SUN_EAST_LOW};`);
+  const shaded = w.get('objectSunShade({ x: -70, y: 0, z: 0, r: 6, h: 16 })');
+  const lit = w.get('objectSunShade({ x: 70, y: 0, z: 0, r: 6, h: 16 })');
+  const house = w.get('objectSunShade({ x: 0, y: 0, z: 0, r: 40, h: 80, prop: props[0] })');
+  assert(shaded > 0.3, `na sombra ${shaded}`);
+  assert.strictEqual(lit, 0);
+  assert.strictEqual(house, 0, `casa sombreando a si mesma: ${house}`);
+});
+
+test('névoa: objeto no vale recebe mais véu que no alto do morro', () => {
+  const w = arena();
+  w.run(paint(40, -20, 80, 20, 30));
+  w.run('setWeather({ dewMist: 1 }, 0); recomputeTerrainRange();');
+  const m = 'mistParams(-6)';
+  const low = w.get(`${m}.at(0)`), high = w.get(`${m}.at(30)`);
+  assert(low > 0.2 && high < low * 0.5, `vale ${low} morro ${high}`);
+});
+
 test('renderiza dia, noite, amanhecer com névoa, chuva e areia (com props e fogueira)', () => {
   const w = arena();
   w.run(`addProp('campfire', 20, 0); addProp('stone_lantern', -20, 10);`);

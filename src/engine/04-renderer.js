@@ -347,6 +347,7 @@
       });
     }
 
+    let tintCanvas = null, tintCtx = null; // rascunho da tinta por objeto (sombra do sol, névoa)
     function renderScene() {
       const prevCamX = camX;
       const prevCamY = camY;
@@ -458,6 +459,7 @@
           baseZ: p.baseZ,
           topZ: maxDrawZ,
           depth: dp,
+          anchor: { x: p.wx, y: p.wy, z: p.baseZ, r: Math.hypot(p.model.w, p.model.h) * 0.5 * p.scale + 2, h: maxDrawZ - p.baseZ, prop: p },
           drawSlice: (z) => {
             const sz = Math.min(maxSliceIdx, Math.floor((z - p.baseZ) / p.scale));
             const flashOff = (p.destr && p.destr.hitFlash > 0) ? Math.sin(fluidTime * 75) * 1.4 : 0;
@@ -602,6 +604,7 @@
           baseZ: nBaseZ,
           topZ: nTopZ,
           depth: dp + 0.2,
+          anchor: { x: npc.x, y: npc.y, z: nBaseZ, r: Math.hypot(npc.model.w, npc.model.h) * 0.5 * npc.scale + 2, h: nTopZ - nBaseZ },
           drawSlice: (z) => {
             const sz = Math.min(npc.model.count - 1, Math.floor((z - nBaseZ) / npc.scale));
             stampModelSlice(entityCtx, npc.model, sz, npc.x, npc.y, z, npc.selfAngle, npc.scale, cosA, sinA);
@@ -1085,14 +1088,46 @@
           }
         }
         groups.sort((a, b) => a.depth - b.depth);
-        for (const g of groups) {
-          entityStarted = true;
-          if (g.items.length === 1 && g.items[0].drawWhole && g.items[0].drawWhole()) continue;
+        const drawGroup = (g) => {
+          if (g.items.length === 1 && g.items[0].drawWhole && g.items[0].drawWhole()) return;
           let z0 = Infinity, z1 = -Infinity;
           for (const d of g.items) { if (d.baseZ < z0) z0 = d.baseZ; if (d.topZ > z1) z1 = d.topZ; }
           for (let z = z0; z < z1; z++) {
             for (const d of g.items) if (z >= d.baseZ && z < d.topZ) d.drawSlice(z);
           }
+        };
+        // Tinta por objeto (na sombra do sol, véu da névoa na altura DELE): guarda o que já está atrás no retângulo
+        // do objeto, limpa, desenha o objeto, pinta só os pixels dele e devolve o fundo por trás (destination-over).
+        if (!tintCanvas || tintCanvas.width !== LOW_W || tintCanvas.height !== LOW_H) {
+          tintCanvas = document.createElement('canvas');
+          tintCanvas.width = LOW_W; tintCanvas.height = LOW_H;
+          tintCtx = tintCanvas.getContext('2d');
+        }
+        const S = player.scale || 1;
+        for (const g of groups) {
+          entityStarted = true;
+          const a = g.items[0].grp === 'player'
+            ? { x: player.x, y: player.y, z: player.z, r: 14 * S, h: 30 * S }
+            : (g.items.length === 1 ? g.items[0].anchor : null);
+          const shade = a ? objectSunShade(a) : 0;
+          const fog = a && mist ? mist.at(a.z) * 0.85 : 0;
+          if (shade < 0.02 && fog < 0.01) { drawGroup(g); continue; }
+          const pa = project(a.x, a.y, a.z);
+          const R = a.r + 3;
+          const x0 = Math.max(0, Math.floor(pa.x - R)), x1 = Math.min(LOW_W, Math.ceil(pa.x + R));
+          const y0 = Math.max(0, Math.floor(pa.y - a.h - R * squash - 3)), y1 = Math.min(LOW_H, Math.ceil(pa.y + R * squash + 3));
+          if (x1 <= x0 || y1 <= y0) { drawGroup(g); continue; }
+          const bw = x1 - x0, bh = y1 - y0;
+          tintCtx.clearRect(x0, y0, bw, bh);
+          tintCtx.drawImage(entityCanvas, x0, y0, bw, bh, x0, y0, bw, bh);
+          entityCtx.clearRect(x0, y0, bw, bh);
+          drawGroup(g);
+          entityCtx.globalCompositeOperation = 'source-atop';
+          if (shade >= 0.02) { entityCtx.fillStyle = `rgba(16, 20, 36, ${shade.toFixed(3)})`; entityCtx.fillRect(x0, y0, bw, bh); }
+          if (fog >= 0.01) { entityCtx.fillStyle = mist.color + fog.toFixed(3) + ')'; entityCtx.fillRect(x0, y0, bw, bh); }
+          entityCtx.globalCompositeOperation = 'destination-over';
+          entityCtx.drawImage(tintCanvas, x0, y0, bw, bh, x0, y0, bw, bh);
+          entityCtx.globalCompositeOperation = 'source-over';
         }
       }
 
@@ -1105,15 +1140,7 @@
           entityCtx.globalAlpha = 1.0;
           entityCtx.globalCompositeOperation = 'source-over';
         }
-        if (mist) {
-          const a = mist.at(player.groundZ) * 0.8;
-          if (a > 0.01) {
-            entityCtx.globalCompositeOperation = 'source-atop';
-            entityCtx.fillStyle = mist.color + a.toFixed(3) + ')';
-            entityCtx.fillRect(0, 0, LOW_W, LOW_H);
-            entityCtx.globalCompositeOperation = 'source-over';
-          }
-        }
+
         entitySilCtx.globalCompositeOperation = 'source-over';
         entitySilCtx.clearRect(0, 0, LOW_W, LOW_H);
         entitySilCtx.drawImage(entityCanvas, 0, 0);
