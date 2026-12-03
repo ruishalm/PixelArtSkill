@@ -4,9 +4,9 @@ Covers:
 1. Voxel pack structural validation (assets/voxels/terrain_props_pack.json).
 2. Zero-dependency HTML bundler + JS syntax verification (node --check).
 3. Documentation hygiene (SKILL.md / README.md alignment and control-char check).
-4. Mathematical & physics invariants (smax/smin, parabolic bridge, Rankine dipole,
-   WaveBuffer sponge decay, Virtual Pipe waterfall, Foliage cantilever spring,
-   and Destructible 3D inverted pendulum).
+4. Physics on the real engine code (tests/js/physics-real.test.js): jump apex vs FPS,
+   ledge reach, debris vs walls, buoyancy, particle drag, Verlet ropes, chop fall,
+   smax/smin, Rankine dipole, WaveBuffer decay, granular repose, heat diffusion.
 """
 
 import glob
@@ -215,178 +215,12 @@ console.log('TERRAIN_WORLD_ZOOM_OK');
         self.assertIn('KeyR', readme)
 
     def test_04_physics_and_math_invariants_in_node(self):
-        node_script = r"""
-const assert = require('assert');
-
-// 1. Geological smooth union/carve (smax / smin)
-function smax(a, b, k) {
-  const h = Math.max(0, Math.min(1, 0.5 + 0.5 * (b - a) / k));
-  return a + (b - a) * h + k * h * (1 - h);
-}
-function smin(a, b, k) {
-  const h = Math.max(0, Math.min(1, 0.5 - 0.5 * (b - a) / k));
-  return a + (b - a) * h - k * h * (1 - h);
-}
-assert(smax(10, 10, 4) > 10, 'smax smooth blend should exceed sharp max at tie');
-assert(smin(10, 10, 4) < 10, 'smin smooth carve should dip below sharp min at tie');
-assert(Math.abs(smax(3, 9, 5) - smax(9, 3, 5)) < 1e-9, 'smax must be symmetric');
-assert(Math.abs(smin(3, 9, 5) - smin(9, 3, 5)) < 1e-9, 'smin must be symmetric');
-
-// 2. Parabolic Arch Bridge deck height
-function bridgeDeckZ(zBase, hArch, u) {
-  return zBase + hArch * (1 - Math.pow(2 * u - 1, 2));
-}
-assert(Math.abs(bridgeDeckZ(4, 12, 0) - 4) < 1e-9);
-assert(Math.abs(bridgeDeckZ(4, 12, 1) - 4) < 1e-9);
-assert(Math.abs(bridgeDeckZ(4, 12, 0.5) - 16) < 1e-9);
-
-// 3. Rankine Dipole potential flow deflection around cylindrical obstacle + Drain Sink
-function rankineFlow(px, py, u0x, u0y, ox, oy, r) {
-  const dx = px - ox, dy = py - oy;
-  const d2 = dx * dx + dy * dy;
-  const r2 = r * r;
-  const dot = u0x * dx + u0y * dy;
-  const factor = r2 / (d2 * d2);
-  return {
-    ux: u0x + factor * (d2 * u0x - 2 * dot * dx),
-    uy: u0y + factor * (d2 * u0y - 2 * dot * dy),
-  };
-}
-// Stagnation point at (-r, 0) for u0 = (1, 0): u_x should vanish!
-const stag = rankineFlow(-10, 0, 1, 0, 0, 0, 10);
-assert(Math.abs(stag.ux) < 1e-9 && Math.abs(stag.uy) < 1e-9, 'Rankine upstream stagnation point');
-// Top flank (0, r) for u0 = (1, 0): tangential speed doubles to 2*u0!
-const flank = rankineFlow(0, 10, 1, 0, 0, 0, 10);
-assert(Math.abs(flank.ux - 2.0) < 1e-9 && Math.abs(flank.uy) < 1e-9, 'Rankine flank acceleration');
-// Far field decays to u0
-const far = rankineFlow(1000, 0, 1, 0, 0, 0, 10);
-assert(Math.abs(far.ux - 1.0) < 1e-3, 'Rankine far-field decay');
-
-// 4. WaveBuffer 2D stability, sponge boundary damping, and cutoff decay to 0
-const W = 40, H = 40, SPONGE = 6;
-let prev = new Float32Array(W * H);
-let curr = new Float32Array(W * H);
-let next = new Float32Array(W * H);
-curr[20 * W + 20] = 1.0; // impulse in center
-for (let step = 0; step < 300; step++) {
-  for (let y = 1; y < H - 1; y++) {
-    for (let x = 1; x < W - 1; x++) {
-      const i = y * W + x;
-      const edgeDist = Math.min(x, y, W - 1 - x, H - 1 - y);
-      const gamma = edgeDist < SPONGE ? 0.72 : 0.955;
-      let val = ((curr[i - 1] + curr[i + 1] + curr[i - W] + curr[i + W]) * 0.5 - prev[i]) * gamma;
-      if (Math.abs(val) < 0.008) val = 0;
-      next[i] = val;
-    }
-  }
-  const tmp = prev; prev = curr; curr = next; next = tmp;
-}
-let maxAmp = 0;
-for (let i = 0; i < curr.length; i++) {
-  assert(Number.isFinite(curr[i]), 'WaveBuffer produced NaN/Inf');
-  if (Math.abs(curr[i]) > maxAmp) maxAmp = Math.abs(curr[i]);
-}
-assert.strictEqual(maxAmp, 0, `WaveBuffer did not decay to rest (maxAmp=${maxAmp})`);
-
-// 5. Foliage Parabolic Cantilever Bend + Damped Spring convergence
-function cantileverOffset(sz, Hslices, bx, by) {
-  const f = Math.pow(sz / (Hslices - 1), 2);
-  return { dx: bx * f, dy: by * f };
-}
-const baseOff = cantileverOffset(0, 16, 4, -2);
-const topOff = cantileverOffset(15, 16, 4, -2);
-assert(Math.abs(baseOff.dx) === 0);
-assert(Math.abs(baseOff.dy) === 0);
-assert(Math.abs(topOff.dx - 4) < 1e-9 && Math.abs(topOff.dy + 2) < 1e-9);
-
-// Damped spring settles to wind equilibrium target = W * windScale * (1 - rigidity)
-let bx = 0, vx = 0;
-const kStiff = 26, cDamp = 6.5, targetB = 2.4, dt = 1 / 60;
-for (let i = 0; i < 300; i++) {
-  const ax = kStiff * (targetB - bx) - cDamp * vx;
-  vx += ax * dt;
-  bx += vx * dt;
-}
-assert(Math.abs(bx - targetB) < 0.02, `Foliage spring failed to settle (bx=${bx})`);
-
-// 6. Destructible 3D Inverted Pendulum ('chop')
-let phi = 0.08, omega = 0;
-const g = 240, L = 42;
-for (let i = 0; i < 240 && phi < Math.PI / 2; i++) {
-  const alpha = (3 * g) / (2 * L) * Math.sin(phi);
-  omega += alpha * dt;
-  phi += omega * dt;
-}
-assert(Number.isFinite(phi) && phi >= Math.PI / 2, 'Inverted pendulum did not reach ground');
-
-// 7. Archimedes Buoyancy equilibrium (wood_log floats near surfZ; stone_chunk sinks)
-let logZ = 4.0, logVz = 0;
-const surfZ = -2.0;
-for (let i = 0; i < 300; i++) {
-  const submerged = Math.max(0, Math.min(1.5, (surfZ - logZ + 1.5) / 3.0));
-  const az = (submerged * 1.85 - 1.0) * 180 - logVz * 4.5;
-  logVz += az * dt;
-  logZ += logVz * dt;
-}
-assert(Math.abs(logZ - surfZ) < 0.35, `Wood log did not settle near water surface (logZ=${logZ})`);
-// Volume displacement: basin water level rise Δh = V_sub / A_basin > 0 when submerged
-const smallPoolWet = 60, oceanWet = 4000;
-const riseSmall = Math.min(1.5, (2.5 * 12) / Math.max(40, smallPoolWet));
-const riseOcean = Math.min(1.5, (2.5 * 12) / Math.max(40, oceanWet));
-assert(riseSmall > riseOcean && riseSmall > 0.1, 'Submerged volume must raise small basin level more than ocean');
-
-// 8. Thermodynamics: heat diffusion + cooling decays to 0 when source removed & water quenches
-let T = 95, moist = 0.65, fuel = 0.70;
-const alphaT = 0.14, coolT = 0.22, tDt = 1 / 15;
-for (let i = 0; i < 600; i++) {
-  T = Math.max(0, T - coolT * T * tDt);
-  if (moist > 0.05 && T > 6) moist = Math.max(0, moist - 0.018 * T * tDt);
-}
-assert(T < 0.05, `Heat did not cool down without source (T=${T})`);
-assert(fuel === 0.70, 'Moist grass should not ignite while cooling below T_ign');
-
-// 9. Granular Matter angle-of-repose relaxation (talus = 2) conserves mass
-const pile = [0, 0, 8, 0, 0];
-const sumBefore = pile.reduce((a, b) => a + b, 0);
-for (let pass = 0; pass < 10; pass++) {
-  for (let i = 1; i < pile.length - 1; i++) {
-    if (pile[i] - pile[i - 1] > 2) { pile[i]--; pile[i - 1]++; }
-    if (pile[i] - pile[i + 1] > 2) { pile[i]--; pile[i + 1]++; }
-  }
-}
-const sumAfter = pile.reduce((a, b) => a + b, 0);
-assert.strictEqual(sumBefore, sumAfter, 'Granular avalanche must conserve total height/mass');
-for (let i = 0; i < pile.length - 1; i++) {
-  assert(Math.abs(pile[i] - pile[i + 1]) <= 2, 'Granular slope must settle within talus angle');
-}
-
-// 10. Verlet distance constraint solver preserves segment length under gravity
-let n0 = { x: 0, z: 20, pinned: true };
-let n1 = { x: 0, z: 14, ox: 0, oz: 14, pinned: false };
-const segLen = 6;
-for (let step = 0; step < 60; step++) {
-  const vz = (n1.z - n1.oz) * 0.96 - 190 * dt * dt;
-  n1.oz = n1.z;
-  n1.z += vz;
-  for (let it = 0; it < 4; it++) {
-    const dz = n1.z - n0.z;
-    const dist = Math.abs(dz) || 0.0001;
-    const diff = (dist - segLen) / dist;
-    n1.z -= dz * diff;
-  }
-}
-assert(Math.abs(Math.abs(n1.z - n0.z) - segLen) < 0.01, 'Verlet constraint did not preserve segment length');
-
-// 11. Procedural tree trunk/branch/crown variation across seeds
-const tr1 = { leanX: ((42 % 17) - 8) * 0.4, tiers: 3 + (42 % 3) };
-const tr2 = { leanX: ((99 % 17) - 8) * 0.4, tiers: 3 + (99 % 3) };
-assert.notStrictEqual(tr1.leanX, tr2.leanX, 'Procedural trees should vary trunk lean');
-
-console.log('ALL_NODE_PHYSICS_INVARIANTS_OK');
-"""
-        res = subprocess.run(['node', '-e', node_script], capture_output=True, text=True)
-        self.assertEqual(res.returncode, 0, f'Node physics test failed:\n{res.stderr}')
-        self.assertIn('ALL_NODE_PHYSICS_INVARIANTS_OK', res.stdout)
+        # Roda o código REAL da engine (src/engine + src/terrain-world) num sandbox vm do Node;
+        # ver tests/js/physics-real.test.js. Nada de fórmula recopiada no teste.
+        script = os.path.join(ROOT, 'tests', 'js', 'physics-real.test.js')
+        res = subprocess.run(['node', script], capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(res.returncode, 0, f'Engine physics tests failed:\n{res.stdout}\n{res.stderr}')
+        self.assertIn('ENGINE_PHYSICS_REAL_OK', res.stdout)
 
     def test_05_seeded_procedural_reproducibility(self):
         import generate_terrain_props as gtp
