@@ -181,12 +181,11 @@
      <div class="slider-row">
       <select id="avatarSelect" class="seed-input" style="width:100%;">
        <option value="human">Humanoide cru</option>
-       <option value="cat">Gato</option>
       </select>
      </div>
      <div class="slider-row">
-      <div class="slider-head"><span>Escala</span><span id="valAvatarScale">0.45x</span></div>
-      <input id="slAvatarScale" type="range" min="0.35" max="1.2" step="0.05" value="0.45" />
+      <div class="slider-head"><span>Escala</span><span id="valAvatarScale">1.00x</span></div>
+      <input id="slAvatarScale" type="range" min="0.35" max="1.2" step="0.05" value="1" />
      </div>
     </div>
     <div>
@@ -739,25 +738,24 @@
   </div>
  </div>
  <script>window.__IS_STUDIO__ = true; window.__BAKE_WORKER_URL__ = '../src/worker/bake-worker.js';</script>
- <script src="../assets/voxels/voxel-data.js"></script>
+ <script src="../assets/voxels/props-data.js"></script>
  <script src="../src/engine/00-math-noise.js"></script>
  <script src="../src/engine/00-world-config.js"></script>
+ <script src="../src/engine/00b-events.js"></script>
+ <script src="../src/engine/00c-world-grid.js"></script>
  <script src="../src/engine/01-voxel-audio.js"></script>
  <script src="../src/engine/02-slice-baker.js"></script>
  <script src="../src/engine/02b-void.js"></script>
  <script src="../src/engine/02c-tile-worker.js"></script>
+ <script src="../src/engine/02d-prop-models.js"></script>
  <script src="../src/engine/03-terrain-sculptor.js"></script>
+ <script src="../src/engine/03b-props.js"></script>
  <script src="../src/engine/04-renderer.js"></script>
  <script src="../src/engine/05-humanoid.js"></script>
  <script src="../src/engine/06-fluids-weather.js"></script>
  <script src="../src/engine/07-physics-movement.js"></script>
  <script src="../src/engine/08-destruction-carry.js"></script>
- <script src="../src/terrain-world/01-assets-audio.js"></script>
- <script src="../src/terrain-world/02-geology.js"></script>
- <script src="../src/terrain-world/03-world-props.js"></script>
- <script src="../src/terrain-world/04-slice-baker.js"></script>
- <script src="../src/terrain-world/05-physics-fluids.js"></script>
- <script src="../src/terrain-world/06-renderer-loop.js"></script>
+ <script src="../src/engine/09-minimap-loop.js"></script>
  <script src="../src/studio/00-modeler.js"></script>
  <script src="../src/studio/00a-icons.js"></script>
  <script src="../src/studio/00b-sprite-import.js"></script>

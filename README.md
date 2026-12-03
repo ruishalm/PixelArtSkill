@@ -175,7 +175,7 @@ $$\frac{\partial T}{\partial t} = \alpha\,\nabla^2 T - \beta\,(\mathbf{W}\cdot\n
 
 ### 16. 3D Verlet Cloth, Banners & Ropes (`verletChains`)
 - **Position-Based Verlet Integration**:
-$$\mathbf{x}_{t+1} = \mathbf{x}_t + (\mathbf{x}_t - \mathbf{x}_{t-1})\,\gamma + \mathbf{a}\,\Delta t^2, \qquad \mathbf{a} = \mathbf{g} + \mathbf{W}(x,y,t)\,k_{\text{wind}} + \mathbf{F}_{\text{cat}}$$
+$$\mathbf{x}_{t+1} = \mathbf{x}_t + (\mathbf{x}_t - \mathbf{x}_{t-1})\,\gamma + \mathbf{a}\,\Delta t^2, \qquad \mathbf{a} = \mathbf{g} + \mathbf{W}(x,y,t)\,k_{\text{wind}} + \mathbf{F}_{\text{player}}$$
   Solved with 4 Gauss-Seidel distance-constraint iterations per step and rendered inside the Z-slice loop for true 3D occlusion.
 
 ---
@@ -241,8 +241,8 @@ PixelArtSkill/
 │   ├── cat-3d.html / .css
 │   └── chicken-3d.html / .css
 ├── scripts/                       # Portable Python generators & zero-dependency builders
-│   ├── generate_terrain_world.py  # src/engine/ + src/terrain-world/ → examples/terrain-world.html
-│   ├── generate_studio.py         # src/engine/ + src/terrain-world/ + src/studio/ → studio/index.html
+│   ├── generate_terrain_world.py  # src/engine/ + src/examples/terrain-world/ → examples/terrain-world.html
+│   ├── generate_studio.py         # src/engine/ + src/studio/ → studio/index.html (no sample code)
 │   ├── generate_mega_room.py      # src/examples/room-3d/ → examples/room-3d.html & index.html
 │   ├── generate_html.py           # src/examples/cat-3d/ → examples/cat-3d.html
 │   ├── generate_chicken_html.py   # src/examples/chicken-3d/ → examples/chicken-3d.html
@@ -254,10 +254,9 @@ PixelArtSkill/
 │   ├── generate_room.py           # Deprecated alias → redirects to generate_mega_room.py
 │   └── generate_full_3d_room.py   # Deprecated alias → redirects to generate_mega_room.py
 ├── src/                           # Modular JS, CSS & HTML shells
-│   ├── engine/                    # Shared 2.5D engine (00..08: config, noise, audio, baker, sculptor, renderer, humanoid, fluids, physics, destruction)
-│   ├── terrain-world/             # Vale Felino 3D world configuration, geology, props & loop (shell.html + css + 01..06)
+│   ├── engine/                    # Shared 2.5D engine (00..09: config, events, world grid, audio, baker, props, renderer, humanoid, fluids, physics, destruction, loop); generic `player`, avatar registry & engine events
 │   ├── studio/                    # Voxel 3D Studio modeler, brushes, regen/undo & publisher (shell.html + css + 00..03)
-│   └── examples/                  # Modular sources for room-3d/, cat-3d/ & chicken-3d/
+│   └── examples/                  # Modular sources for terrain-world/ (Vale Felino: cat avatar, valley map, waterfall, gameplay via engine events), room-3d/, cat-3d/ & chicken-3d/
 ├── tests/
 │   └── test_physics_invariants.py # Automated suite: voxel packs, modular builds, JS syntax, EOL & physics invariants
 └── assets/
@@ -278,7 +277,7 @@ Milestone tracker for the **mathematical voxel physics** lab in Pure HTML5 Canva
 - [x] **Granular Matter & Incremental Dirty-Rect Re-Bake**: sand (`MAT_SAND`) and snow (`MAT_PEAK`) with dynamic angle-of-repose relaxation (`talus = 2`/`3` in `relaxGranularBox`), impact footprints, and digging (`KeyR` / `tool_hoe`), updating only the dirty rectangle in `terrainSlices[z]` via `rebakeTerrainDirtyRect`.
 - [x] **Cloth, Ropes & Hanging Bridges (Verlet Integration)**: 3D node chains (`verletChains` — Village festive garland, Torii ribbons, Lighthouse pennant, and Sakura vine) coupled to `WindField` and `Character` push, rendered per Z-slice with real 3D occlusion.
 - [ ] **Chunk Streaming (`Web Worker` + `OffscreenCanvas`)**: optional for continuous open worlds larger than `1080×1080`, keeping only a `3×3` window of pre-baked chunks in RAM at 60 FPS.
-- [x] **Modular Engine (`src/engine/`) & Browser Visual Studio (`studio/index.html`)**: shared engine modules (`00-math-noise`, `00-world-config`, `01-voxel-audio`, `02-slice-baker`, `03-terrain-sculptor`, `04-renderer`, `05-humanoid`, `06-fluids-weather`, `07-physics-movement`, `08-destruction-carry`), modularized examples (`src/examples/` + `src/terrain-world/`), and a zero-dependency in-browser Studio (terrain/sand/water/wind/flow brushes, procedural/hybrid/manual modes, voxel slice modeler, live physics sliders, `.json` export/import, and one-click standalone `.html` publishing).
+- [x] **Modular Engine (`src/engine/`) & Browser Visual Studio (`studio/index.html`)**: shared engine modules (`00-math-noise`, `00-world-config`, `01-voxel-audio`, `02-slice-baker`, `03-terrain-sculptor`, `04-renderer`, `05-humanoid`, `06-fluids-weather`, `07-physics-movement`, `08-destruction-carry`), modularized examples (`src/examples/`, including the Vale Felino sample in `src/examples/terrain-world/` built on engine events), and a zero-dependency in-browser Studio (terrain/sand/water/wind/flow brushes, procedural/hybrid/manual modes, voxel slice modeler, live physics sliders, `.json` export/import, and one-click standalone `.html` publishing).
 
 ---
 

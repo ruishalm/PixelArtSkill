@@ -28,9 +28,7 @@
     function equipTool(toolId, quiet = false) {
       if (!TOOLS_META[toolId]) return;
       equippedTool = toolId;
-      const btnTool = document.getElementById('btnTool');
-      if (btnTool) btnTool.textContent = TOOLS_META[toolId].label;
-      if (!quiet) playerSay('Equipado: ' + TOOLS_META[toolId].label, 95);
+      emitEngine('toolEquipped', { toolId, quiet });
     }
 
     function spawnDebrisDrops(wx, wy, wz, modelKey, count, biasDx = 0, biasDy = 0, vzMin = 95, vzMax = 145) {
@@ -153,7 +151,7 @@
         bestTarget.vy += fy * 38;
       }
 
-      // 3ª Lei de Newton (Ação e Reação): leve recuo do gato na direção oposta ao golpe
+      // 3ª Lei de Newton (Ação e Reação): leve recuo do jogador na direção oposta ao golpe
       const rawDx = bestTarget.wx - player.x;
       const rawDy = bestTarget.wy - player.y;
       const rawLen = Math.hypot(rawDx, rawDy) || 1;
@@ -215,7 +213,7 @@
           });
           destructStats.choppedCount++;
         } else if (d.mode === 'crumble') {
-          if (bestTarget.isDamBoulder) {
+          if (bestTarget.shatterOnCrumble) { // some inteiro (ex.: rocha que segura uma represa)
             bestTarget.destroyed = true;
             bestTarget.isPlatform = false;
             bestTarget.isFire = false;
@@ -226,8 +224,8 @@
             spawnParticles(bestTarget.wx, bestTarget.wy, bestTarget.wz + 6, 28, d.colors, 58, { grav: 240, life: 0.80 });
             spawnParticles(bestTarget.wx, bestTarget.wy, bestTarget.wz + 5, 18, ['#E0F2FE', '#FFFFFF', '#67E8F9'], 46, { grav: 150, vz: 32, life: 0.65 });
             spawnDebrisDrops(bestTarget.wx, bestTarget.wy, bestTarget.wz + 6, d.dropKey || 'stone_chunk', d.drops, dirX, dirY, 95, 145);
-            rebuildWaterfallBlocks();
             refreshWaterObstaclesCache();
+            emitEngine('propCrumbled', { prop: bestTarget, shattered: true });
             destructStats.crumbledCount++;
           } else {
             const baseH = d.zCut * bestTarget.scale;
@@ -253,11 +251,8 @@
             sfxCrumble();
             spawnParticles(bestTarget.wx, bestTarget.wy, bestTarget.wz + baseH + 4, 22, d.colors, 52, { grav: 240, life: 0.75 });
             spawnDebrisDrops(bestTarget.wx, bestTarget.wy, bestTarget.wz + baseH + 3, d.dropKey || 'stone_chunk', d.drops, dirX, dirY, 95, 145);
-            if (bestTarget.modelKey === 'boulder_large') {
-              rebuildWaterfallBlocks();
-              if (bestTarget.isDamBoulder) guideSpeak('dam_broken', 'Fluxo liberado! 💧', 120);
-            }
             refreshWaterObstaclesCache();
+            emitEngine('propCrumbled', { prop: bestTarget, shattered: false });
             destructStats.crumbledCount++;
           }
         } else if (d.mode === 'trim') {
@@ -355,7 +350,7 @@
       best.vx = 0; best.vy = 0; best.vz = 0;
       best.life = Math.max(best.life, 30);
       carriedDrop = best;
-      playerSay('Peguei!', 70);
+      emitEngine('pickedUp', { drop: best });
     }
 
     function throwCarriedItem() {
@@ -395,7 +390,7 @@
       const modelH = p.model.count * p.scale;
       const maxBrushDz = modelH + 4;
 
-      // Cat brush interference
+      // Jogador roçando a folhagem
       const cdx = p.wx - player.x;
       const cdy = p.wy - player.y;
       const cd = Math.hypot(cdx, cdy);
@@ -637,7 +632,7 @@
           }
           dr.inWater = false;
         }
-        if (!dc || (!window.__IS_STUDIO__ && dr.y > 860)) dr.life = Math.min(dr.life, 0.5);
+        if (!dc) dr.life = Math.min(dr.life, 0.5);
       } else {
         // Gatinho empurra troncos/pedras na margem para dentro da água!
         const dPlayerDr = Math.hypot(dr.x - player.x, dr.y - player.y);
@@ -679,9 +674,7 @@
           dr.vy = flow.vy;
           injectWaterRipple(dr.x, dr.y, 1.4, 2);
           spawnParticles(dr.x, dr.y, dr.z + 1, 6, ['#93C5FD', '#FFFFFF'], 24);
-          if (Math.hypot(dr.x - player.x, dr.y - player.y) < 140) {
-            guideSpeak('archimedes', 'Eureka! A água desloca! 🛁', 135);
-          }
+          emitEngine('debrisSplash', { drop: dr });
         } else {
           const effGroundZ = dcInCave ? dc.caveFloor : dc.h;
           if ((dcInCave || !isWetMat(dc.mat)) && dr.z <= effGroundZ) {

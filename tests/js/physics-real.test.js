@@ -15,7 +15,7 @@ function test(name, fn) {
 const ARENA_SRC = `
   hmap.fill(0); matMap.fill(MAT_GRASS); waterDepth.fill(0); standableMap.fill(1);
   cliffMask.fill(0); cliffTopMap.fill(0); caveFloor.fill(-32768); caveCeil.fill(-32768); voidMask.fill(0);
-  for (const a of [props, foliageProps, propColliders, platformColliders, fishes, npcs, toolPickups,
+  for (const a of [props, foliageProps, propColliders, platformColliders, collectibles, npcs, toolPickups,
                    fallingBodies, debrisDrops, particles, floatingItems, bridges, verletChains, windImpulses]) a.length = 0;
   turn = 0; targetTurn = 0;
   for (const k of Object.keys(keys)) keys[k] = false;

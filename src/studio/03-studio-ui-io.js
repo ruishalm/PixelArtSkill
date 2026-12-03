@@ -23,7 +23,7 @@
         document.getElementById('btnModeEdit').className = 'mode-btn';
         document.getElementById('btnModeTest').className = 'mode-btn active-test';
         const safe = S.findSafeSpawnNear(camX, camY);
-        teleportToWorld(safe.x, safe.y, document.body.classList.contains('player') ? null : 'Testando cena! 🐱', safe.z);
+        teleportToWorld(safe.x, safe.y, document.body.classList.contains('player') ? null : 'Testando cena! 🧪', safe.z);
         document.getElementById('helpPill').textContent = document.body.classList.contains('play-only')
           ? 'WASD anda • Espaço pula • Scroll: Zoom • F quebra/arremessa • G pega/solta • Q/E gira'
           : 'Testar: WASD anda • Espaço pula • Scroll: Zoom • F quebra/arremessa • G pega/solta • Volte p/ Editar';
@@ -64,13 +64,13 @@
       };
       // raio/força do pincel: 01d-tools.js (S.setBrush, slider + número sem limite)
 
-      // Avatar de teste: humanoide (escala 1.0) ou gato em escala realista (0.45)
+      // Avatar de teste: humanoide cru ou um avatar 'custom_*' feito no Modelador
       const avatarSel = document.getElementById('avatarSelect');
       const avatarScaleEl = document.getElementById('slAvatarScale');
       const avatarScaleVal = document.getElementById('valAvatarScale');
       function setAvatar(kind) {
         player.avatar = kind;
-        player.scale = kind === 'cat' ? 0.45 : 1.0;
+        player.scale = 1.0;
         avatarScaleEl.value = String(player.scale);
         avatarScaleVal.textContent = `${player.scale.toFixed(2)}x`;
       }
@@ -456,7 +456,7 @@
           seed: WORLD_SEED,
           baseKind: baseKindSel ? baseKindSel.value : 'island',
           generationMode: genModeSel ? genModeSel.value : 'hybrid',
-          avatar: player.avatar || 'cat',
+          avatar: player.avatar || 'human',
           avatarScale: player.scale,
           tuning: { ...ENGINE_TUNING, gravity: GRAVITY },
           customScript: currentCustomScript,

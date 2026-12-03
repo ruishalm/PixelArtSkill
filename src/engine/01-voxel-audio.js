@@ -140,15 +140,14 @@
     const sfxJump = () => playTone(310, 620, 0.14, 'triangle', 0.08);
     const sfxLand = () => playTone(160, 85, 0.07, 'sine', 0.05);
     const sfxBlocked = () => playTone(180, 110, 0.11, 'square', 0.04);
-    const sfxFish = () => {
+    const sfxCollect = () => {
       playTone(523.25, 783.99, 0.12, 'triangle', 0.09);
       setTimeout(() => playTone(783.99, 1046.5, 0.18, 'triangle', 0.09), 90);
     };
-    const sfxBiome = () => {
+    const sfxDiscover = () => {
       playTone(440, 659.25, 0.12, 'sine', 0.07);
       setTimeout(() => playTone(659.25, 880, 0.16, 'sine', 0.07), 85);
     };
-    const sfxMeow = () => playTone(660, 490, 0.16, 'sine', 0.07);
     const sfxChop = () => {
       playTone(210, 75, 0.09, 'triangle', 0.10);
       setTimeout(() => playTone(140, 55, 0.07, 'square', 0.05), 20);

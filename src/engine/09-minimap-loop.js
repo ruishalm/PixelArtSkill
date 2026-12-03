@@ -1,8 +1,8 @@
     // =========================================================================
-    // 11. MINIMAPA TOPOGRÁFICO ORGÂNICO (1080×1080 passo 9 -> 120×120)
+    // ENGINE: MINIMAPA TOPOGRÁFICO (grade inteira -> 120×120), opcional (#minimapCanvas)
     // =========================================================================
     const mmCanvas = document.getElementById('minimapCanvas');
-    const mmCtx = mmCanvas.getContext('2d');
+    const mmCtx = mmCanvas ? mmCanvas.getContext('2d') : null;
     const MM_RES = 120;
     const mmBase = document.createElement('canvas');
     mmBase.width = MM_RES;
@@ -58,15 +58,14 @@
         mmBaseCtx.fillRect(x0, y0, bw, bh);
       }
     }
-    if (!window.__IS_STUDIO__) bakeMinimapBase();
-
     function drawMinimap() {
+      if (!mmCtx) return;
       mmCtx.imageSmoothingEnabled = false;
       mmCtx.drawImage(mmBase, 0, 0, 120, 120);
 
       const toMm = (w) => (w / VOX + HALF_GRID) * (120 / mw);
 
-      for (const f of fishes) {
+      for (const f of collectibles) {
         if (f.collected) continue;
         mmCtx.fillStyle = '#FACC15';
         mmCtx.fillRect(Math.round(toMm(f.wx)) - 1, Math.round(toMm(f.wy)) - 1, 3, 3);
@@ -98,8 +97,9 @@
     }
 
     // =========================================================================
-    // 12. LOOP PRINCIPAL + TELEMETRIA FPS & HOOKS DE DEBUG/TESTE
+    // ENGINE: LOOP PRINCIPAL + TELEMETRIA FPS & HOOKS DE DEBUG/TESTE
     // =========================================================================
+    let STARTUP_MS = 0; // o jogo mede o tempo de geração e grava aqui
     let lastTime = performance.now();
     let fpsAccum = 0;
     let fpsFrames = 0;
@@ -141,10 +141,10 @@
         selfAngle: player.selfAngle, turn,
         maxJumpReached: player.maxJumpReached,
         obstacleHint: player.obstacleHint,
-        obstacleLabel: player.obstacleLabel,
+        obstacleKind: player.obstacleKind,
+        obstacleDz: player.obstacleDz,
         speech: player.speech ? player.speech.text : null,
-        collectedFish: fishes.filter(f => f.collected).length,
-        visitedBiomes: Array.from(visitedBiomes),
+        collected: collectibles.filter(f => f.collected).length,
         viewport: { viewW, viewH, LOW_W, LOW_H, pixelScale, camZoom, dpr }
       }),
       setPlayerWorld: (wx, wy, z = null) => {
@@ -158,22 +158,12 @@
       getBridgeAt: (wx, wy) => getBridgeAt(wx, wy),
       getBridgeDeckZ: (br, wx, wy) => getBridgeDeckZ(br, wx, wy),
       getBridges: () => bridges,
-      getFishes: () => fishes,
-      getRuinsCoords: () => ({
-        approachSouth: { wx: -285, wy: 562, z: getHeightAt(-285, 562) },
-        monoliths: [
-          { name: 'A', wx: -420, wy: 495, halfW: 30, halfD: 26, targetZ: 6,  topZ: getHeightAt(-420, 495), southApproach: { wx: -420, wy: 562, z: getHeightAt(-420, 562) } },
-          { name: 'B', wx: -285, wy: 495, halfW: 30, halfD: 26, targetZ: 16, topZ: getHeightAt(-285, 495), southApproach: { wx: -285, wy: 562, z: getHeightAt(-285, 562) } },
-          { name: 'C', wx: -150, wy: 495, halfW: 30, halfD: 26, targetZ: 32, topZ: getHeightAt(-150, 495), southApproach: { wx: -150, wy: 562, z: getHeightAt(-150, 562) } },
-          { name: 'D', wx: -15,  wy: 495, halfW: 30, halfD: 26, targetZ: 48, topZ: getHeightAt(-15,  495), southApproach: { wx: -15,  wy: 562, z: getHeightAt(-15,  562) } }
-        ]
-      }),
+      getCollectibles: () => collectibles,
       setTurn: (rad) => { turn = rad; targetTurn = rad; },
       triggerJump: () => { player.jumpBuffer = 0.14; },
       speak: (text) => { playerSay(text, 240); },
       sampleWind: (wx, wy, t = fluidTime) => sampleWind(wx, wy, t),
       sampleWaterFlow: (wx, wy) => sampleWaterFlow(wx, wy),
-      getWaterfallSplitStats: () => getWaterfallSplitStats(),
       getStreamlineStats: () => {
         let total = 0;
         let deflectedCount = 0;

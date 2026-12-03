@@ -1,11 +1,11 @@
     // =========================================================================
-    // 7. ESTADO DO GATO, FÍSICA CONTÍNUA EM MICRO-VOXELS & TRAVEL
+    // 7. ESTADO DO JOGADOR, FÍSICA CONTÍNUA EM MICRO-VOXELS & TRAVEL
     // =========================================================================
-    const SPAWN_X = window.__IS_STUDIO__ ? 0 : -330;
-    const SPAWN_Y = window.__IS_STUDIO__ ? 0 : 90;
+    // Ponto de nascimento: o jogo muda com setPlayerSpawn() antes de começar
+    const playerSpawn = { x: 0, y: 0 };
     const player = {
-      x: SPAWN_X,
-      y: SPAWN_Y,
+      x: 0,
+      y: 0,
       z: 0,
       vz: 0,
       groundZ: 0,
@@ -18,27 +18,18 @@
       isWalking: false,
       idleTimer: 0,
       scale: 1.0,
-      skinIdx: 0,
-      hatIdx: 0,
+      avatar: 'human', // ver registerAvatarRenderer (00b-events.js)
       speech: null,
-      lastSafeX: SPAWN_X,
-      lastSafeY: SPAWN_Y,
+      lastSafeX: 0,
+      lastSafeY: 0,
       lastSafeZ: 0,
       maxJumpReached: 0,
+      // Sensor à frente: hint = 'ok' | 'shallow' | 'jump' | 'high' | 'water';
+      // kind detalha (limit, railing, water, lowCave, wall, solid, shallow, ramp, free, step, cliff); dz = desnível
       obstacleHint: 'ok',
-      obstacleLabel: '✅ Caminho Livre'
+      obstacleKind: 'free',
+      obstacleDz: 0
     };
-
-
-    const visitedBiomes = new Set(['vila']);
-    let toastTimer = null;
-    function showBiomeToast(name) {
-      const el = document.getElementById('biomeToast');
-      el.textContent = `🗺️ Descoberto: ${name}!`;
-      el.classList.add('show');
-      if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
-    }
 
     const particles = [];
     // Partículas seguem o vento com arrasto linear: dv/dt = k·(W·ganho − v).
@@ -288,8 +279,7 @@
       const probeBr = getBridgeAt(probeX, probeY);
 
       if (!c) {
-        player.obstacleHint = 'high';
-        player.obstacleLabel = '⛔ Limite do Vale';
+        setObstacle('high', 'limit', 0);
         return;
       }
       if (curBr && curBr.hasRailings) {
@@ -299,8 +289,7 @@
             ? (probeY < curBr.yMin + 3.2 || probeY > curBr.yMax - 3.2)
             : (probeX < curBr.xMin + 3.2 || probeX > curBr.xMax - 3.2);
           if (hitsRailing) {
-            player.obstacleHint = 'jump';
-            player.obstacleLabel = '🪵 Corrimão da Ponte';
+            setObstacle('jump', 'railing', 0);
             return;
           }
         }
@@ -309,21 +298,18 @@
       const onProbeBr = probeBr && player.groundZ >= getBridgeDeckZ(probeBr, probeX, probeY) - AUTO_STEP_MAX - 1;
       const onProbeCave = c.hasCave && player.groundZ < c.caveCeil - 4;
       if (!onProbeBr && !onProbeCave && c.mat === MAT_WATER) {
-        player.obstacleHint = 'water';
-        player.obstacleLabel = '💧 Água Intransponível';
+        setObstacle('water', 'water', 0);
         return;
       }
       if (onProbeCave && c.caveCeil - c.caveFloor < 10 * S) {
-        player.obstacleHint = 'high';
-        player.obstacleLabel = '⛔ Caverna Muito Baixa';
+        setObstacle('high', 'lowCave', 0);
         return;
       }
 
       for (const sc of propColliders) {
         if (sc.disabled) continue;
         if (player.groundZ < sc.baseZ + sc.colH - 1.5 && isPointInPropCollider(probeX, probeY, sc, 3.2 * S)) {
-          player.obstacleHint = 'high';
-          player.obstacleLabel = sc.shape === 'box' ? '🏠 Parede / Estrutura' : '🌲 Obstáculo Sólido';
+          setObstacle('high', sc.shape === 'box' ? 'wall' : 'solid', 0);
           return;
         }
       }
@@ -344,18 +330,20 @@
       const curCell = getCellAt(player.x, player.y);
       const onCurBr = curBr && player.groundZ >= getBridgeDeckZ(curBr, player.x, player.y) - AUTO_STEP_MAX - 1;
       if (curCell && curCell.mat === MAT_SHALLOW && !onCurBr && player.onGround && dz <= AUTO_STEP_MAX) {
-        player.obstacleHint = 'shallow';
-        player.obstacleLabel = '💧 Água Rasa (Molhando as Patas!)';
+        setObstacle('shallow', 'shallow', dz);
       } else if (dz <= AUTO_STEP_MAX) {
-        player.obstacleHint = 'ok';
-        player.obstacleLabel = dz > 0.5 ? '✅ Rampa Suave (≤0.35H)' : '✅ Caminho Livre';
+        setObstacle('ok', dz > 0.5 ? 'ramp' : 'free', dz);
       } else if (dz <= PLAYER_HEIGHT * 2.0 + 0.5) {
-        player.obstacleHint = 'jump';
-        player.obstacleLabel = `🦘 Degrau ${Math.round(dz)}u — Espaço p/ Pular!`;
+        setObstacle('jump', 'step', dz);
       } else {
-        player.obstacleHint = 'high';
-        player.obstacleLabel = `⛔ Paredão ${Math.round(dz)}u (> 2×H)`;
+        setObstacle('high', 'cliff', dz);
       }
+    }
+
+    function setObstacle(hint, kind, dz) {
+      player.obstacleHint = hint;
+      player.obstacleKind = kind;
+      player.obstacleDz = dz;
     }
 
     // =========================================================================
@@ -507,8 +495,8 @@
         pickOrDropItem();
       } else if (code === 'KeyC') {
         resetPlayerToSpawn();
-      } else if (code === 'KeyM') {
-        if (typeof triggerMeow === 'function') triggerMeow();
+      } else {
+        emitEngine('keydown', { code });
       }
     });
     window.addEventListener('keyup', (e) => {
@@ -522,7 +510,8 @@
       btn.addEventListener('pointercancel', () => { keys[k] = false; });
       btn.addEventListener('pointerleave',  () => { keys[k] = false; });
     });
-    document.getElementById('btnTouchJump').addEventListener('pointerdown', (e) => {
+    const btnTouchJump = document.getElementById('btnTouchJump');
+    if (btnTouchJump) btnTouchJump.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       player.jumpBuffer = 0.14;
     });
@@ -549,8 +538,14 @@
       if (msg) playerSay(msg, 125);
     }
 
+    function setPlayerSpawn(wx, wy, msg = null) {
+      playerSpawn.x = wx;
+      playerSpawn.y = wy;
+      playerSpawn.msg = msg;
+    }
+
     function resetPlayerToSpawn() {
-      teleportToWorld(SPAWN_X, SPAWN_Y, 'De volta à Vila! 🏡');
+      teleportToWorld(playerSpawn.x, playerSpawn.y, playerSpawn.msg || null);
     }
 
     let isDraggingCam = false;
@@ -755,14 +750,10 @@
         }
 
         if (!moved && blockedNow && blockedCooldown <= 0) {
-          if (blockedNow.reason === 'water') {
-            playerSay('Miau! Água não! 💦', 95);
+          if (blockedNow.reason === 'water' || blockedNow.reason === 'high') {
             sfxBlocked();
-            blockedCooldown = 0.85;
-          } else if (blockedNow.reason === 'high') {
-            playerSay('Muito alto! (>2×H) 😿', 95);
-            sfxBlocked();
-            blockedCooldown = 0.95;
+            blockedCooldown = blockedNow.reason === 'water' ? 0.85 : 0.95;
+            emitEngine('blocked', { reason: blockedNow.reason });
           }
         }
       }
@@ -849,7 +840,7 @@
         const fellOut = overVoid ? player.z < -70
           : (!cc0 ? player.z < -2.5 : (isWetMat(cc0.mat) ? player.z < -2.5 : player.z < Math.min(-2.5, cc0.h - 12)));
         if (fellOut || hitHighWater) {
-          if (overVoid) { player.hurtTimer = 1.0; playerSay('Caí no abismo! 🌀', 110); }
+          if (overVoid) player.hurtTimer = 1.0;
           const inWater = !supInCave && sup.centerCell && sup.centerCell.mat === MAT_WATER;
           const splashX = player.x;
           const splashY = player.y;
@@ -861,12 +852,12 @@
             player.z = player.lastSafeZ + 2;
             player.hurtTimer = 1.0;
             sfxBlocked();
-            playerSay('Splash! De volta à margem! 💦', 110);
             spawnParticles(player.x, player.y, player.z + 2, 10, ['#93C5FD', '#FFFFFF'], 32);
             injectWaterRipple(splashX, splashY, 2.2, 2);
           } else {
             player.z = player.lastSafeZ;
           }
+          emitEngine('fellOut', { overVoid, inWater: !!inWater });
         }
       }
 
@@ -900,7 +891,7 @@
           if (driftY !== 0 && !checkCollisionAt(player.x, player.y + driftY, player.z, true).blocked) player.y += driftY;
         }
         if (player.isWalking) {
-          guideSpeak('shallow_wade', 'Partindo a correnteza! 🌊', 125);
+          emitEngine('wade', {});
           if (shallowRippleTimer <= 0) {
             shallowRippleTimer = 0.04;
             injectWaterRipple(player.x, player.y, 0.75, 2);
@@ -927,66 +918,26 @@
             spawnParticles(player.x, player.y, player.z + 2, 2, ['#4DB848', '#8BE064'], 14);
           }
         }
-        if (!visitedBiomes.has(curCell.biomeKey)) {
-          visitedBiomes.add(curCell.biomeKey);
-          sfxBiome();
-          showBiomeToast(curCell.biome);
-        }
       }
 
-      // Coleta dos 20 Peixes Dourados
+      // Coletáveis: a engine só marca; o jogo reage no evento 'collect'
       let collectedCount = 0;
-      for (const f of fishes) {
-        if (f.collected) {
-          collectedCount++;
-          continue;
-        }
+      for (const f of collectibles) if (f.collected) collectedCount++;
+      for (const f of collectibles) {
+        if (f.collected) continue;
         const dx = player.x - f.wx;
         const dy = player.y - f.wy;
         const dz = Math.abs(player.z - f.baseZ);
         if (Math.hypot(dx, dy) < 13 && dz < 14) {
           f.collected = true;
           collectedCount++;
-          sfxFish();
-          playerSay(`Peixinho! (${collectedCount}/${fishes.length}) 🐟✨`, 135);
-          spawnParticles(f.wx, f.wy, f.baseZ + 6, 16, ['#FBBF24', '#FEF08A', '#F97316', '#FFFFFF'], 44);
+          sfxCollect();
+          emitEngine('collect', { item: f, collected: collectedCount, total: collectibles.length });
         }
       }
-      document.getElementById('fishCounter').textContent = `🐟 ${collectedCount} / ${fishes.length}`;
-      document.getElementById('biomeCounter').textContent = `🗺️ ${visitedBiomes.size} / 8`;
 
       updateObstacleSensor(moveWorldX, moveWorldY);
-      document.getElementById('biomeLabel').textContent = curCell ? curCell.biome : 'Vale Felino';
-      document.getElementById('statElev').textContent = `Chão: Z=${Math.round(player.groundZ)} | Gato: Z=${Math.round(player.z)}`;
-      const obsEl = document.getElementById('statObstacle');
-      obsEl.textContent = player.obstacleLabel;
-      obsEl.className = 'obstacle-chip obs-' + player.obstacleHint;
-
       refreshWaterObstaclesCache();
-
-      // Pétalas/itens flutuantes no poço da cachoeira e correnteza do rio até o dreno no mar sul (Vale Felino)
-      if (!window.__IS_STUDIO__) {
-        floatingSpawnAccum += dt;
-        const nearWaterfall = Math.hypot(camX - 232, camY + 495) < 480;
-        const spawnInterval = nearWaterfall ? 0.28 : 0.55;
-        if (floatingSpawnAccum >= spawnInterval) {
-          floatingSpawnAccum = 0;
-          if (floatingItems.length < 64) {
-            spawnFloatingPetal(
-              232 + (Math.random() - 0.5) * 14,
-              -495 + (Math.random() - 0.5) * 14,
-              null,
-              -2
-            );
-            if (Math.hypot(camX - 118, camY - 220) < 420) {
-              spawnFloatingPetal(134 + (Math.random() - 0.5) * 32, 165 + (Math.random() - 0.5) * 14, null, -2);
-            }
-            if (Math.hypot(camX - 132, camY + 80) < 420) {
-              spawnFloatingPetal(126 + (Math.random() - 0.5) * 32, -130 + (Math.random() - 0.5) * 14, null, -2);
-            }
-          }
-        }
-      }
 
       for (let i = floatingItems.length - 1; i >= 0; i--) {
         const f = floatingItems[i];
@@ -999,7 +950,7 @@
         if (fc && isWetMat(fc.mat)) {
           f.z = waterSurfZ(fc) + wave.u * 1.1;
         }
-        if (f.y > 820 || flow.speed < 0.8 || !fc || !isWetMat(fc.mat)) {
+        if (flow.speed < 0.8 || !fc || !isWetMat(fc.mat)) {
           f.life -= dt * 1.2;
         }
         if (f.life <= 0) floatingItems.splice(i, 1);
@@ -1049,7 +1000,8 @@
         if (dist < 14 && dz < 16) {
           if (!pk.inside && equippedTool !== pk.toolId) {
             equipTool(pk.toolId);
-            sfxBiome();
+            sfxCollect();
+            emitEngine('toolPickup', { toolId: pk.toolId });
             spawnParticles(pk.wx, pk.wy, pk.baseZ + 8, 10, ['#FDE68A', '#FFFFFF', '#94A3B8'], 28);
           }
           pk.inside = true;
@@ -1114,10 +1066,11 @@
             }
           }
         }
-        if (!window.__IS_STUDIO__) stepWaterfallSim(1 / 30, true);
+        emitEngine('fixedStep', { dt: 1 / 30 });
         stepAutoWaterfallsAndSprings(true);
         stepWaveBuffer();
       }
       stepThermodynamics(dt);
       stepVerletChains(dt);
+      emitEngine('update', { dt, cell: sup.centerCell });
     }

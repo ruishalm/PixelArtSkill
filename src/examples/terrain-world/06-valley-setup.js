@@ -1,15 +1,8 @@
     // =========================================================================
-    // 7B. CONFIGURAÇÃO DO VALE FELINO: SPAWN, TRAVEL, LOGS, VERLET & HUD
+    // VALE FELINO: SPAWN, VIAGEM RÁPIDA, TRONCOS, VERLET & BOTÕES DO HUD
     // =========================================================================
-    {
-      const spawnH = getHeightAt(SPAWN_X, SPAWN_Y) || 0;
-      player.z = spawnH;
-      player.groundZ = spawnH;
-      player.lastSafeZ = spawnH;
-      player.maxJumpReached = spawnH;
-      camZ = spawnH;
-      syncWaveOrigin();
-    }
+    setPlayerSpawn(VALLEY_SPAWN.x, VALLEY_SPAWN.y, 'De volta à Vila! 🏡');
+    teleportToWorld(VALLEY_SPAWN.x, VALLEY_SPAWN.y);
 
     const TRAVEL_SPOTS = [
       { wx: -330, wy: 90,   label: '🏡 Vila da Clareira' },
@@ -27,20 +20,16 @@
     ];
     let travelIdx = 0;
 
-    if (!window.__IS_STUDIO__) {
-      rebuildWaterfallBlocks();
-      for (let i = 0; i < 70; i++) {
-        stepWaterfallSim(1 / 30, false);
-      }
-      initFlowStreaks();
+    rebuildWaterfallBlocks();
+    for (let i = 0; i < 70; i++) {
+      stepWaterfallSim(1 / 30, false);
     }
+    initFlowStreaks();
 
-    if (!window.__IS_STUDIO__) {
-      spawnPushableLog(86, 248, 0.4);     // Tronco empurrável na margem do vau do Rio (perto da Vila)
-      spawnPushableLog(-618, -585, 0.8);  // Tronco empurrável na borda do Lago Zen
-    }
+    spawnPushableLog(86, 248, 0.4);     // Tronco empurrável na margem do vau do Rio (perto da Vila)
+    spawnPushableLog(-618, -585, 0.8);  // Tronco empurrável na borda do Lago Zen
 
-    if (!window.__IS_STUDIO__) {
+    {
       // 1. Varal de bandeirinhas na Vila (entre Cabana 2 e o toco/poste)
       createVerletChain(-214, 210, 34, -262, 153, 22, 14, { pinEnd: true, segLen: 5.8, windScale: 1.35, kind: 'garland' });
       // 2. Fitas do Portal Torii no Jardim Zen
@@ -61,6 +50,9 @@
         }
       }
     }
+
+    const btnToolInit = document.getElementById('btnTool');
+    if (btnToolInit) btnToolInit.textContent = TOOLS_META[equippedTool].label;
 
     const btnSkin = document.getElementById('btnSkin');
     const btnHat = document.getElementById('btnHat');
@@ -103,5 +95,5 @@
       travelIdx = (travelIdx + 1) % TRAVEL_SPOTS.length;
       const spot = TRAVEL_SPOTS[travelIdx];
       teleportToWorld(spot.wx, spot.wy, spot.label);
-      sfxBiome();
+      sfxDiscover();
     });

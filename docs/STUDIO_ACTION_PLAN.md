@@ -8,15 +8,15 @@
 
 ### O que temos hoje (após modularização completa)
 - **`src/engine/` (10 módulos compartilhados):** `00-math-noise.js`, `00-world-config.js`, `01-voxel-audio.js`, `02-slice-baker.js`, `03-terrain-sculptor.js`, `04-renderer.js`, `05-humanoid.js`, `06-fluids-weather.js`, `07-physics-movement.js`, `08-destruction-carry.js`.
-- **`src/terrain-world/` (`shell.html`, `terrain-world.css`, `01`..`06`):** geologia, props e loop do mostruário *Vale Felino 3D*, gerado em `examples/terrain-world.html` + `examples/terrain-world.css` + `assets/voxels/voxel-data.js` por `scripts/generate_terrain_world.py`.
-- **`src/studio/` (`shell.html`, `studio.css`, `00`..`03`):** Voxel 3D Studio completo (Editor de Mundo + Modelador Voxel por fatias + Publicador `.html` standalone), gerado em `studio/index.html` + `studio/studio.css` + `assets/voxels/voxel-data.js` por `scripts/generate_studio.py` (usando `window.__IS_STUDIO__ = true` para reutilizar a engine sem inicializar o mapa do Vale Felino).
+- **`src/examples/terrain-world/` (`shell.html`, `terrain-world.css`, `01`..`07`):** avatar do gato, terreno, props, cachoeira e regras do mostruário *Vale Felino 3D* (pendurados nos eventos da engine: `onEngine`, `registerAvatarRenderer`, `setWaterFlowFallback`), gerado em `examples/terrain-world.html` + `examples/terrain-world.css` + `assets/voxels/voxel-data.js` por `scripts/generate_terrain_world.py`.
+- **`src/studio/` (`shell.html`, `studio.css`, `00`..`03`):** Voxel 3D Studio completo (Editor de Mundo + Modelador Voxel por fatias + Publicador `.html` standalone), gerado em `studio/index.html` + `studio/studio.css` + `assets/voxels/props-data.js` por `scripts/generate_studio.py` (só engine + studio; não carrega nada do Vale Felino).
 - **`src/examples/` (`room-3d/`, `cat-3d/`, `chicken-3d/`):** todos os demais exemplos também foram modularizados em `shell.html` + `.css` + `.js` + `assets/voxels/*-voxel-data.js`, gerados por `generate_mega_room.py`, `generate_html.py` e `generate_chicken_html.py`.
 
 ### Arquitetura Alvo (Separação Limpa)
 ```mermaid
 flowchart TD
   E["src/engine/ (Núcleo Puro & Parametrizado)"]
-  W["src/terrain-world/ (Demo Vale Felino 3D)"]
+  W["src/examples/terrain-world/ (Demo Vale Felino 3D)"]
   S["src/studio/ (Voxel 3D Studio: Mundo + Modelador)"]
   A["assets/voxels/ (Biblioteca Base RLE/Base-36)"]
 
@@ -198,8 +198,8 @@ Implementado em `src/studio/shell.html`, `src/studio/studio.css` e `src/studio/0
 - **Login obrigatório (decidido):** sem modo "continuar sem login" online; só `file://`, HTML publicado e falha de carregamento do Firebase abrem sem login.
 - **Login Google não testado ponta a ponta:** depende de domínio autorizado em *Firebase Auth → Authorized domains* (`ruishalm.github.io`).
 - **Ícones emoji Unicode 13+ (🪣 🪵 🪨):** aparecem como quadrado vazio no Windows 10 (Segoe UI Emoji antiga) — trocar por emojis mais antigos ou ícones próprios.
-- **1A (resize em runtime sem reload) e desacoplamento completo de `generate_studio.py`:** `scripts/generate_studio.py` ainda inclui `src/terrain-world/*.js` para reaproveitar estruturas compartilhadas (`hmap`, `propModels`, `loop`), mas pula toda a inicialização do Vale Felino via `window.__IS_STUDIO__`.
-- **Verificação em navegador:** a suíte automatizada (`tests/test_physics_invariants.py`, 11/11) valida packs, builds, sintaxe JS combinada, links, invariantes matemáticos em Node e execução real do Modelador 8.1/8.2; inspeção visual manual interativa segue recomendada após alterações de UI.
+- **1A (resize em runtime sem reload):** pendente. O desacoplamento de `generate_studio.py` está feito: `hmap`, `propModels` e o loop vivem em `src/engine/` (`00c-world-grid.js`, `02d-prop-models.js`, `03b-props.js`, `09-minimap-loop.js`) e o Studio não inclui mais `src/examples/terrain-world/`.
+- **Verificação em navegador:** a suíte automatizada (`tests/test_physics_invariants.py`, 12/12, incluindo `tests/js/physics-real.test.js` e `tests/js/sample-valley.test.js` sobre o código real) valida packs, builds, sintaxe JS combinada, links, invariantes matemáticos em Node e execução real do Modelador 8.1/8.2; inspeção visual manual interativa segue recomendada após alterações de UI.
 
 ---
 

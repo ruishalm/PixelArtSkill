@@ -28,10 +28,10 @@
       TW.w = null; TW.state = 'none'; TW.pending.clear(); TW.inFlight = 0;
     }
     // Jogo exportado em .html único: os scripts estão embutidos (data-src); o Worker é montado em Blobs.
-    const TW_LIBS = ['00-math-noise.js', '00-world-config.js', '02-slice-baker.js', '02b-void.js', '03-terrain-sculptor.js', '02-geology.js'];
+    const TW_LIBS = ['00-math-noise.js', '00-world-config.js', '02-slice-baker.js', '02b-void.js', '03-terrain-sculptor.js', '00c-world-grid.js'];
     function twInlineUrls() {
       if (!window.__BAKE_WORKER_INLINE__ || typeof document === 'undefined' || typeof Blob === 'undefined') return null;
-      const byName = (n) => [...document.querySelectorAll('script[data-src]')].find((el) => el.dataset.src.endsWith(n) && (n !== '02-slice-baker.js' || el.dataset.src.includes('engine/')) && (n !== '02-geology.js' || el.dataset.src.includes('terrain-world/')));
+      const byName = (n) => [...document.querySelectorAll('script[data-src]')].find((el) => el.dataset.src.endsWith(n) && (n !== '02-slice-baker.js' || el.dataset.src.includes('engine/')));
       const libs = TW_LIBS.map(byName);
       const wk = document.querySelector('script[type="text/plain"][data-src$="bake-worker.js"]');
       if (libs.some((el) => !el) || !wk) return null;

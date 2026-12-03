@@ -90,11 +90,11 @@ class TestPixelArtSkill(unittest.TestCase):
             res = subprocess.run(['node', '--check', combined_js], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, f'Combined Terrain JS syntax error:\n{res.stderr}')
 
-        # Also check every individual module in src/engine/*.js and src/terrain-world/*.js
+        # Also check every individual module in src/engine/*.js and src/examples/terrain-world/*.js
         engine_modules = sorted(glob.glob(os.path.join(ROOT, 'src', 'engine', '*.js')))
-        modules = sorted(glob.glob(os.path.join(ROOT, 'src', 'terrain-world', '*.js')))
+        modules = sorted(glob.glob(os.path.join(ROOT, 'src', 'examples', 'terrain-world', '*.js')))
         self.assertGreaterEqual(len(engine_modules), 1)
-        self.assertEqual(len(modules), 6)
+        self.assertEqual(len(modules), 7)
         for mod in engine_modules + modules:
             res = subprocess.run(['node', '--check', mod], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, f'Syntax error in {mod}:\n{res.stderr}')
@@ -108,7 +108,7 @@ const vm = require('vm');
 const root = process.cwd();
 const voxelData = fs.readFileSync(path.join(root, 'assets/voxels/voxel-data.js'), 'utf8');
 const engineFiles = fs.readdirSync(path.join(root, 'src/engine')).filter(f => f.endsWith('.js')).sort();
-const worldFiles = fs.readdirSync(path.join(root, 'src/terrain-world')).filter(f => f.endsWith('.js')).sort();
+const worldFiles = fs.readdirSync(path.join(root, 'src/examples/terrain-world')).filter(f => f.endsWith('.js')).sort();
 
 const elements = new Map();
 function makeEl(id, extra = {}) {
@@ -169,7 +169,7 @@ sb.globalThis = sb; sb.window.document = sb.document;
 vm.createContext(sb);
 let code = voxelData + '\n';
 for (const f of engineFiles) code += fs.readFileSync(path.join(root, 'src/engine', f), 'utf8') + '\n';
-for (const f of worldFiles) code += fs.readFileSync(path.join(root, 'src/terrain-world', f), 'utf8') + '\n';
+for (const f of worldFiles) code += fs.readFileSync(path.join(root, 'src/examples/terrain-world', f), 'utf8') + '\n';
 vm.runInContext(code, sb);
 const dbg = sb.window.__TERRAIN_DEBUG__;
 assert.strictEqual(dbg.getState().viewport.camZoom, 1.0);
@@ -187,15 +187,22 @@ console.log('TERRAIN_WORLD_ZOOM_OK');
         self.assertEqual(res_tw.returncode, 0, f'Terrain-world zoom test failed:\n{res_tw.stderr}\n{res_tw.stdout}')
         self.assertIn('TERRAIN_WORLD_ZOOM_OK', res_tw.stdout)
 
-        # Verify all sfx*() calls across modules are defined in engine/01-voxel-audio.js
-        with open(os.path.join(ROOT, 'src', 'engine', '01-voxel-audio.js'), 'r', encoding='utf-8') as f:
-            assets_js = f.read()
-        defined_sfx = set(re.findall(r'const\s+(sfx[A-Za-z0-9_]+)\s*=', assets_js))
+        # Every sfx*() call is defined: the engine's in engine/01-voxel-audio.js, and the
+        # engine itself may only call those (a sample can add its own, e.g. the cat's sfxMeow)
+        def sfx_defined_in(paths):
+            out = set()
+            for pth in paths:
+                with open(pth, 'r', encoding='utf-8') as f:
+                    out |= set(re.findall(r'const\s+(sfx[A-Za-z0-9_]+)\s*=', f.read()))
+            return out
+        engine_sfx = sfx_defined_in([os.path.join(ROOT, 'src', 'engine', '01-voxel-audio.js')])
+        sample_sfx = engine_sfx | sfx_defined_in(modules)
         for mod in engine_modules + modules:
+            allowed = engine_sfx if mod in engine_modules else sample_sfx
             with open(mod, 'r', encoding='utf-8') as f:
                 code = f.read()
             for called in set(re.findall(r'\b(sfx[A-Za-z0-9_]+)\s*\(', code)):
-                self.assertIn(called, defined_sfx, f'Undefined SFX call {called}() in {mod}')
+                self.assertIn(called, allowed, f'Undefined SFX call {called}() in {mod}')
 
     def test_03_docs_hygiene(self):
         with open(os.path.join(ROOT, 'SKILL.md'), 'r', encoding='utf-8') as f:
@@ -215,12 +222,31 @@ console.log('TERRAIN_WORLD_ZOOM_OK');
         self.assertIn('KeyR', readme)
 
     def test_04_physics_and_math_invariants_in_node(self):
-        # Roda o código REAL da engine (src/engine + src/terrain-world) num sandbox vm do Node;
+        # Roda o código REAL da engine (só src/engine, sem o exemplo) num sandbox vm do Node;
         # ver tests/js/physics-real.test.js. Nada de fórmula recopiada no teste.
-        script = os.path.join(ROOT, 'tests', 'js', 'physics-real.test.js')
-        res = subprocess.run(['node', script], capture_output=True, text=True, cwd=ROOT)
-        self.assertEqual(res.returncode, 0, f'Engine physics tests failed:\n{res.stdout}\n{res.stderr}')
-        self.assertIn('ENGINE_PHYSICS_REAL_OK', res.stdout)
+        for name, marker in (('physics-real.test.js', 'ENGINE_PHYSICS_REAL_OK'), ('sample-valley.test.js', 'SAMPLE_VALLEY_OK')):
+            script = os.path.join(ROOT, 'tests', 'js', name)
+            res = subprocess.run(['node', script], capture_output=True, text=True, cwd=ROOT)
+            self.assertEqual(res.returncode, 0, f'{name} failed:\n{res.stdout}\n{res.stderr}')
+            self.assertIn(marker, res.stdout)
+
+    def test_04b_engine_has_no_sample_content(self):
+        # O gato e o mapa do Vale Felino vivem em src/examples/terrain-world; a engine e o Studio não os conhecem.
+        forbidden = [
+            r'\bcat\b', r'\bCAT_', r'catSkin', r'HAT_PRESETS', r'hatModels', r'sfxMeow', r'triggerMeow', r'Miau',
+            r'isDamBoulder', r'RIVER_SEGMENTS', r'\bWF_[A-Z]', r'golden_fish', r'Vale Felino', r'fishes\b', r'chickenModel',
+        ]
+        for path in sorted(glob.glob(os.path.join(ROOT, 'src', 'engine', '*.js'))):
+            with open(path, 'r', encoding='utf-8') as f:
+                code = f.read()
+            for pat in forbidden:
+                m = re.search(pat, code)
+                self.assertIsNone(m, f'{os.path.basename(path)} mentions sample content {pat!r}: ...{code[max(0, m.start() - 40):m.end() + 40] if m else ""}...')
+        with open(os.path.join(ROOT, 'studio', 'index.html'), 'r', encoding='utf-8') as f:
+            studio_html = f.read()
+        self.assertNotIn('src/examples/', studio_html, 'Studio must not load the Vale Felino sample')
+        self.assertNotIn('voxel-data.js', studio_html, 'Studio ships only the engine prop pack (props-data.js)')
+        self.assertNotIn('value="cat"', studio_html)
 
     def test_05_seeded_procedural_reproducibility(self):
         import generate_terrain_props as gtp
@@ -300,7 +326,7 @@ console.log('SEED_OK');
             committed_studio = os.path.join(ROOT, 'studio', 'index.html')
             self.assertTrue(os.path.isfile(committed_studio))
             self.assertEqual(self._assert_utf8_lf(committed_studio), raw, 'Committed studio/index.html is out of sync with generator')
-            voxel_data_js = os.path.join(ROOT, 'assets', 'voxels', 'voxel-data.js')
+            voxel_data_js = os.path.join(ROOT, 'assets', 'voxels', 'props-data.js')
             self.assertTrue(os.path.isfile(voxel_data_js))
             self._assert_utf8_lf(voxel_data_js)
 
@@ -442,7 +468,7 @@ const path = require('path');
 const vm = require('vm');
 
 const root = process.cwd();
-const mathCode = fs.readFileSync(path.join(root, 'src/engine/00-math-noise.js'), 'utf8');
+const mathCode = fs.readFileSync(path.join(root, 'src/engine/00-math-noise.js'), 'utf8') + ';' + fs.readFileSync(path.join(root, 'src/engine/00b-events.js'), 'utf8');
 const bakerCode = fs.readFileSync(path.join(root, 'src/engine/02-slice-baker.js'), 'utf8');
 const sculptorCode = fs.readFileSync(path.join(root, 'src/engine/03-terrain-sculptor.js'), 'utf8');
 const fluidsCode = fs.readFileSync(path.join(root, 'src/engine/06-fluids-weather.js'), 'utf8');
@@ -734,7 +760,7 @@ const path = require('path');
 const vm = require('vm');
 
 const root = process.cwd();
-const mathCode = fs.readFileSync(path.join(root, 'src/engine/00-math-noise.js'), 'utf8');
+const mathCode = fs.readFileSync(path.join(root, 'src/engine/00-math-noise.js'), 'utf8') + ';' + fs.readFileSync(path.join(root, 'src/engine/00b-events.js'), 'utf8');
 const bakerCode = fs.readFileSync(path.join(root, 'src/engine/02-slice-baker.js'), 'utf8');
 const sculptorCode = fs.readFileSync(path.join(root, 'src/engine/03-terrain-sculptor.js'), 'utf8');
 const rendererCode = fs.readFileSync(path.join(root, 'src/engine/04-renderer.js'), 'utf8');
@@ -856,13 +882,12 @@ const sandbox = {
   standableMap: new Uint8Array(mw * mh).fill(1),
   cliffTopMap: new Int16Array(mw * mh),
   props: [], foliageProps: [], propColliders: [], platformColliders: [],
-  fishes: [], npcs: [], toolPickups: [], fallingBodies: [], debrisDrops: [],
-  verletChains: [], catSkinModels: [{ paw: { count: 4, w: 4, h: 4, sheet: {} }, body: { count: 8, w: 8, h: 8, sheet: {} } }],
-  HAT_PRESETS: [{ id: 'none' }], hatModels: {}, TOOLS_META: { none: { modelKey: null } },
+  collectibles: [], npcs: [], toolPickups: [], fallingBodies: [], debrisDrops: [],
+  verletChains: [], TOOLS_META: { none: { modelKey: null } },
   PROP_COLLIDER_META: {},
   propModels: { wood_log: { count: 6, w: 6, h: 6, sheet: {} } },
   lastRustleCell: -1,
-  sfxJump(){}, sfxLand(){}, sfxBlocked(){}, sfxShallowStep(){}, sfxBiome(){}, sfxFish(){}, sfxChop(){}, sfxCrumble(){},
+  sfxJump(){}, sfxLand(){}, sfxBlocked(){}, sfxShallowStep(){}, sfxDiscover(){}, sfxCollect(){}, sfxChop(){}, sfxCrumble(){},
   addProp(){}, bakeMinimapBase(){},
   worldToGrid: (wx, wy) => ({ mx: Math.floor(wx / VOX + HALF_GRID), my: Math.floor(wy / VOX + HALF_GRID) }),
   getCellAt: (wx, wy) => {
@@ -1282,7 +1307,7 @@ const path = require('path');
 const vm = require('vm');
 
 const root = process.cwd();
-const mathCode = fs.readFileSync(path.join(root, 'src/engine/00-math-noise.js'), 'utf8');
+const mathCode = fs.readFileSync(path.join(root, 'src/engine/00-math-noise.js'), 'utf8') + ';' + fs.readFileSync(path.join(root, 'src/engine/00b-events.js'), 'utf8');
 const modelerCode = fs.readFileSync(path.join(root, 'src/studio/00-modeler.js'), 'utf8');
 
 const elements = new Map();

@@ -42,7 +42,7 @@
       // listas de objetos com coordenada de mundo (as que existirem nesta página)
       function entityLists() {
         const out = [];
-        for (const n of ['props', 'propColliders', 'platformColliders', 'fallingBodies', 'debrisDrops', 'npcs', 'fishes', 'toolPickups',
+        for (const n of ['props', 'propColliders', 'platformColliders', 'fallingBodies', 'debrisDrops', 'npcs', 'collectibles', 'toolPickups',
           'particles', 'floatingItems', 'windImpulses', 'voidWetEdges', 'waterSprings', 'bridges', 'waterfallDrops']) {
           if (has(n)) out.push([n, window.eval(n)]);
         }
@@ -269,7 +269,7 @@
         camX += sx; camY += sy;
         for (const p of st.parked) moveObj(p.o, sx, sy);
         const parkOut = (name) => { if (!has(name)) return; const L = window.eval(name); filterInPlace(L, (o) => { const x = o.wx ?? o.x, y = o.wy ?? o.y; if (inWindow(x, y)) return true; st.parked.push({ name, o }); return false; }); };
-        ['npcs', 'fishes', 'toolPickups'].forEach(parkOut);
+        ['npcs', 'collectibles', 'toolPickups'].forEach(parkOut);
         filterInPlace(props, (p) => inWindow(p.wx, p.wy));
         filterInPlace(foliageProps, (p) => inWindow(p.wx, p.wy));
         for (const n of ['propColliders', 'platformColliders', 'fallingBodies', 'debrisDrops', 'particles', 'floatingItems', 'windImpulses', 'voidWetEdges', 'waterSprings', 'waterfallDrops']) {
@@ -336,7 +336,7 @@
         st.pendingOrigin = null;
         setWorldOrigin(o[0], o[1]);
         st.store.clear(); st.sig.clear(); st.parked.length = 0; pregen.clear(); pendingPop.clear();
-        bridges.length = 0; npcs.length = 0; fishes.length = 0; waterSprings.length = 0;
+        bridges.length = 0; npcs.length = 0; collectibles.length = 0; waterSprings.length = 0;
         customWindVx.fill(0); customWindVy.fill(0); customFlowVx.fill(0); customFlowVy.fill(0);
         S.clearAllProps();
         S.resetTerrainLayers();

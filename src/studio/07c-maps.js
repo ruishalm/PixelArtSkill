@@ -14,7 +14,7 @@
       const has = (name) => { try { return typeof window.eval(name) !== 'undefined'; } catch (e) { return false; } };
       const glob = (name) => (has(name) ? window.eval(name) : null);
 
-      const LISTS = ['props', 'foliageProps', 'propColliders', 'platformColliders', 'fallingBodies', 'debrisDrops', 'npcs', 'fishes', 'toolPickups',
+      const LISTS = ['props', 'foliageProps', 'propColliders', 'platformColliders', 'fallingBodies', 'debrisDrops', 'npcs', 'collectibles', 'toolPickups',
         'particles', 'floatingItems', 'windImpulses', 'voidWetEdges', 'waterSprings', 'bridges', 'waterfallDrops'];
       // arrays do terreno guardados por mapa (os derivados também, para não depender de regenerar pela seed)
       const ARRAYS = ['hmap', 'caveFloor', 'caveCeil', 'matMap', 'waterDepth', 'voidMask', 'coverMap', 'shadowMask', 'noGrassMask', 'biomeMap', 'cliffMask',

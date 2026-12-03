@@ -24,7 +24,7 @@ self.onmessage = (e) => {
       // jogo exportado em .html único: as bibliotecas já vieram no mesmo Blob; no Studio/zip, pelos caminhos
       if (m.libs !== 'inline') importScripts(
         '../engine/00-math-noise.js', '../engine/00-world-config.js', '../engine/02-slice-baker.js',
-        '../engine/02b-void.js', '../engine/03-terrain-sculptor.js', '../terrain-world/02-geology.js'
+        '../engine/02b-void.js', '../engine/03-terrain-sculptor.js', '../engine/00c-world-grid.js'
       );
       booted = true;
       return;

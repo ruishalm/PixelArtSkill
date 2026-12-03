@@ -102,7 +102,7 @@
         document.getElementById('seedInput').value = WORLD_SEED;
         if (typeof bridges !== 'undefined') bridges.length = 0;
         if (typeof npcs !== 'undefined') npcs.length = 0;
-        if (typeof fishes !== 'undefined') fishes.length = 0;
+        if (typeof collectibles !== 'undefined') collectibles.length = 0;
 
         if (baseKind === 'flat') {
           hmap.fill(0);

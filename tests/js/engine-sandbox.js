@@ -1,5 +1,7 @@
-// Carrega a engine real (src/engine + src/terrain-world) num contexto vm do Node com DOM mínimo.
+// Carrega a engine real num contexto vm do Node com DOM mínimo.
+// Padrão: só src/engine + o pack de props, o que prova que a engine roda sem o exemplo do Vale Felino.
 // Uso: const { loadWorld } = require('./engine-sandbox'); const w = loadWorld({ grid: 64 });
+//      loadWorld({ sample: true }) carrega também src/examples/terrain-world (o jogo do gato).
 //      w.get('player.z')  /  w.run('updatePhysics(1/60)')
 'use strict';
 const fs = require('fs');
@@ -81,8 +83,9 @@ function loadWorld(opts = {}) {
   sb.window.document = sb.document;
   vm.createContext(sb);
 
-  const dirs = opts.dirs || ['src/engine', 'src/terrain-world'];
-  let code = fs.readFileSync(path.join(ROOT, 'assets/voxels/voxel-data.js'), 'utf8') + '\n';
+  const dirs = opts.dirs || (opts.sample ? ['src/engine', 'src/examples/terrain-world'] : ['src/engine']);
+  const packs = opts.sample ? 'assets/voxels/voxel-data.js' : 'assets/voxels/props-data.js';
+  let code = fs.readFileSync(path.join(ROOT, packs), 'utf8') + '\n';
   for (const d of dirs) {
     const files = fs.readdirSync(path.join(ROOT, d)).filter(f => f.endsWith('.js')).sort();
     for (const f of files) code += fs.readFileSync(path.join(ROOT, d, f), 'utf8') + '\n';

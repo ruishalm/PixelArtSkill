@@ -322,6 +322,31 @@
       ctx.restore();
     }
 
+    // Ferramenta em arco durante o golpe (swingTimer): baseLift/arcLift/reach em unidades da escala 1 do jogador
+    function pushToolSwingDrawable(push, cosA, sinA, baseLift = 6, arcLift = 4, reach = 10) {
+      if (!(swingTimer > 0) || equippedTool === 'none' || !TOOLS_META[equippedTool]) return;
+      const tKey = TOOLS_META[equippedTool].modelKey;
+      const tModel = tKey ? propModels[tKey] : null;
+      if (!tModel) return;
+      const S = player.scale || 1;
+      const prog = 1 - Math.max(0, Math.min(1, swingTimer / 0.22));
+      const swAngle = player.selfAngle + (prog - 0.5) * 2.1;
+      const tx = player.x - Math.sin(swAngle) * reach * S;
+      const ty = player.y + Math.cos(swAngle) * reach * S;
+      const tScale = 0.68 * S;
+      const tBaseZ = Math.round(player.z + (baseLift + Math.sin(prog * Math.PI) * arcLift) * S);
+      const tTopZ = tBaseZ + Math.ceil(tModel.count * tScale);
+      push({
+        baseZ: tBaseZ,
+        topZ: tTopZ,
+        depth: (tx - camX) * sinA + (ty - camY) * cosA + 0.65,
+        drawSlice: (z) => {
+          const sz = Math.min(tModel.count - 1, Math.floor((z - tBaseZ) / tScale));
+          stampModelSlice(entityCtx, tModel, sz, tx, ty, z, swAngle, tScale, cosA, sinA);
+        }
+      });
+    }
+
     function renderScene() {
       const prevCamX = camX;
       const prevCamY = camY;
@@ -518,13 +543,14 @@
         if (dTopZ > maxEntityTopZ) maxEntityTopZ = dTopZ;
       }
 
-      // Peixes dourados visíveis
-      for (const f of fishes) {
+      // Coletáveis visíveis (flutuam girando)
+      for (const f of collectibles) {
         if (f.collected) continue;
         if (f.wx < minVisWx || f.wx > maxVisWx || f.wy < minVisWy || f.wy > maxVisWy) continue;
         const bob = Math.sin(player.idleTimer * 3.5 + f.wx * 0.05) * 2.2;
         const fBaseZ = Math.round(f.baseZ + 4 + bob);
-        const fModel = propModels.golden_fish;
+        const fModel = propModels[f.modelKey];
+        if (!fModel) continue;
         const fTopZ = fBaseZ + fModel.count;
         const spinAngle = player.idleTimer * 2.5 + f.wx * 0.03;
         const dp = (f.wx - camX) * sinA + (f.wy - camY) * cosA;
@@ -564,12 +590,9 @@
         }
       }
 
-      // Gato Jogável (Patas + Corpo + Chapéu em suas respectivas alturas Z)
+      // Jogador: avatar registrado pelo jogo (registerAvatarRenderer), 'custom_*' do Studio ou humanoide (padrão)
       const playerDrawStart = activeDrawables.length;
       {
-        const sk = catSkinModels[player.skinIdx];
-        const hatPreset = HAT_PRESETS[player.hatIdx];
-        const hatModel = hatPreset.id !== 'none' ? hatModels[hatPreset.id] : null;
         const cosC = Math.cos(player.selfAngle);
         const sinC = Math.sin(player.selfAngle);
         const t = player.walkPhase;
@@ -629,7 +652,18 @@
           ? resolveEquipModel(player.avatar)
           : null;
         const customAvModel = rawCustomAvModel ? composeEquippedModel(rawCustomAvModel) : null;
-        if (!playerBlinkHidden && player.avatar === 'human' && typeof pushHumanoidDrawables === 'function') {
+        const pushPlayerDrawable = (d) => {
+          activeDrawables.push(d);
+          if (d.topZ > maxEntityTopZ) maxEntityTopZ = d.topZ;
+        };
+        const registeredAvatar = avatarRenderers[player.avatar];
+        if (!playerBlinkHidden && registeredAvatar) {
+          registeredAvatar({
+            player, cosA, sinA, cosC, sinC, bob, t, inAir, depth: dpPlayer, S: player.scale || 1,
+            push: pushPlayerDrawable,
+            pushToolSwing: (baseLift, arcLift, reach) => pushToolSwingDrawable(pushPlayerDrawable, cosA, sinA, baseLift, arcLift, reach)
+          });
+        } else if (!playerBlinkHidden && !customAvModel && typeof pushHumanoidDrawables === 'function') {
           const humanTop = pushHumanoidDrawables(activeDrawables, player, cosA, sinA, bob);
           if (humanTop > maxEntityTopZ) maxEntityTopZ = humanTop;
           if (typeof EQUIP_SLOT_ORDER !== 'undefined' && typeof equippedSlots !== 'undefined') {
@@ -673,116 +707,7 @@
           });
           if (avTopZ > maxEntityTopZ) maxEntityTopZ = avTopZ;
 
-          if (typeof swingTimer !== 'undefined' && swingTimer > 0 && typeof equippedTool !== 'undefined' && equippedTool !== 'none') {
-            const tKey = TOOLS_META[equippedTool].modelKey;
-            const tModel = tKey ? propModels[tKey] : null;
-            if (tModel) {
-              const prog = 1 - Math.max(0, Math.min(1, swingTimer / 0.22));
-              const arcAngle = (prog - 0.5) * 2.1;
-              const swAngle = player.selfAngle + arcAngle;
-              const fxC = -Math.sin(swAngle);
-              const fyC = Math.cos(swAngle);
-              const tx = player.x + fxC * 10 * S;
-              const ty = player.y + fyC * 10 * S;
-              const tScale = 0.68 * S;
-              const tBaseZ = Math.round(player.z + (6 + Math.sin(prog * Math.PI) * 4) * S);
-              const tTopZ = tBaseZ + Math.ceil(tModel.count * tScale);
-              const tDp = (tx - camX) * sinA + (ty - camY) * cosA;
-              activeDrawables.push({
-                baseZ: tBaseZ,
-                topZ: tTopZ,
-                depth: tDp + 0.65,
-                drawSlice: (z) => {
-                  const sz = Math.min(tModel.count - 1, Math.floor((z - tBaseZ) / tScale));
-                  stampModelSlice(entityCtx, tModel, sz, tx, ty, z, swAngle, tScale, cosA, sinA);
-                }
-              });
-              if (tTopZ > maxEntityTopZ) maxEntityTopZ = tTopZ;
-            }
-          }
-        } else if (!playerBlinkHidden) {
-          const pawSpecs = [
-            [-4.5, -7.5, inAir ? 0.0 : (player.isWalking ? Math.max(0, Math.sin(t + Math.PI + 0.3) * 3.0) : 0), inAir ? -2.2 : (player.isWalking ? -Math.cos(t + Math.PI + 0.3) * 2.3 : 0)],
-            [ 3.5, -7.5, inAir ? 0.0 : (player.isWalking ? Math.max(0, Math.sin(t + 0.3) * 3.0) : 0), inAir ? -2.2 : (player.isWalking ? -Math.cos(t + 0.3) * 2.3 : 0)],
-            [-4.5,  3.5, inAir ? 0.5 : (player.isWalking ? Math.max(0, Math.sin(t) * 3.0) : 0), inAir ? 2.2 : (player.isWalking ? -Math.cos(t) * 2.3 : 0)],
-            [ 3.5,  3.5, inAir ? 0.5 : (player.isWalking ? Math.max(0, Math.sin(t + Math.PI) * 3.0) : 0), inAir ? 2.2 : (player.isWalking ? -Math.cos(t + Math.PI) * 2.3 : 0)]
-          ];
-          const S = player.scale || 1;
-          for (const [lx, ly, lift, stride] of pawSpecs) {
-            const px = player.x + (lx * S) * cosC - ((ly + stride) * S) * sinC;
-            const py = player.y + (lx * S) * sinC + ((ly + stride) * S) * cosC;
-            const pBaseZ = Math.round(player.z + lift * S);
-            const pTopZ = pBaseZ + Math.ceil(sk.paw.count * S);
-            const pDp = (px - camX) * sinA + (py - camY) * cosA;
-            activeDrawables.push({
-              baseZ: pBaseZ,
-              topZ: pTopZ,
-              depth: pDp + 0.4,
-              drawSlice: (z) => {
-                const psz = Math.min(sk.paw.count - 1, Math.floor((z - pBaseZ) / S));
-                stampModelSlice(entityCtx, sk.paw, psz, px, py, z, player.selfAngle, S, cosA, sinA);
-              }
-            });
-            if (pTopZ > maxEntityTopZ) maxEntityTopZ = pTopZ;
-          }
-
-          const bodyBaseZ = Math.round(player.z + (1.5 + bob) * S);
-          const bodyTopZ = bodyBaseZ + Math.ceil(sk.body.count * S);
-          activeDrawables.push({
-            baseZ: bodyBaseZ,
-            topZ: bodyTopZ,
-            depth: dpPlayer + 0.5,
-            drawSlice: (z) => {
-              const bsz = Math.min(sk.body.count - 1, Math.floor((z - bodyBaseZ) / S));
-              stampModelSlice(entityCtx, sk.body, bsz, player.x, player.y, z, player.selfAngle, S, cosA, sinA);
-            }
-          });
-          if (bodyTopZ > maxEntityTopZ) maxEntityTopZ = bodyTopZ;
-
-          if (hatModel) {
-            const hx = player.x - 4.5 * S * sinC;
-            const hy = player.y + 4.5 * S * cosC;
-            const hatBaseZ = Math.round(player.z + (15.0 + bob - 2.8) * S);
-            const hatTopZ = hatBaseZ + Math.ceil(hatModel.count * S);
-            activeDrawables.push({
-              baseZ: hatBaseZ,
-              topZ: hatTopZ,
-              depth: dpPlayer + 0.6,
-              drawSlice: (z) => {
-                const hsz = Math.min(hatModel.count - 1, Math.floor((z - hatBaseZ) / S));
-                stampModelSlice(entityCtx, hatModel, hsz, hx, hy, z, player.selfAngle, S, cosA, sinA);
-              }
-            });
-            if (hatTopZ > maxEntityTopZ) maxEntityTopZ = hatTopZ;
-          }
-
-          if (swingTimer > 0 && equippedTool !== 'none') {
-            const tKey = TOOLS_META[equippedTool].modelKey;
-            const tModel = tKey ? propModels[tKey] : null;
-            if (tModel) {
-              const prog = 1 - Math.max(0, Math.min(1, swingTimer / 0.22));
-              const arcAngle = (prog - 0.5) * 2.1;
-              const swAngle = player.selfAngle + arcAngle;
-              const fxC = -Math.sin(swAngle);
-              const fyC = Math.cos(swAngle);
-              const tx = player.x + fxC * 10;
-              const ty = player.y + fyC * 10;
-              const tScale = 0.68;
-              const tBaseZ = Math.round(player.z + 3 + Math.sin(prog * Math.PI) * 3);
-              const tTopZ = tBaseZ + Math.ceil(tModel.count * tScale);
-              const tDp = (tx - camX) * sinA + (ty - camY) * cosA;
-              activeDrawables.push({
-                baseZ: tBaseZ,
-                topZ: tTopZ,
-                depth: tDp + 0.65,
-                drawSlice: (z) => {
-                  const sz = Math.min(tModel.count - 1, Math.floor((z - tBaseZ) / tScale));
-                  stampModelSlice(entityCtx, tModel, sz, tx, ty, z, swAngle, tScale, cosA, sinA);
-                }
-              });
-              if (tTopZ > maxEntityTopZ) maxEntityTopZ = tTopZ;
-            }
-          }
+          pushToolSwingDrawable(pushPlayerDrawable, cosA, sinA, 6, 4, 10);
         }
 
         if (player.speech && player.speech.timer > 0) {
@@ -861,7 +786,8 @@
       entityCtx.globalCompositeOperation = 'source-over';
       entityCtx.clearRect(0, 0, LOW_W, LOW_H);
       let entityStarted = false;
-      const wfVisible = maxVisWx >= WF_X0 && minVisWx <= WF_X0 + WF_W * WF_CELL && maxVisWy >= WF_Y0 && minVisWy <= WF_Y0 + WF_H * WF_CELL;
+      const sliceEvt = { z: 0, minVisWx, maxVisWx, minVisWy, maxVisWy };
+      const hasSliceLayers = !!(engineListeners.renderSlice && engineListeners.renderSlice.length);
       const dropStreakTick = Math.floor(fluidTime * 10);
 
       let activeCaveCeil = null;
@@ -984,47 +910,8 @@
           }
         }
 
-        // 4a-bis. Colunas e cortinas dinâmicas da cachoeira Virtual Pipe (waterfallSim)
-        if (wfVisible && z >= -2 && z <= 50) {
-          lowCtx.save();
-          lowCtx.translate(LOW_W / 2, LOW_H / 2 + 16 - (z - camZ));
-          lowCtx.scale(1, squash);
-          lowCtx.rotate(turn);
-          lowCtx.scale(VOX, VOX);
-          lowCtx.translate(-camX / VOX, -camY / VOX);
-          const wfCellVox = WF_CELL / VOX;
-          const streakTick = Math.floor(fluidTime * 10);
-          for (let iy = 0; iy < WF_H; iy++) {
-            const row = iy * WF_W;
-            const laneOff = ((iy * 13) ^ (iy >> 1)) & 3;
-            for (let ix = 0; ix < WF_W; ix++) {
-              const idx = row + ix;
-              const d = wfH[idx];
-              if (d <= 0.12) continue;
-              const bed = wfBedZ[idx];
-              let minNb = bed;
-              if (ix > 0 && wfBedZ[idx - 1] < minNb) minNb = wfBedZ[idx - 1];
-              if (ix < WF_W - 1 && wfBedZ[idx + 1] < minNb) minNb = wfBedZ[idx + 1];
-              if (iy > 0 && wfBedZ[idx - WF_W] < minNb) minNb = wfBedZ[idx - WF_W];
-              if (iy < WF_H - 1 && wfBedZ[idx + WF_W] < minNb) minNb = wfBedZ[idx + WF_W];
-              const zTop = Math.min(50, Math.round(bed + Math.min(2.0, Math.max(0.8, d))));
-              const zBot = Math.max(Z_MIN, Math.round(Math.min(bed - 1, minNb)));
-              if (z < zBot || z > zTop) continue;
-              const isTop = (z === zTop);
-              const isDrop = (bed - minNb) > 2;
-              const alpha = Math.min(0.94, Math.max(0.28, (d - 0.10) / 0.45));
-              const colOff = (ix * 5 + iy * 3) & 3;
-              const foam = (d > 0.22) && (isTop
-                ? ((d > 0.65 && (((ix + streakTick + laneOff) % 6) === 0)) || isDrop)
-                : ((((z + streakTick + colOff) % 4) === 0) || z <= 1));
-              lowCtx.fillStyle = foam
-                ? `rgba(224, 242, 254, ${alpha.toFixed(2)})`
-                : (isTop ? `rgba(103, 232, 249, ${alpha.toFixed(2)})` : `rgba(56, 189, 248, ${alpha.toFixed(2)})`);
-              lowCtx.fillRect((WF_X0 + ix * WF_CELL) / VOX, (WF_Y0 + iy * WF_CELL) / VOX, wfCellVox, wfCellVox);
-            }
-          }
-          lowCtx.restore();
-        }
+        // 4a-bis. Camadas extras do jogo nesta altura (ex.: uma cachoeira simulada pelo jogo)
+        if (hasSliceLayers) { sliceEvt.z = z; emitEngine('renderSlice', sliceEvt); }
 
         // Sombras dinâmicas no chão na altura z
         const shList = shadowsByZ.get(z);

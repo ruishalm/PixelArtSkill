@@ -87,7 +87,7 @@
       const obs = [];
       for (let i = 0; i < props.length; i++) {
         const p = props[i];
-        if (p.destroyed || (p.destr && p.destr.chopped) || p.isDamBoulder) continue;
+        if (p.destroyed || (p.destr && p.destr.chopped) || p.noWaterObstacle) continue;
         const meta = PROP_COLLIDER_META[p.modelKey];
         const sr = Math.min(7, ((meta && meta.r) || 6) * 0.7);
         let inWet = false;
@@ -174,6 +174,10 @@
       return { vx, vy, speed: Math.hypot(vx, vy) };
     }
 
+    // (wx, wy, cell, shallowScale) => { vx, vy, speed } | null — definida pelo jogo com setWaterFlowFallback
+    let waterFlowFallback = null;
+    function setWaterFlowFallback(fn) { waterFlowFallback = typeof fn === 'function' ? fn : null; }
+
     function sampleBaseWaterFlow(wx, wy) {
       const c = getCellAt(wx, wy);
       if (!c || !isWetMat(c.mat)) return { vx: 0, vy: 0, speed: 0 };
@@ -215,44 +219,9 @@
         }
       }
 
-      if (window.__IS_STUDIO__) {
-        return { vx: 0, vy: 0, speed: 0 };
-      }
-
-      let drainFactor = 1.0;
-      if (wy >= 740) {
-        const t = Math.max(0, Math.min(1, (wy - 740) / 220));
-        drainFactor = 1 - t * t * (3 - 2 * t);
-        if (drainFactor <= 0.001) return { vx: 0, vy: 0, speed: 0 };
-      }
-
-      if (wx >= 130 && wx <= 280 && wy >= -540 && wy <= -450) {
-        const vx = -34 * drainFactor * shallowScale;
-        const vy = 4 * drainFactor * shallowScale;
-        return { vx, vy, speed: Math.hypot(vx, vy) };
-      }
-
-      let bestD2 = Infinity;
-      let bestTx = 0, bestTy = 1;
-      for (let i = 0; i < RIVER_SEGMENTS.length; i++) {
-        const seg = RIVER_SEGMENTS[i];
-        const t = seg.len2 > 0
-          ? Math.max(0, Math.min(1, ((wx - seg.ax) * seg.dx + (wy - seg.ay) * seg.dy) / seg.len2))
-          : 0;
-        const px = seg.ax + seg.dx * t;
-        const py = seg.ay + seg.dy * t;
-        const d2 = (wx - px) * (wx - px) + (wy - py) * (wy - py);
-        if (d2 < bestD2) {
-          bestD2 = d2;
-          bestTx = seg.tx;
-          bestTy = seg.ty;
-        }
-      }
-      if (bestD2 > 64 * 64) {
-        return { vx: 0, vy: 0, speed: 0 };
-      }
-      const speed = 26 * drainFactor * shallowScale;
-      return { vx: bestTx * speed, vy: bestTy * speed, speed };
+      // sem relevo nem pintura: o jogo pode guiar a correnteza (ex.: rio por segmentos, dreno)
+      if (waterFlowFallback) return waterFlowFallback(wx, wy, c, shallowScale) || { vx: 0, vy: 0, speed: 0 };
+      return { vx: 0, vy: 0, speed: 0 };
     }
 
     function sampleWaterFlow(wx, wy) {
@@ -263,7 +232,6 @@
 
     const floatingItems = [];
     const PETAL_COLORS = ['#FBCFE8', '#E0F2FE', '#FEF08A'];
-    let floatingSpawnAccum = 0;
 
     function spawnFloatingPetal(wx, wy, color = null, z = -2) {
       if (floatingItems.length >= 64) return;
@@ -319,15 +287,6 @@
             sx = tx; sy = ty; fc = c; found = true;
             break;
           }
-        }
-      }
-
-      if (!found && !window.__IS_STUDIO__) {
-        const tx = 128 + (Math.random() * 2 - 1) * 44;
-        const ty = 200 + (Math.random() * 2 - 1) * 140;
-        const c = getCellAt(tx, ty);
-        if (c && isWetMat(c.mat)) {
-          sx = tx; sy = ty; fc = c; found = true;
         }
       }
 
@@ -628,191 +587,6 @@
       return Math.min(1.5, localVol * 0.14);
     }
 
-    // =========================================================================
-    // 8C. VIRTUAL PIPE SHALLOW WATER (waterfallSim 40×26, WF_CELL=4)
-    // =========================================================================
-    const WF_W = 40, WF_H = 26, WF_CELL = 4;
-    const WF_X0 = 208, WF_Y0 = -545;
-    const wfH = new Float32Array(WF_W * WF_H);
-    const wfBedZ = new Float32Array(WF_W * WF_H);
-    const wfBlockH = new Float32Array(WF_W * WF_H);
-    const wfFL = new Float32Array(WF_W * WF_H);
-    const wfFR = new Float32Array(WF_W * WF_H);
-    const wfFT = new Float32Array(WF_W * WF_H);
-    const wfFB = new Float32Array(WF_W * WF_H);
-
-    function rebuildWaterfallBlocks() {
-      wfBlockH.fill(0);
-      for (let iy = 0; iy < WF_H; iy++) {
-        const wy = WF_Y0 + (iy + 0.5) * WF_CELL;
-        for (let ix = 0; ix < WF_W; ix++) {
-          const wx = WF_X0 + (ix + 0.5) * WF_CELL;
-          const idx = iy * WF_W + ix;
-          const h = getHeightAt(wx, wy);
-          wfBedZ[idx] = h !== null ? Math.max(-2, h) : 0;
-          if (wx >= 250 && Math.abs(wy + 495) > 17.5) {
-            wfBlockH[idx] = 48;
-          }
-        }
-      }
-      for (let i = 0; i < props.length; i++) {
-        const p = props[i];
-        if (p.destroyed || (p.destr && p.destr.chopped)) continue;
-        if (p.wx < WF_X0 - 16 || p.wx > WF_X0 + WF_W * WF_CELL + 16) continue;
-        if (p.wy < WF_Y0 - 16 || p.wy > WF_Y0 + WF_H * WF_CELL + 16) continue;
-        const meta = PROP_COLLIDER_META[p.modelKey] || { r: 6 };
-        const obsR = p.isDamBoulder ? 10.8 : ((meta.r || 6) * (p.scale || 1) + 0.4);
-        for (let iy = 0; iy < WF_H; iy++) {
-          const wy = WF_Y0 + (iy + 0.5) * WF_CELL;
-          for (let ix = 0; ix < WF_W; ix++) {
-            const wx = WF_X0 + (ix + 0.5) * WF_CELL;
-            if (Math.hypot(wx - p.wx, wy - p.wy) <= obsR) {
-              const idx = iy * WF_W + ix;
-              wfBlockH[idx] = Math.max(wfBlockH[idx], 24);
-              wfH[idx] = 0;
-              wfFL[idx] = wfFR[idx] = wfFT[idx] = wfFB[idx] = 0;
-            }
-          }
-        }
-      }
-    }
-
-    function stepWaterfallSim(dtSim = 1 / 30, emitEffects = true) {
-      const substeps = 3;
-      const dtSub = dtSim / substeps;
-      const pipeAccel = 160.0 / WF_CELL;
-      const damp = 0.92;
-
-      for (let sub = 0; sub < substeps; sub++) {
-        // 1. Inflow source upstream of (278, -495)
-        for (let iy = 8; iy <= 16; iy++) {
-          const row = iy * WF_W;
-          for (let ix = 22; ix <= 28; ix++) {
-            const idx = row + ix;
-            if (wfBlockH[idx] === 0) {
-              wfH[idx] = Math.min(7.5, wfH[idx] + 72.0 * dtSub);
-            }
-          }
-        }
-
-        // 2. Virtual Pipe accelerations + depth-proportional Chézy cap + mass-preserving scaling
-        for (let iy = 0; iy < WF_H; iy++) {
-          const row = iy * WF_W;
-          for (let ix = 0; ix < WF_W; ix++) {
-            const idx = row + ix;
-            const hCell = wfH[idx];
-            if (wfBlockH[idx] > 0 || hCell <= 1e-5) {
-              wfFL[idx] = wfFR[idx] = wfFT[idx] = wfFB[idx] = 0;
-              continue;
-            }
-            const Hc = wfBedZ[idx] + hCell;
-            const cap = Math.min(32.0, hCell * 7.2);
-            const wxCell = WF_X0 + (ix + 0.5) * WF_CELL;
-            const steepDrop = (ix > 0 && (wfBedZ[idx] - wfBedZ[idx - 1]) >= 1.5) || (wxCell < 273);
-            const latGain = steepDrop ? 0.025 : 1.0;
-            const latDamp = steepDrop ? 0.45 : damp;
-            let fL = 0, fR = 0, fT = 0, fB = 0;
-            if (ix > 0 && wfBlockH[idx - 1] === 0) {
-              fL = Math.min(cap, Math.max(0, wfFL[idx] * damp + dtSub * pipeAccel * (Hc - (wfBedZ[idx - 1] + wfH[idx - 1]))));
-            }
-            if (ix < WF_W - 1 && wfBlockH[idx + 1] === 0) {
-              fR = Math.min(cap, Math.max(0, wfFR[idx] * damp + dtSub * pipeAccel * (Hc - (wfBedZ[idx + 1] + wfH[idx + 1]))));
-            }
-            if (iy > 0 && wfBlockH[idx - WF_W] === 0) {
-              fT = Math.min(cap, Math.max(0, wfFT[idx] * latDamp + dtSub * pipeAccel * latGain * (Hc - (wfBedZ[idx - WF_W] + wfH[idx - WF_W]))));
-            }
-            if (iy < WF_H - 1 && wfBlockH[idx + WF_W] === 0) {
-              fB = Math.min(cap, Math.max(0, wfFB[idx] * latDamp + dtSub * pipeAccel * latGain * (Hc - (wfBedZ[idx + WF_W] + wfH[idx + WF_W]))));
-            }
-
-            const sumOut = fL + fR + fT + fB;
-            if (sumOut * dtSub > hCell && sumOut > 1e-6) {
-              const K = hCell / (sumOut * dtSub);
-              fL *= K; fR *= K; fT *= K; fB *= K;
-            }
-            wfFL[idx] = fL;
-            wfFR[idx] = fR;
-            wfFT[idx] = fT;
-            wfFB[idx] = fB;
-          }
-        }
-
-        // 3. Conservative depth update + plunge pool drain (wx < 245) & live impact foam
-        for (let iy = 0; iy < WF_H; iy++) {
-          const wy = WF_Y0 + (iy + 0.5) * WF_CELL;
-          const row = iy * WF_W;
-          for (let ix = 0; ix < WF_W; ix++) {
-            const idx = row + ix;
-            if (wfBlockH[idx] > 0) {
-              wfH[idx] = 0;
-              continue;
-            }
-            const inL = ix > 0 ? wfFR[idx - 1] : 0;
-            const inR = ix < WF_W - 1 ? wfFL[idx + 1] : 0;
-            const inT = iy > 0 ? wfFB[idx - WF_W] : 0;
-            const inB = iy < WF_H - 1 ? wfFT[idx + WF_W] : 0;
-            let nextH = wfH[idx] + dtSub * ((inL + inR + inT + inB) - (wfFL[idx] + wfFR[idx] + wfFT[idx] + wfFB[idx]));
-            if (nextH < 1e-5) nextH = 0;
-
-            const wx = WF_X0 + (ix + 0.5) * WF_CELL;
-            if (emitEffects && sub === substeps - 1 && wx >= 240 && wx <= 250 && nextH > 0.18) {
-              if (Math.hypot(camX - wx, camY - wy) < 460 && particles.length < 220 && Math.random() < 0.22) {
-                spawnParticles(
-                  wx + (Math.random() - 0.5) * 3,
-                  wy + (Math.random() - 0.5) * 3,
-                  0.4, 1, ['#E0F2FE', '#FFFFFF', '#7DD3FC'], 16,
-                  { grav: 75, vz: 14 + Math.random() * 12, life: 0.48 }
-                );
-              }
-            }
-            if (wx < 245 && nextH > 0) {
-              const drain = nextH * Math.min(1, 12.0 * dtSub);
-              nextH -= drain;
-              if (emitEffects && sub === substeps - 1 && drain > 0.015) {
-                injectWaterRipple(wx, wy, Math.min(1.3, drain * 2.2), 1);
-              }
-            }
-            wfH[idx] = nextH;
-          }
-        }
-      }
-    }
-
-    function getWaterfallSplitStats() {
-      let nSum = 0, nCnt = 0;
-      let cSum = 0, cCnt = 0;
-      let sSum = 0, sCnt = 0;
-      let totalVolume = 0;
-
-      for (let iy = 0; iy < WF_H; iy++) {
-        const wy = WF_Y0 + (iy + 0.5) * WF_CELL;
-        const row = iy * WF_W;
-        for (let ix = 0; ix < WF_W; ix++) {
-          const idx = row + ix;
-          const d = wfH[idx];
-          totalVolume += d * WF_CELL * WF_CELL;
-          const wx = WF_X0 + (ix + 0.5) * WF_CELL;
-          if (wx >= 252 && wx <= 268) {
-            if (wy >= -515 && wy < -499) {
-              nSum += d; nCnt++;
-            } else if (wy >= -499 && wy <= -491) {
-              cSum += d; cCnt++;
-            } else if (wy > -491 && wy <= -475) {
-              sSum += d; sCnt++;
-            }
-          }
-        }
-      }
-
-      return {
-        damIntact: Boolean(damBoulder && !damBoulder.destroyed && !(damBoulder.destr && damBoulder.destr.chopped)),
-        northBranchDepth: nCnt > 0 ? nSum / nCnt : 0,
-        southBranchDepth: sCnt > 0 ? sSum / sCnt : 0,
-        centerDownstreamDepth: cCnt > 0 ? cSum / cCnt : 0,
-        totalVolume
-      };
-    }
-
     function stepAutoWaterfallsAndSprings(emitSpray = true) {
       if (typeof waterfallDrops !== 'undefined' && waterfallDrops.length > 0) {
         for (let i = 0; i < waterfallDrops.length; i++) {
@@ -922,7 +696,7 @@
       rebakeTerrainDirtyRect(mx - 6, my - 6, mx + 6, my + 6);
       const pCol = mat === MAT_SAND ? ['#F2D69A', '#E7C788'] : ['#F5C6E0', '#FFFFFF'];
       spawnParticles(wx, wy, (hmap[idx] || 0) + 1.5, 6, pCol, 22, { grav: 210, vz: 28, life: 0.45 });
-      guideSpeak('granular', mat === MAT_SAND ? 'Areia fofa! Ângulo de repouso! ⏳' : 'Neve fofa no pico! ❄️', 130);
+      emitEngine('granular', { mat });
     }
 
     // =========================================================================
@@ -1038,7 +812,6 @@
     let thermOriginX = 0;
     let thermOriginY = 0;
     let thermAccum = 0;
-    let warmthSpeakCd = 0;
 
     function initThermGridAt(ox, oy) {
       thermOriginX = ox;
@@ -1066,7 +839,6 @@
     }
 
     function stepThermodynamics(dt) {
-      if (warmthSpeakCd > 0) warmthSpeakCd = Math.max(0, warmthSpeakCd - dt);
       const targetOX = Math.floor((camX - (THERM_W * THERM_CELL) * 0.5) / THERM_CELL) * THERM_CELL;
       const targetOY = Math.floor((camY - (THERM_H * THERM_CELL) * 0.5) / THERM_CELL) * THERM_CELL;
       if (!thermInit || Math.abs(targetOX - thermOriginX) > 96 || Math.abs(targetOY - thermOriginY) > 96) {
@@ -1099,15 +871,10 @@
             player.vz = 145;
             player.onGround = false;
             sfxBlocked();
-            playerSay('Ai! Quente! 🔥', 110);
+            emitEngine('fireBurn', { prop: p });
           }
-        } else if (dPlayer >= 10.5 && dPlayer < 26) {
-          if (!guideSpeak('warm_near', 'Quentinho! 🔥', 100) && warmthSpeakCd <= 0 && !player.speech) {
-            warmthSpeakCd = 14;
-            playerSay('Quentinho! 🔥', 90);
-          }
-        } else if (dPlayer >= 26 && dPlayer < 46) {
-          guideSpeak('warm_far', 'Já sinto calor daqui! 🌡️', 110);
+        } else if (dPlayer < 46) {
+          emitEngine('fireNear', { prop: p, dist: dPlayer });
         }
 
         // Injeta calor no centro da fogueira e emite brasas no WindField

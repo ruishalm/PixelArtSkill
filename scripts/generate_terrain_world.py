@@ -1,8 +1,8 @@
 """Zero-dependency modular generator for Vale Felino 3D (examples/terrain-world.html).
 
 Generates:
-1. assets/voxels/voxel-data.js — Base-36 / RLE voxel packs on window.__VOXEL_PACKS__
-2. examples/terrain-world.css — Viewport & HUD stylesheet copied from src/terrain-world/terrain-world.css
+1. assets/voxels/voxel-data.js — Base-36 / RLE voxel packs (props + cat/hats/chickens) on window.__VOXEL_PACKS__
+2. examples/terrain-world.css — Viewport & HUD stylesheet copied from src/examples/terrain-world/terrain-world.css
 3. examples/terrain-world.html — Lightweight HTML shell referencing terrain-world.css and <script src="..."> modules
 """
 
@@ -19,7 +19,7 @@ if SCRIPTS_DIR not in sys.path:
 from generate_studio import build_voxel_data_js, rle_compress_props  # noqa: E402, F401
 
 ENGINE_DIR = os.path.join(ROOT, 'src', 'engine')
-SRC_DIR = os.path.join(ROOT, 'src', 'terrain-world')
+SRC_DIR = os.path.join(ROOT, 'src', 'examples', 'terrain-world')
 EXAMPLES_DIR = os.path.join(ROOT, 'examples')
 
 
