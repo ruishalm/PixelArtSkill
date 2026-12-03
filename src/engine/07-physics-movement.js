@@ -650,6 +650,7 @@
 
     function updatePhysics(dt) {
       fluidTime += dt;
+      stepSky(dt);
       if (shallowStepTimer > 0) shallowStepTimer = Math.max(0, shallowStepTimer - dt);
       if (shallowSplashTimer > 0) shallowSplashTimer = Math.max(0, shallowSplashTimer - dt);
       if (shallowRippleTimer > 0) shallowRippleTimer = Math.max(0, shallowRippleTimer - dt);

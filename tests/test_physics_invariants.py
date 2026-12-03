@@ -137,6 +137,7 @@ function makeCtx() {
     fill(){}, stroke(){}, fillRect(){}, clearRect(){}, fillText(){},
     measureText: () => ({ width: 20 }),
     createLinearGradient: () => ({ addColorStop(){} }),
+    createRadialGradient: () => ({ addColorStop(){} }),
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     putImageData(){}, drawImage(){}
@@ -224,7 +225,7 @@ console.log('TERRAIN_WORLD_ZOOM_OK');
     def test_04_physics_and_math_invariants_in_node(self):
         # Roda o código REAL da engine (só src/engine, sem o exemplo) num sandbox vm do Node;
         # ver tests/js/physics-real.test.js. Nada de fórmula recopiada no teste.
-        for name, marker in (('physics-real.test.js', 'ENGINE_PHYSICS_REAL_OK'), ('sample-valley.test.js', 'SAMPLE_VALLEY_OK')):
+        for name, marker in (('physics-real.test.js', 'ENGINE_PHYSICS_REAL_OK'), ('sky-weather.test.js', 'SKY_WEATHER_OK'), ('sample-valley.test.js', 'SAMPLE_VALLEY_OK')):
             script = os.path.join(ROOT, 'tests', 'js', name)
             res = subprocess.run(['node', script], capture_output=True, text=True, cwd=ROOT)
             self.assertEqual(res.returncode, 0, f'{name} failed:\n{res.stdout}\n{res.stderr}')
@@ -471,7 +472,7 @@ const root = process.cwd();
 const mathCode = fs.readFileSync(path.join(root, 'src/engine/00-math-noise.js'), 'utf8') + ';' + fs.readFileSync(path.join(root, 'src/engine/00b-events.js'), 'utf8');
 const bakerCode = fs.readFileSync(path.join(root, 'src/engine/02-slice-baker.js'), 'utf8');
 const sculptorCode = fs.readFileSync(path.join(root, 'src/engine/03-terrain-sculptor.js'), 'utf8');
-const fluidsCode = fs.readFileSync(path.join(root, 'src/engine/06-fluids-weather.js'), 'utf8');
+const fluidsCode = fs.readFileSync(path.join(root, 'src/engine/06-fluids-weather.js'), 'utf8') + ';' + fs.readFileSync(path.join(root, 'src/engine/06b-sky-weather.js'), 'utf8');
 
 const mw = 64, mh = 64, VOX = 2, HALF_GRID = 32;
 const Z_MIN = -6, TERRAIN_Z_MAX = 66, Z_GRASS_MAX = 70;
@@ -740,7 +741,7 @@ vm.runInContext(
             self.assertIn(tool, tools_js, f'Missing {tool} in tool groups')
         for item in ('id="slRadius"', 'id="numRadius"', 'id="numStrength"', 'id="toolOpts"'):
             self.assertIn(item, left_html, f'Missing {item} in tool detail panel')
-        for item in ('data-tool="prop_pine_tree"', 'id="customAssetGrid"', 'id="avatarSelect"', 'id="slWind"', 'id="slGravity"', 'id="slCool"', 'id="slTalus"'):
+        for item in ('data-tool="prop_pine_tree"', 'id="customAssetGrid"', 'id="avatarSelect"', 'id="slWind"', 'id="slGravity"', 'id="slCool"', 'id="slTalus"', 'id="slHour"', 'id="chkDayCycle"', 'id="slRain"', 'id="slMist"', 'id="slSand"'):
             self.assertIn(item, right_html, f'Missing {item} in right sidebar')
         self.assertNotIn('data-tool="prop_pine_tree"', left_html)
         self.assertIn('.sidebar-right', studio_css)
@@ -764,7 +765,7 @@ const mathCode = fs.readFileSync(path.join(root, 'src/engine/00-math-noise.js'),
 const bakerCode = fs.readFileSync(path.join(root, 'src/engine/02-slice-baker.js'), 'utf8');
 const sculptorCode = fs.readFileSync(path.join(root, 'src/engine/03-terrain-sculptor.js'), 'utf8');
 const rendererCode = fs.readFileSync(path.join(root, 'src/engine/04-renderer.js'), 'utf8');
-const fluidsCode = fs.readFileSync(path.join(root, 'src/engine/06-fluids-weather.js'), 'utf8');
+const fluidsCode = fs.readFileSync(path.join(root, 'src/engine/06-fluids-weather.js'), 'utf8') + ';' + fs.readFileSync(path.join(root, 'src/engine/06b-sky-weather.js'), 'utf8');
 const physCode = fs.readFileSync(path.join(root, 'src/engine/07-physics-movement.js'), 'utf8');
 const destrCode = fs.readFileSync(path.join(root, 'src/engine/08-destruction-carry.js'), 'utf8');
 const brushesCode = fs.readFileSync(path.join(root, 'src/studio/01-studio-state-brushes.js'), 'utf8');
@@ -809,6 +810,7 @@ function makeCtx(trackAlpha = false) {
     fill(){}, stroke(){}, fillRect(){}, clearRect(){}, fillText(){},
     measureText: () => ({ width: 20 }),
     createLinearGradient: () => ({ addColorStop(){} }),
+    createRadialGradient: () => ({ addColorStop(){} }),
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     putImageData(img) { if (this._owner) this._owner._buf = new Uint32Array(img.data.buffer.slice(0)); },
@@ -838,6 +840,12 @@ makeEl('slCool', { value: '0.22' });
 makeEl('valCool');
 makeEl('slTalus', { value: '2' });
 makeEl('valTalus');
+makeEl('slHour', { value: '12' });
+makeEl('valHour');
+makeEl('chkDayCycle', { checked: false });
+makeEl('slDayLen', { value: '240' });
+makeEl('valDayLen');
+for (const k of ['Rain', 'Mist', 'Sand']) { makeEl('sl' + k, { value: '0' }); makeEl('val' + k); }
 for (const id of [
   'btnModeEdit','btnModeTest','btnRandSeed','btnNewFlat','btnUndo','btnRedo',
   'btnPinSel','btnUnpinSel','btnPinAll','btnUnpinAll','btnClearSel',

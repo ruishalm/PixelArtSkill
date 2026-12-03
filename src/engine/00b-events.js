@@ -20,6 +20,10 @@
     //   granular    { mat }                     pisou/afundou areia ou neve
     //   fireBurn    { prop }                    jogador encostou no fogo
     //   fireNear    { prop, dist }              jogador perto do fogo
+    //   hour        { hour, day }               virou a hora (relógio rodando: setDayLength > 0)
+    //   dawn / dusk { day }                     sol cruzou o horizonte (nasceu a leste / se pôs a oeste)
+    //   newDay      { day }                     passou da meia-noite
+    //   weather     { target }                  setWeather pediu um clima novo
     // =========================================================================
     const engineListeners = Object.create(null);
 

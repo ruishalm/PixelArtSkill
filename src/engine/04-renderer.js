@@ -360,24 +360,13 @@
       impostorBuildsLeft = impostorTurnDir() ? 4 : IMPOSTOR_BUILDS_PER_FRAME;
       impostorFrameMs = 0;
       try {
-      // 1. Céu + Nuvens (ou fundo do abismo / cor livre do projeto)
+      // 1. Fundo do abismo / cor livre do projeto. Sem ele, a cena é desenhada sobre transparente e o céu
+      //    (hora, sol, lua, nuvens) entra POR TRÁS no fim (drawSkyBackdrop), depois da tinta de dia/noite.
       const customBg = typeof drawVoidBackground === 'function' && drawVoidBackground(lowCtx, LOW_W, LOW_H);
-      if (!customBg) {
-      const skyGrad = lowCtx.createLinearGradient(0, 0, 0, LOW_H);
-      skyGrad.addColorStop(0, '#78C8F2');
-      skyGrad.addColorStop(0.6, '#BEE8FB');
-      skyGrad.addColorStop(1, '#F3E7D3');
-      lowCtx.fillStyle = skyGrad;
-      lowCtx.fillRect(0, 0, LOW_W, LOW_H);
-
-      const cloudShift = (player.idleTimer * 6) % (LOW_W + 140);
-      lowCtx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-      for (const [cx0, cy0, w0] of [[40, 26, 48], [190, 18, 62], [360, 36, 44], [520, 22, 54]]) {
-        const xPos = ((cx0 + cloudShift) % (LOW_W + 100)) - 50;
-        lowCtx.fillRect(Math.round(xPos), cy0, w0, 10);
-        lowCtx.fillRect(Math.round(xPos + 8), cy0 - 5, w0 - 16, 6);
-      }
-      }
+      if (!customBg) lowCtx.clearRect(0, 0, LOW_W, LOW_H);
+      const skyL = skyLight();
+      const shadowSun = skyShadowParams(skyL);
+      const sceneLights = [];
       if (typeof stepVoidFx === 'function') stepVoidFx();
       const vLayers = typeof voidLayers !== 'undefined' ? voidLayers : null;
 
@@ -421,10 +410,13 @@
       const firesByZ = new Map();
       let maxEntityTopZ = typeof terrainZTop !== 'undefined' ? terrainZTop : TERRAIN_Z_MAX;
 
-      const registerShadow = (x, y, groundZ, z, radiusX, radiusY, alpha) => {
+      // height: altura do objeto (o sol baixo estica a sombra); minAlpha: sombra de contato que nunca some
+      const registerShadow = (x, y, groundZ, z, radiusX, radiusY, alpha, height = 8, minAlpha = 0.35) => {
+        const a = alpha * Math.max(minAlpha, shadowSun.strength);
+        if (a < 0.01) return;
         const gz = Math.max(Z_MIN, Math.round(groundZ));
         if (!shadowsByZ.has(gz)) shadowsByZ.set(gz, []);
-        shadowsByZ.get(gz).push({ x, y, groundZ, z, radiusX, radiusY, alpha });
+        shadowsByZ.get(gz).push({ x, y, groundZ, z, radiusX, radiusY, alpha: a, height });
       };
 
       // Props estáticos visíveis
@@ -464,11 +456,22 @@
           }
         });
         if (maxDrawZ > maxEntityTopZ) maxEntityTopZ = maxDrawZ;
+        const propH = maxDrawZ - p.baseZ;
+        if (propH >= 6 && !p.noShadow && p.model) {
+          const r = Math.max(3, p.model.w * p.scale * 0.32);
+          registerShadow(p.wx, p.wy, p.baseZ, p.baseZ, r, r * 0.62, 0.2, propH, 0);
+        }
         if (p.isFire) {
           const fz = p.baseZ + (p.modelKey === 'stone_lantern' ? 20 : (p.modelKey === 'campfire' ? 8 : Math.max(4, Math.round((p.topZ - p.baseZ) * 0.65))));
           if (fz > maxEntityTopZ) maxEntityTopZ = fz;
           if (!firesByZ.has(fz)) firesByZ.set(fz, []);
           firesByZ.get(fz).push(p);
+          sceneLights.push({ wx: p.wx, wy: p.wy, z: fz, radius: 34 * (p.scale || 1), color: [255, 186, 90] });
+        } else if (p.light) {
+          sceneLights.push({
+            wx: p.wx, wy: p.wy, z: p.baseZ + (p.light.z ?? Math.round(propH * 0.7)),
+            radius: p.light.radius || 30, color: p.light.color || [255, 214, 140]
+          });
         }
       }
 
@@ -484,7 +487,7 @@
         const pTopZ = pBaseZ + Math.ceil(tModel.count * tScale);
         const spinAngle = player.idleTimer * 1.8 + pk.wx * 0.04;
         const dp = (pk.wx - camX) * sinA + (pk.wy - camY) * cosA;
-        registerShadow(pk.wx, pk.wy, pk.baseZ, pBaseZ, 4.5, 2.8, 0.24);
+        registerShadow(pk.wx, pk.wy, pk.baseZ, pBaseZ, 4.5, 2.8, 0.24, 5);
         activeDrawables.push({
           baseZ: pBaseZ,
           topZ: pTopZ,
@@ -529,7 +532,7 @@
         const dCell = getCellAt(dr.x, dr.y);
         const gH = dCell ? (dCell.hasCave && dr.z < dCell.caveCeil - 2 ? dCell.caveFloor : dCell.h) : null;
         if (gH !== null && !dr.inWater) {
-          registerShadow(dr.x, dr.y, gH, dr.z, 3.8, 2.4, 0.22);
+          registerShadow(dr.x, dr.y, gH, dr.z, 3.8, 2.4, 0.22, 4);
         }
         activeDrawables.push({
           baseZ: dBaseZ,
@@ -554,7 +557,7 @@
         const fTopZ = fBaseZ + fModel.count;
         const spinAngle = player.idleTimer * 2.5 + f.wx * 0.03;
         const dp = (f.wx - camX) * sinA + (f.wy - camY) * cosA;
-        registerShadow(f.wx, f.wy, f.baseZ, fBaseZ, 5, 3, 0.25);
+        registerShadow(f.wx, f.wy, f.baseZ, fBaseZ, 5, 3, 0.25, 6);
         activeDrawables.push({
           baseZ: fBaseZ,
           topZ: fTopZ,
@@ -573,7 +576,7 @@
         const nBaseZ = Math.round(npc.z + bob);
         const nTopZ = nBaseZ + Math.ceil(npc.model.count * npc.scale);
         const dp = (npc.x - camX) * sinA + (npc.y - camY) * cosA;
-        registerShadow(npc.x, npc.y, npc.z, npc.z, 5.2, 3.4, 0.28);
+        registerShadow(npc.x, npc.y, npc.z, npc.z, 5.2, 3.4, 0.28, npc.model ? npc.model.count * (npc.scale || 1) : 14);
         activeDrawables.push({
           baseZ: nBaseZ,
           topZ: nTopZ,
@@ -601,7 +604,7 @@
 
         const hAbove = Math.max(0, player.z - player.groundZ);
         const shrink = Math.max(0.45, 1.0 - hAbove / 55);
-        registerShadow(player.x, player.y, player.groundZ, player.z, 6.2 * shrink * (player.scale || 1), 4.0 * shrink * (player.scale || 1), 0.32 * shrink);
+        registerShadow(player.x, player.y, player.groundZ, player.z, 6.2 * shrink * (player.scale || 1), 4.0 * shrink * (player.scale || 1), 0.32 * shrink, 16 * (player.scale || 1));
 
         const playerBlinkHidden = player.hurtTimer > 0 && (Math.floor((1.0 - player.hurtTimer) * 6) % 2 === 0);
         const bob = inAir ? 0 : (player.isWalking ? Math.abs(Math.sin(t * 2)) * 0.7 : Math.sin(player.idleTimer * 2.4) * 0.35);
@@ -782,6 +785,11 @@
         }
       }
 
+      // Clima: chuva/areia/respingos e brilhos de umidade por fatia; molhado escurece terra e pedra
+      const weatherByZ = bucketWeatherParticles(minVisWx, minVisWy, maxVisWx, maxVisWy, Z_MIN, maxEntityTopZ);
+      const glintsByZ = bucketWetGlints(minVisWx, minVisWy, maxVisWx, maxVisWy);
+      const wetDark = Math.min(0.8, SKY.wetness * 0.8);
+
       // 4. Loop Unificado Slice-by-Slice (Terreno + Destination-Out + Grama + Partículas + Entidades)
       entityCtx.globalCompositeOperation = 'source-over';
       entityCtx.clearRect(0, 0, LOW_W, LOW_H);
@@ -806,6 +814,7 @@
       }
 
       const zLoopMin = Math.max(-200, Math.min(zBotReal, Math.floor(player.z) - 1));
+      const mist = mistParams(zLoopMin);
       for (let z = zLoopMin; z <= maxEntityTopZ; z++) {
         const isCaveCutaway = activeCaveCeil !== null && z >= activeCaveCeil;
         // 4a. Fatia do terreno (Tight-Crop Bounded Slice + skip O(1))
@@ -818,6 +827,13 @@
           if (isCaveCutaway) lowCtx.globalAlpha = 0.22;
           drawTerrainLevel(lowCtx, 't', z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
           if (isCaveCutaway) lowCtx.globalAlpha = 1.0;
+          if (wetDark > 0.01 && !isCaveCutaway) {
+            lowCtx.globalCompositeOperation = 'multiply';
+            lowCtx.globalAlpha = wetDark;
+            drawTerrainLevel(lowCtx, 't', z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
+            lowCtx.globalCompositeOperation = 'source-over';
+            lowCtx.globalAlpha = 1.0;
+          }
           if (vSlice && z >= vBase) drawVoidSlice(lowCtx, vSlice, z, viewMinMx, viewMinMy, viewMaxMx, viewMaxMy);
 
           // Brilho animado na superfície da água (z = -2 profunda, z = -1 rasa)
@@ -924,9 +940,20 @@
             );
             const targetShadowCtx = onTerrain ? lowCtx : entityCtx;
             const sp = project(sh.x, sh.y, sh.groundZ + 0.3);
-            targetShadowCtx.fillStyle = `rgba(38, 22, 14, ${sh.alpha})`;
+            targetShadowCtx.fillStyle = `rgba(38, 22, 14, ${sh.alpha.toFixed(3)})`;
             targetShadowCtx.beginPath();
-            targetShadowCtx.ellipse(sp.x, sp.y, sh.radiusX, sh.radiusY, 0, 0, Math.PI * 2);
+            // sol/lua baixos esticam a sombra para o lado oposto a eles (elipse girada da base até a ponta)
+            const len = sh.height * shadowSun.k;
+            const ep = len > 0.5 ? project(sh.x + shadowSun.dx * len, sh.y + shadowSun.dy * len, sh.groundZ + 0.3) : sp;
+            const vx = ep.x - sp.x, vy = ep.y - sp.y, vl = Math.hypot(vx, vy);
+            if (vl < 1) {
+              targetShadowCtx.ellipse(sp.x, sp.y, sh.radiusX, sh.radiusY, 0, 0, Math.PI * 2);
+            } else {
+              const ang = Math.atan2(vy, vx), ca = Math.abs(Math.cos(ang)), sa = Math.abs(Math.sin(ang));
+              const major = (sh.radiusX * ca + sh.radiusY * sa) * 0.8 + vl * 0.5;
+              const minor = sh.radiusY * ca + sh.radiusX * sa * 0.8;
+              targetShadowCtx.ellipse((sp.x + ep.x) * 0.5, (sp.y + ep.y) * 0.5, major, minor, ang, 0, Math.PI * 2);
+            }
             targetShadowCtx.fill();
           }
         }
@@ -940,6 +967,9 @@
           if (isCaveCutaway) lowCtx.globalAlpha = 1.0;
         }
 
+        const glList = glintsByZ && glintsByZ.get(z);
+        if (glList) drawGlints(lowCtx, glList, z);
+
         // 4c-bis. Partículas 3D na fatia Z (ocluídas por falésias mais altas!)
         const pList = particlesByZ.get(z);
         if (pList) {
@@ -950,6 +980,8 @@
             lowCtx.fillRect(Math.round(pp.x), Math.round(pp.y), p.size, p.size);
           }
         }
+        const wzList = weatherByZ && weatherByZ.get(z);
+        if (wzList) drawWeatherAtZ(lowCtx, wzList);
 
         // 4c-ter. Tecidos, cordas e bandeirinhas Verlet na fatia Z (com oclusão 3D real!)
         for (let ci = 0; ci < verletChains.length; ci++) {
@@ -986,13 +1018,22 @@
         const fList = firesByZ.get(z);
         if (fList) {
           const flick = Math.sin(player.idleTimer * 12) * 1.5;
+          const nightBoost = skyL.darkness;
           for (const p of fList) {
             const fp = project(p.wx, p.wy, z);
-            lowCtx.fillStyle = 'rgba(255, 210, 80, 0.32)';
+            lowCtx.fillStyle = `rgba(255, 210, 80, ${(0.32 + 0.35 * nightBoost).toFixed(3)})`;
             lowCtx.beginPath();
-            lowCtx.arc(fp.x, fp.y, 6.5 + flick * 0.4, 0, Math.PI * 2);
+            lowCtx.arc(fp.x, fp.y, 6.5 + flick * 0.4 + 3 * nightBoost, 0, Math.PI * 2);
             lowCtx.fill();
           }
+        }
+
+        // Névoa do amanhecer: véu leve em cada fatia abaixo do topo (só onde já há pixels)
+        if (mist && z < mist.top) {
+          lowCtx.globalCompositeOperation = 'source-atop';
+          lowCtx.fillStyle = mist.color + mist.perLevel.toFixed(4) + ')';
+          lowCtx.fillRect(0, 0, LOW_W, LOW_H);
+          lowCtx.globalCompositeOperation = 'source-over';
         }
       }
 
@@ -1025,6 +1066,22 @@
 
       // 5. Silhueta Única 1px (#3B2219) + Composição de entityCanvas sobre lowCtx
       if (entityStarted) {
+        if (wetDark > 0.01) {
+          entityCtx.globalCompositeOperation = 'multiply';
+          entityCtx.globalAlpha = wetDark * 0.6;
+          entityCtx.drawImage(entityCanvas, 0, 0);
+          entityCtx.globalAlpha = 1.0;
+          entityCtx.globalCompositeOperation = 'source-over';
+        }
+        if (mist) {
+          const a = mist.at(player.groundZ) * 0.8;
+          if (a > 0.01) {
+            entityCtx.globalCompositeOperation = 'source-atop';
+            entityCtx.fillStyle = mist.color + a.toFixed(3) + ')';
+            entityCtx.fillRect(0, 0, LOW_W, LOW_H);
+            entityCtx.globalCompositeOperation = 'source-over';
+          }
+        }
         entitySilCtx.globalCompositeOperation = 'source-over';
         entitySilCtx.clearRect(0, 0, LOW_W, LOW_H);
         entitySilCtx.drawImage(entityCanvas, 0, 0);
@@ -1137,6 +1194,11 @@
         lowCtx.drawImage(entitySilCanvas,  0,  1);
         lowCtx.drawImage(entityCanvas, 0, 0);
       }
+
+      // 5b. Dia/noite e clima: tinta sobre a cena, luzes por cima, céu por trás
+      applySkyTint(lowCtx, skyL);
+      drawSceneLights(lowCtx, sceneLights, skyL);
+      if (!customBg) drawSkyBackdrop(lowCtx, skyL, cosA, sinA);
 
       // 6. Upscale 1:1 quadrado Nearest-Neighbor para o canvas principal + Balões Hi-Res
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

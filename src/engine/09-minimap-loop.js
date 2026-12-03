@@ -119,8 +119,9 @@
       const dt = Math.min(0.05, rawDt);
       if (!window.__STUDIO_EDIT_MODE__) {
         updatePhysics(dt);
-      } else if (typeof window.__STUDIO_TICK__ === 'function') {
-        window.__STUDIO_TICK__(dt);
+      } else {
+        stepSky(dt); // no modo de edição o céu e o clima continuam (a física não)
+        if (typeof window.__STUDIO_TICK__ === 'function') window.__STUDIO_TICK__(dt);
       }
       renderScene();
       drawMinimap();

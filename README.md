@@ -178,6 +178,12 @@ $$\frac{\partial T}{\partial t} = \alpha\,\nabla^2 T - \beta\,(\mathbf{W}\cdot\n
 $$\mathbf{x}_{t+1} = \mathbf{x}_t + (\mathbf{x}_t - \mathbf{x}_{t-1})\,\gamma + \mathbf{a}\,\Delta t^2, \qquad \mathbf{a} = \mathbf{g} + \mathbf{W}(x,y,t)\,k_{\text{wind}} + \mathbf{F}_{\text{player}}$$
   Solved with 4 Gauss-Seidel distance-constraint iterations per step and rendered inside the Z-slice loop for true 3D occlusion.
 
+### 17. Day/Night, Sun & Moon, Weather (`src/engine/06b-sky-weather.js`)
+- **Map orientation**: north = −y (top of the minimap), east = +x. The sun rises on the **east edge of the map** at 6h, crosses the southern sky and sets on the **west edge** at 18h; the moon follows the same arc 12 h later with a ~29.5-day phase. Shadows of props, NPCs and the player are stretched away from the real sun/moon position seen from the camera ($L = h/\tan(\text{elev})$).
+- **Lighting**: the scene is drawn on a transparent canvas, tinted by time and weather (`source-atop`), fires/lanterns/props with `light` are added on top (`lighter`, stronger at night) and the sky (gradient, stars, sun, moon, clouds) goes behind (`destination-over`).
+- **Weather** (`rain`, `dewMist`, `sandstorm` in 0..1, eased): wind-tilted raindrops with ripples on the `WaveBuffer`; rain raises `moistGrid` (with a floor while it rains, so fire cannot spread) and cools `tempGrid`; wet surfaces darken (self-multiply of each terrain slice) and glint; dawn mist fills the valleys slice by slice; sandstorms multiply the `WindField` by 2.6 and carry saltating grains.
+- **API** (the engine never advances time or picks weather by itself): `setTimeOfDay(h)`, `setDayLength(seconds)` (0 = stopped), `setWeather({ rain, dewMist, sandstorm }, seconds)`, `getEnvironment()`; events `hour`, `dawn`, `dusk`, `newDay`, `weather`. The Studio exposes it under **Céu & clima** and saves it with the project.
+
 ---
 
 ## 🎮 Live Demos

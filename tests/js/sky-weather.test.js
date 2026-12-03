@@ -1,0 +1,205 @@
+// Céu (dia/noite, sol e lua) e clima (chuva, sereno, areia) sobre o código REAL da engine, sem o exemplo.
+// Rodar: node tests/js/sky-weather.test.js
+'use strict';
+const assert = require('assert');
+const { loadWorld } = require('./engine-sandbox');
+
+const results = [];
+function test(name, fn) {
+  try { fn(); results.push(['ok', name]); }
+  catch (e) { results.push(['FAIL', name, e]); }
+}
+
+const ARENA_SRC = `
+  hmap.fill(0); matMap.fill(MAT_GRASS); waterDepth.fill(0); standableMap.fill(1);
+  cliffMask.fill(0); cliffTopMap.fill(0); caveFloor.fill(-32768); caveCeil.fill(-32768); voidMask.fill(0);
+  for (const a of [props, foliageProps, propColliders, platformColliders, collectibles, npcs, toolPickups,
+                   fallingBodies, debrisDrops, particles, floatingItems, bridges, verletChains, windImpulses,
+                   rainDrops, rainSplashes, sandGrains]) a.length = 0;
+  turn = 0; targetTurn = 0; fluidTime = 0;
+  teleportToWorld(0, 0, null, 0);
+  SKY.day = 0; SKY.wetness = 0; setDayLength(0); setTimeOfDay(12);
+  setWeather({ rain: 0, dewMist: 0, sandstorm: 0 }, 0);
+`;
+function arena() {
+  const w = loadWorld({ grid: 128 });
+  w.run(ARENA_SRC);
+  return w;
+}
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+
+test('padrão: meio-dia parado, sem clima, nada escurece', () => {
+  const w = arena();
+  assert.strictEqual(w.get('SKY.hour'), 12);
+  assert.strictEqual(w.get('SKY.dayLength'), 0);
+  assert.strictEqual(w.get('skyLight().darkness'), 0);
+  w.run('for (let i = 0; i < 120; i++) updatePhysics(1/60)');
+  assert.strictEqual(w.get('SKY.hour'), 12, 'o relógio andou sozinho');
+});
+
+test('sol nasce na borda leste (6h), passa ao sul (12h) e se põe na borda oeste (18h)', () => {
+  const w = arena();
+  const R = w.get('Math.max(mw, mh) * VOX * 0.5');
+  const at = (h) => w.get(`skyBody(${h}, 0)`);
+  const s6 = at(6), s12 = at(12), s18 = at(18), s0 = at(0);
+  assert(near(s6.x, R, 1e-6) && near(s6.z, 0, 1e-6), 'nascer fora da borda leste');
+  assert(near(s12.x, 0, 1e-6) && s12.y > 0 && s12.z > 0, 'meio-dia fora do zênite sul');
+  assert(near(s18.x, -R, 1e-6) && near(s18.z, 0, 1e-6), 'pôr fora da borda oeste');
+  assert(s0.alt < 0, 'sol acima do horizonte à meia-noite');
+});
+
+test('lua faz o mesmo arco 12h depois e ilumina conforme a fase', () => {
+  const w = arena();
+  const m0 = w.get('skyBody(0, 12)');
+  assert(m0.alt > 0.99 && near(m0.x, 0, 1e-6), 'lua não está no alto à meia-noite');
+  assert(w.get('skyBody(12, 12)').alt < 0, 'lua no céu ao meio-dia');
+  w.run('setTimeOfDay(0); SKY.day = 15'); // ~cheia
+  const full = w.get('skyLight()');
+  w.run('SKY.day = 0'); // nova
+  const fresh = w.get('skyLight()');
+  assert(full.moonIllum > 0.95 && fresh.moonIllum < 0.05, `fases ${full.moonIllum} / ${fresh.moonIllum}`);
+  assert(full.darkness < fresh.darkness, 'lua cheia não clareia a noite');
+});
+
+test('noite escurece; amanhecer é quente; meio-dia é neutro', () => {
+  const w = arena();
+  const L = (h) => { w.run(`setTimeOfDay(${h})`); return w.get('skyLight()'); };
+  assert(L(0).darkness > 0.4);
+  const dawn = L(6.2);
+  assert(dawn.warm > 0.5 && dawn.darkness > 0 && dawn.darkness < 0.6, `amanhecer ${JSON.stringify(dawn)}`);
+  assert.strictEqual(L(12).darkness, 0);
+  assert(L(12).warm === 0);
+});
+
+test('sombras: sol da manhã (leste) joga a sombra para oeste e mais comprida que ao meio-dia', () => {
+  const w = arena();
+  w.run('setTimeOfDay(7)');
+  const morning = w.get('skyShadowParams(skyLight())');
+  w.run('setTimeOfDay(12)');
+  const noon = w.get('skyShadowParams(skyLight())');
+  assert(morning.dx < -0.9, `sombra da manhã aponta dx=${morning.dx}`);
+  assert(morning.k > noon.k * 3, `manhã k=${morning.k} meio-dia k=${noon.k}`);
+  assert(noon.dy < 0, 'ao meio-dia o sol está ao sul: a sombra aponta para o norte');
+});
+
+for (const fps of [20, 60, 144]) {
+  test(`relógio: dia de 240 s anda 6,1 h em 61 s a ${fps} FPS e emite hour/dawn`, () => {
+    const w = arena();
+    w.run(`setTimeOfDay(3); setDayLength(240);
+      globalThis.__ev = { hour: 0, dawn: 0, dusk: 0 };
+      onEngine('hour', () => __ev.hour++); onEngine('dawn', () => __ev.dawn++); onEngine('dusk', () => __ev.dusk++);`);
+    w.run(`for (let i = 0; i < ${61 * fps}; i++) updatePhysics(${1 / fps})`);
+    const h = w.get('SKY.hour');
+    assert(near(h, 9.1, 0.01), `hora ${h}`);
+    const ev = w.get('__ev');
+    assert.strictEqual(ev.hour, 6);
+    assert.strictEqual(ev.dawn, 1);
+    assert.strictEqual(ev.dusk, 0);
+  });
+}
+
+test('relógio vira o dia e emite newDay', () => {
+  const w = arena();
+  w.run(`setTimeOfDay(23.5); setDayLength(24); globalThis.__nd = 0; onEngine('newDay', () => __nd++);`);
+  w.run('for (let i = 0; i < 60; i++) updatePhysics(1/60)');
+  assert.strictEqual(w.get('SKY.day'), 1);
+  assert.strictEqual(w.get('__nd'), 1);
+  assert(near(w.get('SKY.hour'), 0.5, 0.01));
+});
+
+test('clima muda suave: chuva 0→1 em 2 s está na metade após 1 s', () => {
+  const w = arena();
+  w.run('setWeather({ rain: 1 }, 2)');
+  w.run('for (let i = 0; i < 60; i++) updatePhysics(1/60)');
+  assert(near(w.get('SKY.weather.rain'), 0.5, 0.02), `chuva ${w.get('SKY.weather.rain')}`);
+  assert.strictEqual(w.get('SKY.weather.sandstorm'), 0, 'mexeu no que não foi pedido');
+});
+
+test('chuva molha o chão (moistGrid + wetness) e seca depois que para', () => {
+  const w = arena();
+  w.run('updatePhysics(1/60)'); // inicia a grade térmica em volta da câmera
+  const idx = 'Math.floor(THERM_H / 2) * THERM_W + Math.floor(THERM_W / 2)';
+  const base = w.get(`moistGrid[${idx}]`);
+  w.run('setWeather({ rain: 1 }, 0)');
+  w.run('for (let i = 0; i < 180; i++) updatePhysics(1/60)');
+  const wet = w.get(`moistGrid[${idx}]`);
+  assert(wet > base + 0.2, `umidade ${base} → ${wet}`);
+  assert(w.get('SKY.wetness') > 0.2);
+  w.run('setWeather({ rain: 0 }, 0)');
+  w.run('for (let i = 0; i < 60 * 60; i++) updatePhysics(1/60)');
+  assert(w.get(`moistGrid[${idx}]`) < wet - 0.2, 'não secou');
+  assert(w.get(`moistGrid[${idx}]`) >= base - 1e-6, 'secou abaixo do natural');
+  assert(w.get('SKY.wetness') < 0.05, `wetness ${w.get('SKY.wetness')}`);
+});
+
+test('chuva impede o fogo de se espalhar no capim seco', () => {
+  const burn = (rain) => {
+    const w = arena();
+    w.run('updatePhysics(1/60)');
+    w.run(`setWeather({ rain: ${rain} }, 0);
+      globalThis.__c = Math.floor(THERM_H / 2) * THERM_W + Math.floor(THERM_W / 2);
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { moistGrid[__c + dy * THERM_W + dx] = 0; fuelGrid[__c + dy * THERM_W + dx] = 0.7; }`);
+    const fuel = () => w.get('(() => { let s = 0; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) s += fuelGrid[__c + dy * THERM_W + dx]; return s; })()');
+    const f0 = fuel();
+    w.run('for (let i = 0; i < 90; i++) { tempGrid[__c] = 95; updatePhysics(1/60); }');
+    return f0 - fuel();
+  };
+  const dry = burn(0), wet = burn(0.3);
+  assert(dry > 0.1, `sem chuva não queimou (${dry})`);
+  assert(wet < 1e-6, `com chuva queimou ${wet}`);
+});
+
+test('gotas caem inclinadas pelo vento e somem ao tocar o chão', () => {
+  const w = arena();
+  w.run('setWeather({ rain: 1 }, 0)');
+  w.run('for (let i = 0; i < 60; i++) updatePhysics(1/60)');
+  const n = w.get('rainDrops.length');
+  assert(n > 100, `poucas gotas: ${n}`);
+  const d = w.get('rainDrops[0]');
+  const wind = w.get(`sampleWind(${d.x}, ${d.y}, fluidTime)`);
+  assert(Math.sign(d.vx) === Math.sign(wind.wx) && Math.abs(d.vx) > 1, 'gota não segue o vento');
+  assert(w.get('rainDrops.every(d => d.z > getHeightAt(d.x, d.y))'), 'gota abaixo do chão');
+  w.run('setWeather({ rain: 0 }, 0)');
+  w.run('for (let i = 0; i < 60; i++) updatePhysics(1/60)');
+  assert.strictEqual(w.get('rainDrops.length'), 0);
+});
+
+test('chuva na água faz marolas no WaveBuffer', () => {
+  const w = arena();
+  w.run('matMap.fill(MAT_WATER); hmap.fill(-4); waterDepth.fill(4); updatePhysics(1/60);');
+  w.run('setWeather({ rain: 1 }, 0)');
+  w.run('for (let i = 0; i < 60; i++) updatePhysics(1/60)');
+  assert(w.get('waveCurr.some(v => Math.abs(v) > 0.05)'), 'água parada sob chuva');
+});
+
+test('tempestade de areia sopra mais forte e os grãos andam com o vento', () => {
+  const w = arena();
+  const calm = w.get('sampleWind(10, 10, 0).mag');
+  w.run('setWeather({ sandstorm: 1 }, 0)');
+  w.run('for (let i = 0; i < 60; i++) updatePhysics(1/60)');
+  const storm = w.get('sampleWind(10, 10, 0).mag');
+  assert(near(storm / calm, 2.6, 0.01), `vento ${calm} → ${storm}`);
+  assert(w.get('sandGrains.length') > 100);
+  const g = w.get('sandGrains[0]');
+  const wind = w.get(`sampleWind(${g.x}, ${g.y}, fluidTime)`);
+  assert(g.vx * wind.wx + g.vy * wind.wy > 0, 'grão contra o vento');
+  assert(w.get('sandGrains.every(g => g.z >= getHeightAt(g.x, g.y))'), 'grão dentro do chão');
+});
+
+test('renderiza dia, noite, amanhecer com névoa, chuva e areia (com props e fogueira)', () => {
+  const w = arena();
+  w.run(`addProp('campfire', 20, 0); addProp('stone_lantern', -20, 10);`);
+  for (const [h, wx] of [[12, '{}'], [0, '{ rain: 1 }'], [6.3, '{ dewMist: 1 }'], [17.8, '{ sandstorm: 1 }'], [3, '{ rain: 0.5, dewMist: 0.5 }']]) {
+    w.run(`setTimeOfDay(${h}); setWeather(${wx}, 0); for (let i = 0; i < 20; i++) updatePhysics(1/60); renderScene();`);
+  }
+  assert(w.get('getEnvironment().weather.rain') === 0.5);
+});
+
+let failed = 0;
+for (const [st, name, err] of results) {
+  console.log(`${st === 'ok' ? '  ok  ' : '  FAIL'}  ${name}${err ? '\n        ' + (err.stack || err) : ''}`);
+  if (st !== 'ok') failed++;
+}
+console.log(`\n${results.length - failed}/${results.length} passaram`);
+if (failed) process.exit(1);
+console.log('SKY_WEATHER_OK');

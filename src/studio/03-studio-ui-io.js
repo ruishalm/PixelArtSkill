@@ -85,6 +85,38 @@
       bindSlider('slCool', 'valCool', v => v.toFixed(2), v => { ENGINE_TUNING.fireCool = v; });
       bindSlider('slTalus', 'valTalus', v => `${v}`, v => { ENGINE_TUNING.sandTalus = v; });
 
+      // Céu & clima: a engine só obedece; aqui o Studio comanda (ou deixa o relógio rodar sozinho)
+      const fmtHour = (h) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.round((h % 1) * 60) % 60).padStart(2, '0')}`;
+      const fmtDayLen = (v) => (v >= 60 ? `${+(v / 60).toFixed(1)} min/dia` : `${v} s/dia`);
+      const dayCycleEl = document.getElementById('chkDayCycle');
+      const dayLenEl = document.getElementById('slDayLen');
+      const applyDayCycle = () => setDayLength(dayCycleEl && dayCycleEl.checked ? parseFloat(dayLenEl.value) : 0);
+      bindSlider('slHour', 'valHour', fmtHour, v => setTimeOfDay(v));
+      bindSlider('slDayLen', 'valDayLen', fmtDayLen, () => applyDayCycle());
+      if (dayCycleEl) dayCycleEl.addEventListener('change', applyDayCycle);
+      bindSlider('slRain', 'valRain', v => v.toFixed(2), v => setWeather({ rain: v }, 1.5));
+      bindSlider('slMist', 'valMist', v => v.toFixed(2), v => setWeather({ dewMist: v }, 1.5));
+      bindSlider('slSand', 'valSand', v => v.toFixed(2), v => setWeather({ sandstorm: v }, 1.5));
+      function syncSkyUi() {
+        const set = (id, vid, val, fmt) => {
+          const el = document.getElementById(id), vEl = document.getElementById(vid);
+          if (el) el.value = String(val);
+          if (vEl) vEl.textContent = fmt(val);
+        };
+        set('slHour', 'valHour', SKY.hour, fmtHour);
+        if (dayCycleEl) dayCycleEl.checked = SKY.dayLength > 0;
+        if (SKY.dayLength > 0) set('slDayLen', 'valDayLen', SKY.dayLength, fmtDayLen);
+        set('slRain', 'valRain', SKY.target.rain, v => v.toFixed(2));
+        set('slMist', 'valMist', SKY.target.dewMist, v => v.toFixed(2));
+        set('slSand', 'valSand', SKY.target.sandstorm, v => v.toFixed(2));
+      }
+      // com o ciclo rodando, o slider de hora acompanha o relógio
+      onEngine('hour', () => {
+        const el = document.getElementById('slHour'), vEl = document.getElementById('valHour');
+        if (el) el.value = String(SKY.hour);
+        if (vEl) vEl.textContent = fmtHour(SKY.hour);
+      });
+
       document.getElementById('btnRandSeed').addEventListener('click', () => {
         const s = 1000 + Math.floor(Math.random() * 90000);
         document.getElementById('seedInput').value = s;
@@ -459,6 +491,7 @@
           avatar: player.avatar || 'human',
           avatarScale: player.scale,
           tuning: { ...ENGINE_TUNING, gravity: GRAVITY },
+          sky: { hour: SKY.hour, dayLength: SKY.dayLength, weather: { ...SKY.target } },
           customScript: currentCustomScript,
           flora: S.flora ? S.flora.save() : undefined,
           gen: S.genParams ? { relief: S.genParams.relief, sea: S.genParams.sea } : undefined,
@@ -505,6 +538,12 @@
           syncSl('slGravity', 'valGravity', GRAVITY, v => `${v}`);
           syncSl('slCool', 'valCool', ENGINE_TUNING.fireCool, v => v.toFixed(2));
           syncSl('slTalus', 'valTalus', ENGINE_TUNING.sandTalus, v => `${v}`);
+        }
+        if (data.sky) {
+          setTimeOfDay(data.sky.hour ?? 12);
+          setDayLength(data.sky.dayLength ?? 0);
+          setWeather({ rain: 0, dewMist: 0, sandstorm: 0, ...(data.sky.weather || {}) }, 0);
+          syncSkyUi();
         }
         if (window.StudioModeler) {
           // o projeto carregado substitui a biblioteca do anterior (sem vazar assets entre projetos)

@@ -10,6 +10,8 @@
       sandTalus: 2,
       rockTalus: 3
     };
+    // multiplicador do vento pelo clima (tempestade de areia, chuva): atualizado por stepSky
+    let weatherWindMul = 1;
     const FLOW_GRID_STEP = 8;
     const FLOW_GRID_W = Math.ceil(WORLD_CFG.gridW / FLOW_GRID_STEP); // 135x135 sobre 1080x1080
     const customWindVx = new Float32Array(FLOW_GRID_W * FLOW_GRID_W);
@@ -75,8 +77,8 @@
         vx += paintedWind.vx;
         vy += paintedWind.vy;
       }
-      vx *= ENGINE_TUNING.windMul;
-      vy *= ENGINE_TUNING.windMul;
+      vx *= ENGINE_TUNING.windMul * weatherWindMul;
+      vy *= ENGINE_TUNING.windMul * weatherWindMul;
       return { wx: vx, wy: vy, mag: Math.hypot(vx, vy) };
     }
 
@@ -807,6 +809,7 @@
     const tempGrid = new Float32Array(THERM_W * THERM_H);
     const tempNext = new Float32Array(THERM_W * THERM_H);
     const moistGrid = new Float32Array(THERM_W * THERM_H);
+    const moistBase = new Float32Array(THERM_W * THERM_H); // umidade natural do material (a chuva sobe, o tempo seca de volta)
     const fuelGrid = new Float32Array(THERM_W * THERM_H);
     let thermInit = false;
     let thermOriginX = 0;
@@ -833,6 +836,7 @@
             moistGrid[idx] = 0.20;
             fuelGrid[idx] = 0.0;
           }
+          moistBase[idx] = moistGrid[idx];
         }
       }
       thermInit = true;
@@ -903,6 +907,11 @@
         const alpha = 0.14;
         const cool = ENGINE_TUNING.fireCool;
         const T_IGN = 42;
+        // chuva: molha o chão (até encharcar em ~12 s) e esfria; sem chuva a umidade volta ao natural do material
+        const rain = SKY.weather.rain;
+        const wetGain = rain * 0.085 * stepDt;
+        const rainCool = rain * 0.6 * stepDt;
+        const dryRate = (0.004 + 0.012 * skyLight().daylight) * stepDt;
         for (let iy = 1; iy < THERM_H - 1; iy++) {
           const wy = thermOriginY + (iy + 0.5) * THERM_CELL;
           const row = iy * THERM_W;
@@ -924,7 +933,10 @@
             const gradTx = (tempGrid[idx + 1] - tempGrid[idx - 1]) * 0.5;
             const gradTy = (tempGrid[idx + THERM_W] - tempGrid[idx - THERM_W]) * 0.5;
             const adv = -(w.wx * gradTx + w.wy * gradTy) * 0.04;
-            T = Math.max(0, T + alpha * lap + adv - cool * T * stepDt);
+            T = Math.max(0, T + alpha * lap + adv - cool * T * stepDt - rainCool * T);
+            // chão sendo molhado sem parar: a umidade não cai abaixo do piso da chuva (o fogo não se espalha)
+            if (rain > 0.01) moistGrid[idx] = Math.min(1, Math.max(moistGrid[idx] + wetGain, 0.06 + 0.3 * rain));
+            else if (moistGrid[idx] > moistBase[idx]) moistGrid[idx] = Math.max(moistBase[idx], moistGrid[idx] - dryRate);
 
             if (moistGrid[idx] > 0.05 && T > 6) {
               moistGrid[idx] = Math.max(0, moistGrid[idx] - 0.018 * T * stepDt);

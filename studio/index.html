@@ -208,6 +208,29 @@
      </div>
     </div>
     <div>
+     <div class="sec-title">Céu &amp; clima</div>
+     <div class="slider-row">
+      <div class="slider-head"><span>Hora (sol nasce a leste)</span><span id="valHour">12:00</span></div>
+      <input id="slHour" type="range" min="0" max="24" step="0.25" value="12" />
+     </div>
+     <div class="slider-row">
+      <div class="slider-head"><label><input id="chkDayCycle" type="checkbox" /> Ciclo automático</label><span id="valDayLen">4 min/dia</span></div>
+      <input id="slDayLen" type="range" min="30" max="1200" step="30" value="240" />
+     </div>
+     <div class="slider-row">
+      <div class="slider-head"><span>Chuva</span><span id="valRain">0.00</span></div>
+      <input id="slRain" type="range" min="0" max="1" step="0.05" value="0" />
+     </div>
+     <div class="slider-row">
+      <div class="slider-head"><span>Sereno / névoa</span><span id="valMist">0.00</span></div>
+      <input id="slMist" type="range" min="0" max="1" step="0.05" value="0" />
+     </div>
+     <div class="slider-row">
+      <div class="slider-head"><span>Tempestade de areia</span><span id="valSand">0.00</span></div>
+      <input id="slSand" type="range" min="0" max="1" step="0.05" value="0" />
+     </div>
+    </div>
+    <div>
      <div class="sec-title">Script rápido (legado)</div>
      <div class="mrow" style="margin-bottom:4px;">
       <button id="btnPresetBlink" class="btn" style="flex:1;" title="Inserir exemplo de Blink (Mini-Teleport 10u na tecla B ou Shift)">Exemplo: Blink</button>
@@ -753,6 +776,7 @@
  <script src="../src/engine/04-renderer.js"></script>
  <script src="../src/engine/05-humanoid.js"></script>
  <script src="../src/engine/06-fluids-weather.js"></script>
+ <script src="../src/engine/06b-sky-weather.js"></script>
  <script src="../src/engine/07-physics-movement.js"></script>
  <script src="../src/engine/08-destruction-carry.js"></script>
  <script src="../src/engine/09-minimap-loop.js"></script>
