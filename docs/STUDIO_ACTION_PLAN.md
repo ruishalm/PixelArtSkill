@@ -176,7 +176,7 @@ flowchart TD
 
 ## 8. Suíte Modular de Árvores & Conversor Matemático 2D → 3D (Sem IA) — ✅ Implementado
 
-Implementado em `src/studio/shell.html`, `src/studio/studio.css` e `src/studio/00-modeler.js` (`feat/tree-studio-2d3d-and-modeler-ux`):
+Implementado em `src/studio/shell.html`, `src/studio/studio.css` e `src/studio/00-modeler-*.js` (`feat/tree-studio-2d3d-and-modeler-ux`):
 
 ### 8.1. Tree & Flora Studio Modular (✅ Implementado)
 - **Troncos com bifurcação/trifurcação configurável:** seletor de ramificação (`1` tronco único, `2` bifurcado em Y, `3` trifurcado, `4` multi-galhos retorcido) com espessura (`1..5`), curvatura & raízes (`0..3`) e conicidade 3D.

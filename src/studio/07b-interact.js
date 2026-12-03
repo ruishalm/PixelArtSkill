@@ -1,7 +1,7 @@
     // =========================================================================
     // VOXEL 3D STUDIO — PONTOS DE INTERAÇÃO DO PERSONAGEM (sentar, deitar, porta, balcão, abrir, ler…)
     // =========================================================================
-    // Os pontos vêm da receita do gerador (INTERACT_META, ver 00-modeler interactPointsOf) e ficam no prop
+    // Os pontos vêm da receita do gerador (INTERACT_META, ver 00-modeler-05-prop-parts.js interactPointsOf) e ficam no prop
     // girado/escalado no mundo. Perto de um ponto aparece "F · Sentar"; F faz a ação no lugar de golpear.
     // Itens pegáveis mostram "G · Pegar". Módulos: game.on('interact', (e) => { e.preventDefault(); … }).
     (function initStudioInteract() {

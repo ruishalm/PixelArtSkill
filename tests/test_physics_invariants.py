@@ -1307,7 +1307,7 @@ vm.runInContext(
             self.assertIn('🎨 2. ESTILO', panel_slice, f'Missing 2. ESTILO block in {panel_id}')
             self.assertIn('🌈 3. CORES', panel_slice, f'Missing 3. CORES block in {panel_id}')
 
-        # 2. Execute src/studio/00-modeler.js in Node VM and verify Section 8.1, 8.2, Chars/Beasts/Loose-Equips, Modular Props & Sprite-Stack Preview
+        # 2. Execute src/studio/00-modeler-*.js (in order) in Node VM and verify Section 8.1, 8.2, Chars/Beasts/Loose-Equips, Modular Props & Sprite-Stack Preview
         node_mod_test = r"""
 const assert = require('assert');
 const fs = require('fs');
@@ -1316,7 +1316,8 @@ const vm = require('vm');
 
 const root = process.cwd();
 const mathCode = fs.readFileSync(path.join(root, 'src/engine/00-math-noise.js'), 'utf8') + ';' + fs.readFileSync(path.join(root, 'src/engine/00b-events.js'), 'utf8');
-const modelerCode = fs.readFileSync(path.join(root, 'src/studio/00-modeler.js'), 'utf8');
+const modelerCode = fs.readdirSync(path.join(root, 'src/studio')).filter(f => /^00-modeler-.*\.js$/.test(f)).sort()
+  .map(f => fs.readFileSync(path.join(root, 'src/studio', f), 'utf8')).join('\n');
 
 const elements = new Map();
 function makeEl(id, extra = {}) {
