@@ -245,6 +245,18 @@ test('chuva para no telhado: nenhum respingo no chão dentro da casa', () => {
   assert(w.get('__roof') > 20, `poucos respingos no telhado: ${w.get('__roof')}`);
 });
 
+test('tempestade de areia não entra na casa', () => {
+  const w = arena();
+  w.run(CABIN);
+  w.run(`setWeather({ sandstorm: 1 }, 0); globalThis.__in = 0; globalThis.__n = 0;`);
+  for (let i = 0; i < 90; i++) {
+    w.run(`updatePhysics(1/60); __n += sandGrains.length;
+      for (const g of sandGrains) if (g.z < __cab.baseZ + __cab.colH && isPointInPropCollider(g.x, g.y, __cab, -1)) __in++;`);
+  }
+  assert(w.get('__n') > 1000, 'pouca areia');
+  assert.strictEqual(w.get('__in'), 0, 'grão de areia dentro da casa');
+});
+
 test('chuva não molha o chão debaixo da casa', () => {
   const w = arena();
   w.run(CABIN);
@@ -381,6 +393,18 @@ test('objeto na sombra da casa escurece; a casa não faz sombra em si mesma', ()
   assert(shaded > 0.3, `na sombra ${shaded}`);
   assert.strictEqual(lit, 0);
   assert.strictEqual(house, 0, `casa sombreando a si mesma: ${house}`);
+});
+
+test('sombra guardada no prop é refeita quando o terreno muda (mesmo sol)', () => {
+  const w = arena();
+  w.run(`addProp('pine_tree', -70, 0, { angle: 0, scale: 1 }); refreshShelter(0); refreshSunOccluders(); BAKE_SUN = ${SUN_EAST_LOW};`);
+  const anchor = '{ x: -70, y: 0, z: 0, r: 8, h: 30, prop: props[0] }';
+  assert.strictEqual(w.get(`objectSunShade(${anchor})`), 0, 'pinheiro no aberto já sombreado');
+  // morro entre o pinheiro e o sol, gravado pelo caminho real do pincel
+  w.run(paint(-40, -30, -20, 30, 40));
+  w.run('{ const a = worldToGrid(-40, -30), b = worldToGrid(-20, 30); rebakeTerrainDirtyRect(a.mx, a.my, b.mx, b.my); }');
+  const after = w.get(`objectSunShade(${anchor})`);
+  assert(after > 0.3, `sombra velha guardada no prop: ${after}`);
 });
 
 test('névoa: objeto no vale recebe mais véu que no alto do morro', () => {
