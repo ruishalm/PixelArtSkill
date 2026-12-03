@@ -83,12 +83,12 @@ test('sombras: sol da manhã (leste) joga a sombra para oeste e mais comprida qu
 });
 
 for (const fps of [20, 60, 144]) {
-  test(`relógio: dia de 240 s anda 6,1 h em 61 s a ${fps} FPS e emite hour/dawn`, () => {
+  test(`relógio: dia de 24 s anda 6,1 h em 6,1 s a ${fps} FPS e emite hour/dawn`, () => {
     const w = arena();
-    w.run(`setTimeOfDay(3); setDayLength(240);
+    w.run(`setTimeOfDay(3); setDayLength(24);
       globalThis.__ev = { hour: 0, dawn: 0, dusk: 0 };
       onEngine('hour', () => __ev.hour++); onEngine('dawn', () => __ev.dawn++); onEngine('dusk', () => __ev.dusk++);`);
-    w.run(`for (let i = 0; i < ${61 * fps}; i++) updatePhysics(${1 / fps})`);
+    w.run(`for (let i = 0; i < ${Math.round(6.1 * fps)}; i++) updatePhysics(${1 / fps})`);
     const h = w.get('SKY.hour');
     assert(near(h, 9.1, 0.01), `hora ${h}`);
     const ev = w.get('__ev');
@@ -126,7 +126,7 @@ test('chuva molha o chão (moistGrid + wetness) e seca depois que para', () => {
   assert(wet > base + 0.2, `umidade ${base} → ${wet}`);
   assert(w.get('SKY.wetness') > 0.2);
   w.run('setWeather({ rain: 0 }, 0)');
-  w.run('for (let i = 0; i < 60 * 60; i++) updatePhysics(1/60)');
+  w.run('for (let i = 0; i < 20 * 60; i++) updatePhysics(1/20)');
   assert(w.get(`moistGrid[${idx}]`) < wet - 0.2, 'não secou');
   assert(w.get(`moistGrid[${idx}]`) >= base - 1e-6, 'secou abaixo do natural');
   assert(w.get('SKY.wetness') < 0.05, `wetness ${w.get('SKY.wetness')}`);
@@ -235,6 +235,59 @@ test('chuva não molha o chão debaixo da casa', () => {
   w.run('setWeather({ rain: 1 }, 0); for (let i = 0; i < 180; i++) updatePhysics(1/60);');
   assert(near(w.get(`moistGrid[${under}]`), u0, 1e-6), `debaixo da casa ${u0} → ${w.get(`moistGrid[${under}]`)}`);
   assert(w.get(`moistGrid[${open}]`) > o0 + 0.2, 'fora da casa não molhou');
+});
+
+// ---------------------------------------------------------------------------
+// Sombra de quem se mexe: discos ao longo do raio de sol, acompanhando o chão
+// ---------------------------------------------------------------------------
+const paint = (x0, y0, x1, y1, h) => `
+  for (let wy = ${y0}; wy < ${y1}; wy += VOX) for (let wx = ${x0}; wx < ${x1}; wx += VOX) {
+    const g = worldToGrid(wx, wy); hmap[g.my * mw + g.mx] = ${h};
+  }`;
+const SUN_WEST = '{ dx: -1, dy: 0, k: 2, strength: 1 }'; // sol a leste, 26,6° de altura: sombra 2× a altura, para oeste
+const stamps = (w, bottom = 0) => {
+  const a = w.get(`castShadowStamps(0, 0, 0, ${bottom}, 16, 6, ${SUN_WEST})`);
+  const out = [];
+  for (let i = 0; i < a.length; i += 4) out.push({ x: a[i], y: a[i + 1], z: a[i + 2], r: a[i + 3] });
+  return out;
+};
+
+test('sombra no plano: do pé até 2× a altura, afinando', () => {
+  const w = arena();
+  const st = stamps(w);
+  assert(st[0].x === 0 && st[0].z === 0, 'sem sombra de contato');
+  const far = Math.min(...st.map((s) => s.x));
+  assert(far <= -28 && far >= -33, `ponta da sombra em x=${far}`);
+  assert(st[st.length - 1].r < st[0].r, 'não afina para o topo');
+});
+
+test('sombra para no muro (não atravessa)', () => {
+  const w = arena();
+  w.run(paint(-24, -20, -12, 20, 30));
+  const st = stamps(w);
+  assert(st.every((s) => s.x > -12), `disco dentro/atrás do muro: ${JSON.stringify(st.map((s) => s.x))}`);
+  assert(st.length >= 3, 'sumiu a sombra antes do muro');
+});
+
+test('sombra desce o degrau e cai mais longe, na altura de baixo', () => {
+  const w = arena();
+  w.run(paint(-120, -20, -10, 20, -8));
+  const st = stamps(w);
+  const low = st.filter((s) => s.z === -8);
+  assert(low.length > 0, 'nenhum disco no degrau de baixo');
+  assert(Math.min(...low.map((s) => s.x)) < -34, 'não caiu mais longe que no plano');
+});
+
+test('no pulo a sombra se descola do pé', () => {
+  const w = arena();
+  const st = stamps(w, 10);
+  assert(st.every((s) => s.x <= -4), `ainda há sombra no pé: ${st[0].x}`);
+});
+
+test('sol a pino ou noite sem lua: um disco só, na base', () => {
+  const w = arena();
+  const a = w.get('castShadowStamps(5, 7, 0, 0, 16, 6, { dx: 0, dy: 0, k: 0, strength: 0 })');
+  assert.deepStrictEqual(Array.from(a), [5, 7, 0, 6]);
 });
 
 test('renderiza dia, noite, amanhecer com névoa, chuva e areia (com props e fogueira)', () => {

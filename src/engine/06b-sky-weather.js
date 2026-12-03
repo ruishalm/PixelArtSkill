@@ -408,6 +408,43 @@
       };
     }
 
+    // Chão onde a sombra pode cair: superfície da água, topo do terreno, ou o tabuleiro da ponte em que o objeto está
+    function shadowGroundAt(x, y, groundZ) {
+      const c = getCellAt(x, y);
+      if (!c) return null;
+      let gz = isWetMat(c.mat) ? waterSurfZ(c) : c.h;
+      if (gz < groundZ - 0.5 && typeof getBridgeAt === 'function' && getBridgeAt(x, y, 0)) gz = groundZ;
+      return gz;
+    }
+
+    // Sombra de um objeto de pé (base em x,y; corpo de bottomZ a bottomZ+height, raio r) como discos no chão:
+    // [x, y, chãoZ, raio, ...]. Cada ponto do chão a uma distância d na direção da sombra recebe o raio de sol que
+    // passou pelo corpo na altura chão + d·tan(elev); se o chão sobe acima do topo do corpo, a sombra para (muro,
+    // morro); se desce (degrau), a sombra cai mais longe. Sol a pino (sem comprimento): um disco só, na base.
+    const SHADOW_STAMPS_MAX = 48;
+    function castShadowStamps(x, y, groundZ, bottomZ, height, r, sun) {
+      const out = [];
+      const L = height * sun.k;
+      if (L < 1.5) { out.push(x, y, groundZ, r); return out; }
+      const tanE = 1 / sun.k;
+      const top = bottomZ + height;
+      if (bottomZ - groundZ < 1) out.push(x, y, groundZ, r); // encostado no chão: sombra de contato
+      const dMax = (top - Z_MIN) / tanE;
+      const step = Math.max(1.5, r * 0.7, Math.min(dMax, L * 2.5) / SHADOW_STAMPS_MAX);
+      for (let d = step, n = 0; d <= dMax && n < SHADOW_STAMPS_MAX; d += step) {
+        const px = x + sun.dx * d, py = y + sun.dy * d;
+        const gz = shadowGroundAt(px, py, groundZ);
+        if (gz === null) break;
+        const hit = gz + d * tanE;          // altura do corpo cujo raio de sol cai aqui
+        if (hit > top + 0.5) break;         // o chão subiu acima do raio: parede/morro barra a sombra
+        if (hit < bottomZ - 0.5) continue;  // chão mais baixo (degrau): a sombra cai mais adiante
+        const t = Math.max(0, Math.min(1, (hit - bottomZ) / height));
+        out.push(px, py, gz, r * (1 - 0.35 * t)); // afina para o topo
+        n++;
+      }
+      return out;
+    }
+
     // Brilhos de umidade (chuva) e de sereno (névoa) no chão, por altura: z → [wx, wy, ...]
     function bucketWetGlints(minWx, minWy, maxWx, maxWy) {
       const amt = Math.max(SKY.wetness, 0.6 * SKY.weather.dewMist);

@@ -410,13 +410,30 @@
       const firesByZ = new Map();
       let maxEntityTopZ = typeof terrainZTop !== 'undefined' ? terrainZTop : TERRAIN_Z_MAX;
 
-      // height: altura do objeto (o sol baixo estica a sombra); minAlpha: sombra de contato que nunca some
+      // Sombras: cada objeto vira uma figura (dono) por altura de chão; discos do mesmo dono se unem sem escurecer dobrado.
+      let shadowOwner = 0;
+      const pushShadow = (sh) => {
+        const gz = Math.max(Z_MIN, Math.round(sh.groundZ));
+        let list = shadowsByZ.get(gz);
+        if (!list) { list = []; shadowsByZ.set(gz, list); }
+        list.push(sh);
+      };
+      // Quem se mexe (jogador, NPCs, detritos, itens): discos ao longo do raio de sol, acompanhando o chão.
+      // z = altura do corpo (no pulo a sombra se descola); height = altura do corpo; minAlpha: contato que nunca some
       const registerShadow = (x, y, groundZ, z, radiusX, radiusY, alpha, height = 8, minAlpha = 0.35) => {
         const a = alpha * Math.max(minAlpha, shadowSun.strength);
         if (a < 0.01) return;
-        const gz = Math.max(Z_MIN, Math.round(groundZ));
-        if (!shadowsByZ.has(gz)) shadowsByZ.set(gz, []);
-        shadowsByZ.get(gz).push({ x, y, groundZ, z, radiusX, radiusY, alpha: a, height });
+        const owner = ++shadowOwner, ratio = radiusY / radiusX;
+        const st = castShadowStamps(x, y, groundZ, Math.max(groundZ, z), height, radiusX, shadowSun);
+        for (let i = 0; i < st.length; i += 4) {
+          pushShadow({ owner, x: st[i], y: st[i + 1], groundZ: st[i + 2], radiusX: st[i + 3], radiusY: st[i + 3] * ratio, alpha: a });
+        }
+      };
+      // Props parados: uma elipse esticada para longe do sol (barata; o terreno não corta)
+      const registerPropShadow = (x, y, groundZ, radiusX, radiusY, alpha, height) => {
+        const a = alpha * shadowSun.strength;
+        if (a < 0.01) return;
+        pushShadow({ owner: ++shadowOwner, x, y, groundZ, radiusX, radiusY, alpha: a, height });
       };
 
       // Props estáticos visíveis
@@ -459,7 +476,7 @@
         const propH = maxDrawZ - p.baseZ;
         if (propH >= 6 && !p.noShadow && p.model) {
           const r = Math.max(3, p.model.w * p.scale * 0.32);
-          registerShadow(p.wx, p.wy, p.baseZ, p.baseZ, r, r * 0.62, 0.2, propH, 0);
+          registerPropShadow(p.wx, p.wy, p.baseZ, r, r * 0.62, 0.2, propH);
         }
         if (p.isFire) {
           const fz = p.baseZ + (p.modelKey === 'stone_lantern' ? 20 : (p.modelKey === 'campfire' ? 8 : Math.max(4, Math.round((p.topZ - p.baseZ) * 0.65))));
@@ -932,17 +949,28 @@
         // Sombras dinâmicas no chão na altura z
         const shList = shadowsByZ.get(z);
         if (shList) {
+          let curOwner = -1, curCtx = null;
           for (const sh of shList) {
             const c = getCellAt(sh.x, sh.y);
             const onTerrain = c && (
               Math.abs(sh.groundZ - c.h) <= 1.2 ||
+              (isWetMat(c.mat) && Math.abs(sh.groundZ - waterSurfZ(c)) <= 1.2) ||
               (c.hasCave && Math.abs(sh.groundZ - c.caveFloor) <= 1.2)
             );
             const targetShadowCtx = onTerrain ? lowCtx : entityCtx;
             const sp = project(sh.x, sh.y, sh.groundZ + 0.3);
-            targetShadowCtx.fillStyle = `rgba(38, 22, 14, ${sh.alpha.toFixed(3)})`;
-            targetShadowCtx.beginPath();
-            // sol/lua baixos esticam a sombra para o lado oposto a eles (elipse girada da base até a ponta)
+            if (sh.owner !== curOwner || targetShadowCtx !== curCtx) {
+              if (curCtx) curCtx.fill();
+              curOwner = sh.owner; curCtx = targetShadowCtx;
+              targetShadowCtx.fillStyle = `rgba(38, 22, 14, ${sh.alpha.toFixed(3)})`;
+              targetShadowCtx.beginPath();
+            }
+            if (sh.height === undefined) { // disco de sombra de quem se mexe
+              targetShadowCtx.moveTo(sp.x + sh.radiusX, sp.y);
+              targetShadowCtx.ellipse(sp.x, sp.y, sh.radiusX, sh.radiusY, 0, 0, Math.PI * 2);
+              continue;
+            }
+            // prop: sol/lua baixos esticam a sombra para o lado oposto a eles (elipse girada da base até a ponta)
             const len = sh.height * shadowSun.k;
             const ep = len > 0.5 ? project(sh.x + shadowSun.dx * len, sh.y + shadowSun.dy * len, sh.groundZ + 0.3) : sp;
             const vx = ep.x - sp.x, vy = ep.y - sp.y, vl = Math.hypot(vx, vy);
@@ -954,8 +982,8 @@
               const minor = sh.radiusY * ca + sh.radiusX * sa * 0.8;
               targetShadowCtx.ellipse((sp.x + ep.x) * 0.5, (sp.y + ep.y) * 0.5, major, minor, ang, 0, Math.PI * 2);
             }
-            targetShadowCtx.fill();
           }
+          if (curCtx) curCtx.fill();
         }
 
         // 4c. Pontas de grama animadas pelo vento (8 FPS, Tight-Crop)
