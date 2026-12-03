@@ -951,21 +951,27 @@
     }
 
 
+    const VERLET_DAMP_60HZ = 0.96;
+
     function stepVerletChains(dt) {
       const stepDt = Math.min(0.033, dt);
       const dt2 = stepDt * stepDt;
-      const damp = 0.96;
+      // 0.96 por quadro a 60 FPS, convertido para o dt real: mesmo amortecimento por segundo em qualquer FPS
+      const damp = Math.pow(VERLET_DAMP_60HZ, stepDt * 60);
       for (let c = 0; c < verletChains.length; c++) {
         const ch = verletChains[c];
         const nodes = ch.nodes;
-        if (Math.hypot(nodes[0].x - camX, nodes[0].y - camY) > 460) continue;
+        if (Math.hypot(nodes[0].x - camX, nodes[0].y - camY) > 460) { ch.prevDt = 0; continue; }
+        // Verlet com correção de dt variável: (x − x_ant) mede o deslocamento no passo anterior
+        const dtRatio = ch.prevDt > 0 ? stepDt / ch.prevDt : 1;
+        ch.prevDt = stepDt;
 
         for (let i = 0; i < nodes.length; i++) {
           const n = nodes[i];
           if (n.pinned) continue;
-          const vx = (n.x - n.ox) * damp;
-          const vy = (n.y - n.oy) * damp;
-          const vz = (n.z - n.oz) * damp;
+          const vx = (n.x - n.ox) * damp * dtRatio;
+          const vy = (n.y - n.oy) * damp * dtRatio;
+          const vz = (n.z - n.oz) * damp * dtRatio;
           n.ox = n.x;
           n.oy = n.y;
           n.oz = n.z;
@@ -1081,8 +1087,13 @@
           const nx = dCat > 0.1 ? (cat.x - p.wx) / dCat : 0;
           const ny = dCat > 0.1 ? (cat.y - p.wy) / dCat : 1;
           const safeDist = fireR + 3.0 * S + 1.8;
-          cat.x = p.wx + nx * safeDist;
-          cat.y = p.wy + ny * safeDist;
+          // Tenta a direção radial e, se houver parede/água atrás, gira até achar uma saída livre
+          for (const ang of [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, Math.PI]) {
+            const ca = Math.cos(ang), sa = Math.sin(ang);
+            const tx = p.wx + (nx * ca - ny * sa) * safeDist;
+            const ty = p.wy + (nx * sa + ny * ca) * safeDist;
+            if (!checkCollisionAt(tx, ty, cat.z, true).blocked) { cat.x = tx; cat.y = ty; break; }
+          }
           if (cat.hurtTimer <= 0) {
             cat.hurtTimer = 1.0;
             cat.vz = 145;

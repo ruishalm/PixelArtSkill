@@ -41,6 +41,10 @@
     }
 
     const particles = [];
+    // Partículas seguem o vento com arrasto linear: dv/dt = k·(W·ganho − v).
+    // Aceleração inicial ≈ k·ganho·W (≈ igual à antiga), velocidade terminal = ganho·W (antes crescia sem limite).
+    const PARTICLE_DRAG = 0.6, PARTICLE_WIND_GAIN = 30;
+    const PARTICLE_LEAF_DRAG = 1.2, PARTICLE_LEAF_WIND_GAIN = 22;
     function spawnParticles(wx, wy, wz, count, colors, speed = 28, opts = {}) {
       for (let i = 0; i < count; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -783,8 +787,9 @@
 
       const wasOnGround = cat.onGround;
       const prevZ = cat.z;
+      // Integração exata para aceleração constante: o apogeu do pulo não depende do FPS
+      cat.z += cat.vz * dt - 0.5 * GRAVITY * dt * dt;
       cat.vz -= GRAVITY * dt;
-      cat.z += cat.vz * dt;
       const headCell = getCellAt(cat.x, cat.y);
       if (headCell && headCell.hasCave && prevZ < headCell.caveCeil - 2 && cat.vz > 0) {
         const maxHeadZ = Math.max(headCell.caveFloor, headCell.caveCeil - 4.5);
@@ -1002,9 +1007,12 @@
 
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
+        // Arrasto aerodinâmico: a velocidade horizontal relaxa até a do vento (× ganho) em vez de acumular
         const w = sampleWind(p.x, p.y, fluidTime);
-        p.vx += w.wx * (p.isLeaf ? 26 : 18) * dt;
-        p.vy += w.wy * (p.isLeaf ? 26 : 18) * dt;
+        const pDrag = 1 - Math.exp(-(p.isLeaf ? PARTICLE_LEAF_DRAG : PARTICLE_DRAG) * dt);
+        const pGain = p.isLeaf ? PARTICLE_LEAF_WIND_GAIN : PARTICLE_WIND_GAIN;
+        p.vx += (w.wx * pGain - p.vx) * pDrag;
+        p.vy += (w.wy * pGain - p.vy) * pDrag;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.vz -= (p.grav !== undefined ? p.grav : 260) * dt;

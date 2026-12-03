@@ -500,12 +500,16 @@
       }
     }
 
+    // Divide a aceleração angular: 18 deixa a queda ~√18 ≈ 4,2× mais lenta que a física real (≈2,8 s vs 0,7 s numa árvore de 60u)
+    const CHOP_FALL_SLOWDOWN = 18;
+
     function stepFallingBodies(dt) {
     // Corpos caindo: pêndulo invertido 3D ('chop')
     for (let i = fallingBodies.length - 1; i >= 0; i--) {
       const fb = fallingBodies[i];
       const L = Math.max(20, (fb.model.count - fb.zCut) * fb.scale);
-      const alpha = (3 * GRAVITY / (2 * L * 18)) * Math.sin(fb.phi);
+      // Haste uniforme pivotada na base: α = (3g / 2L)·sin φ, em câmera lenta para a queda ser legível
+      const alpha = (3 * GRAVITY / (2 * L * CHOP_FALL_SLOWDOWN)) * Math.sin(fb.phi);
       fb.omega += alpha * dt;
       fb.phi += fb.omega * dt;
 
@@ -552,6 +556,19 @@
         fallingBodies.splice(i, 1);
       }
     }
+    }
+
+    const DEBRIS_STEP_MAX = 3.0;          // degrau que um detrito ainda "rola" para cima
+    const DEBRIS_WALL_RESTITUTION = 0.3;  // fração da velocidade devolvida ao bater numa parede
+
+    // true se o chão em (x, y) é alto demais para um detrito na cota z subir (água e fora do mapa não bloqueiam)
+    function isDebrisBlockedAt(x, y, z) {
+      const c = getCellAt(x, y);
+      if (!c) return false;
+      const inCave = c.hasCave && z < c.caveCeil - 2;
+      if (!inCave && isWetMat(c.mat)) return false;
+      const groundZ = inCave ? c.caveFloor : c.h;
+      return groundZ > z + DEBRIS_STEP_MAX;
     }
 
     function stepDebrisDrops(dt) {
@@ -634,8 +651,13 @@
         }
         const prevDrZ = dr.z;
         dr.vz -= GRAVITY * 0.45 * dt;
-        dr.x += dr.vx * dt;
-        dr.y += dr.vy * dt;
+        // Eixos separados: parede mais alta que DEBRIS_STEP_MAX rebate em vez de "teleportar" o objeto pro topo
+        const nxDr = dr.x + dr.vx * dt;
+        if (isDebrisBlockedAt(nxDr, dr.y, dr.z)) { dr.vx = -dr.vx * DEBRIS_WALL_RESTITUTION; dr.spin *= 0.5; }
+        else dr.x = nxDr;
+        const nyDr = dr.y + dr.vy * dt;
+        if (isDebrisBlockedAt(dr.x, nyDr, dr.z)) { dr.vy = -dr.vy * DEBRIS_WALL_RESTITUTION; dr.spin *= 0.5; }
+        else dr.y = nyDr;
         dr.z += dr.vz * dt;
         dr.selfAngle += dr.spin * dt;
         const dc = getCellAt(dr.x, dr.y);
