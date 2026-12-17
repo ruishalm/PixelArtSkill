@@ -231,6 +231,35 @@ test('calor: sem fonte, a temperatura esfria até zero', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Ritmo do jogador: padrão histórico e tuning pela metade (ex.: DewKeeper)
+// ---------------------------------------------------------------------------
+for (const [name, tuning, sprint, expectedSpeed, expectedCadence] of [
+  ['padrão andando', '', false, 124, 12],
+  ['padrão correndo', '', true, 205, 17],
+  ['tuning andando', 'ENGINE_TUNING.playerWalkSpeed = 62; ENGINE_TUNING.playerWalkCadence = 6;', false, 62, 6],
+  ['tuning correndo', 'ENGINE_TUNING.playerSprintSpeed = 102.5; ENGINE_TUNING.playerSprintCadence = 8.5;', true, 102.5, 8.5],
+]) {
+  test(`velocidade e cadência do jogador: ${name}`, () => {
+    const w = arena();
+    w.run(`${tuning} teleportToWorld(-100, 0, null, 0); player.walkPhase = 0; keys['KeyD'] = true; keys['ShiftLeft'] = ${sprint};`);
+    for (let i = 0; i < 60; i++) w.run('updatePhysics(1/60)');
+    assert(Math.abs((w.get('player.x') + 100) - expectedSpeed) < 0.1,
+      `deslocamento=${(w.get('player.x') + 100).toFixed(2)}, esperado ${expectedSpeed} após 1s`);
+    assert(Math.abs(w.get('player.walkPhase') - expectedCadence) < 0.1,
+      `walkPhase=${w.get('player.walkPhase').toFixed(2)}, esperado ${expectedCadence} após 1s`);
+  });
+}
+
+test('tuning inválido de velocidade volta ao padrão', () => {
+  const w = arena();
+  w.run(`ENGINE_TUNING.playerWalkSpeed = 0; ENGINE_TUNING.playerWalkCadence = NaN;
+    teleportToWorld(-100, 0, null, 0); player.walkPhase = 0; keys['KeyD'] = true;`);
+  for (let i = 0; i < 60; i++) w.run('updatePhysics(1/60)');
+  assert(Math.abs((w.get('player.x') + 100) - 124) < 0.1, `deslocamento=${(w.get('player.x') + 100).toFixed(2)}`);
+  assert(Math.abs(w.get('player.walkPhase') - 12) < 0.1, `walkPhase=${w.get('player.walkPhase').toFixed(2)}`);
+});
+
+// ---------------------------------------------------------------------------
 let failed = 0;
 for (const [st, name, err] of results) {
   console.log(`${st === 'ok' ? '  ok  ' : '  FAIL'}  ${name}${err ? '\n        ' + (err.message || err) : ''}`);
