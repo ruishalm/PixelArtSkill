@@ -8,7 +8,14 @@
       windMul: 1.0,
       fireCool: 0.22,
       sandTalus: 2,
-      rockTalus: 3
+      rockTalus: 3,
+      // Ritmo do jogador é decisão do jogo, não da engine: estes são os padrões
+      // históricos. Um jogo contemplativo pode usar metade (62 / 102.5 / 6 / 8.5)
+      // sem patch na cópia sincronizada da engine.
+      playerWalkSpeed: 124,
+      playerSprintSpeed: 205,
+      playerWalkCadence: 12,
+      playerSprintCadence: 17
     };
     // multiplicador do vento pelo clima (tempestade de areia, chuva): atualizado por stepSky
     let weatherWindMul = 1;
